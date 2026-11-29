@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace BlockBurgsters
@@ -43,17 +44,20 @@ namespace BlockBurgsters
 
         void Update()
         {
+            if (busy) return; // en train de monter ou descendre
+
             if (CurrentCar != null)
             {
                 // Au volant : la voiture gère tout, on attend juste la touche E pour sortir.
-                if (BBInput.InteractPressed) ExitCar();
+                PoseSitting(0.5f);
+                if (BBInput.InteractPressed) StartCoroutine(ExitRoutine());
                 return;
             }
 
             NearbyCar = FindNearestCar();
             if (BBInput.InteractPressed && NearbyCar != null)
             {
-                EnterCar(NearbyCar);
+                StartCoroutine(EnterRoutine(NearbyCar));
                 return;
             }
 
@@ -123,9 +127,18 @@ namespace BlockBurgsters
             Set(leftElbow, elbow); Set(rightElbow, elbow);
         }
 
-        static void Set(Transform t, float angleX)
+        static void Set(Transform t, float angleX, float blend = 0.5f)
         {
-            if (t != null) t.localRotation = Quaternion.Slerp(t.localRotation, Quaternion.Euler(angleX, 0, 0), 0.5f);
+            if (t != null) t.localRotation = Quaternion.Slerp(t.localRotation, Quaternion.Euler(angleX, 0, 0), blend);
+        }
+
+        /// <summary>Position assise : cuisses à l'horizontale, mains sur le volant.</summary>
+        void PoseSitting(float blend)
+        {
+            Set(leftLeg, -78f, blend); Set(rightLeg, -78f, blend);
+            Set(leftKnee, 80f, blend); Set(rightKnee, 80f, blend);
+            Set(leftArm, -55f, blend); Set(rightArm, -55f, blend);
+            Set(leftElbow, -35f, blend); Set(rightElbow, -35f, blend);
         }
 
         CarController FindNearestCar()
@@ -140,35 +153,127 @@ namespace BlockBurgsters
             return best;
         }
 
-        void EnterCar(CarController car)
+        bool busy;
+        float HipHeight => leftLeg != null ? leftLeg.localPosition.y : 0.95f;
+
+        /// <summary>
+        /// Monter en voiture : marcher jusqu'à la portière, l'ouvrir,
+        /// s'asseoir au volant, refermer.
+        /// </summary>
+        IEnumerator EnterRoutine(CarController car)
         {
+            busy = true;
+            NearbyCar = null;
+
+            // 1. Marcher jusqu'à la portière (2 secondes maximum)
+            for (float time = 0f; time < 2f; time += Time.deltaTime)
+            {
+                Vector3 to = car.DoorStandWorld - transform.position;
+                to.y = 0f;
+                if (to.magnitude < 0.15f) break;
+                Vector3 dir = to.normalized;
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), turnSpeed * Time.deltaTime);
+                controller.Move((dir * walkSpeed + Vector3.down * 2f) * Time.deltaTime);
+                currentSpeed = walkSpeed;
+                walkCycle += walkSpeed * Time.deltaTime * 2.2f;
+                AnimateLimbs();
+                yield return null;
+            }
+            currentSpeed = 0f;
+
+            // 2. Se tourner vers la voiture
+            Quaternion faceCar = Quaternion.LookRotation(Vector3.ProjectOnPlane(car.transform.right, Vector3.up));
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.2f)
+            {
+                transform.rotation = Quaternion.Slerp(transform.rotation, faceCar, t);
+                AnimateLimbs();
+                yield return null;
+            }
+
+            // 3. Ouvrir la portière
+            yield return StartCoroutine(car.SwingDoor(true));
+
+            // 4. Se glisser sur le siège
+            controller.enabled = false;
+            transform.SetParent(car.transform, true);
+            Quaternion seatRot = Quaternion.Euler(-car.seatRecline, 0f, 0f);
+            Vector3 seatPos = car.seatHip - seatRot * new Vector3(0f, HipHeight, 0f);
+            Vector3 startPos = transform.localPosition;
+            Quaternion startRot = transform.localRotation;
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.7f)
+            {
+                float e = Mathf.SmoothStep(0f, 1f, t);
+                transform.localPosition = Vector3.Lerp(startPos, seatPos, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.2f;
+                transform.localRotation = Quaternion.Slerp(startRot, seatRot, e);
+                PoseSitting(0.15f);
+                yield return null;
+            }
+            transform.localPosition = seatPos;
+            transform.localRotation = seatRot;
+
+            // 5. Prendre le volant et refermer
             CurrentCar = car;
             car.SetDriver(this);
-            controller.enabled = false;
-            SetVisible(false);
-            transform.SetParent(car.transform, true);
             if (cam != null) cam.SetTarget(car.transform, car.cameraDistance, car.cameraHeight);
+            yield return StartCoroutine(car.SwingDoor(false));
+            busy = false;
         }
 
-        void ExitCar()
+        /// <summary>Descendre : la voiture s'arrête, on ouvre, on sort, on referme.</summary>
+        IEnumerator ExitRoutine()
         {
+            busy = true;
             var car = CurrentCar;
+            car.SetDriver(null);   // sans conducteur, la voiture freine toute seule
             CurrentCar = null;
-            car.SetDriver(null);
+
+            // 1. Attendre que la voiture soit (presque) arrêtée
+            for (float time = 0f; time < 2.5f && car.SpeedKmh > 3f; time += Time.deltaTime)
+            {
+                PoseSitting(0.5f);
+                yield return null;
+            }
+
+            // 2. Ouvrir la portière (si la place est libre côté conducteur)
+            Vector3 standWorld = car.DoorStandWorld;
+            bool blocked = Physics.CheckCapsule(standWorld + Vector3.up * 0.5f, standWorld + Vector3.up * 1.5f, 0.35f,
+                                                ~0, QueryTriggerInteraction.Ignore);
+            Vector3 standLocal = car.doorStand;
+            if (blocked) standLocal.x = -standLocal.x; // on sort par l'autre côté
+            else yield return StartCoroutine(car.SwingDoor(true));
+
+            if (cam != null) cam.SetTarget(transform, cam.defaultDistance, cam.defaultHeight);
+
+            // 3. Sortir du siège
+            Vector3 startPos = transform.localPosition;
+            Quaternion startRot = transform.localRotation;
+            Quaternion outRot = Quaternion.Euler(0f, standLocal.x < 0 ? -90f : 90f, 0f);
+            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.6f)
+            {
+                float e = Mathf.SmoothStep(0f, 1f, t);
+                transform.localPosition = Vector3.Lerp(startPos, standLocal, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.2f;
+                transform.localRotation = Quaternion.Slerp(startRot, outRot, e);
+                currentSpeed = 0f;
+                AnimateLimbsStanding(0.15f);
+                yield return null;
+            }
+
+            // 4. Debout, on reprend le contrôle et on referme
             transform.SetParent(null, true);
-
-            // On ressort côté conducteur (à gauche), ou à droite si c'est bouché.
-            Vector3 exit = car.transform.position - car.transform.right * 2.2f;
-            if (Physics.CheckCapsule(exit + Vector3.up * 0.5f, exit + Vector3.up * 1.5f, 0.4f))
-                exit = car.transform.position + car.transform.right * 2.2f;
-            exit.y = car.transform.position.y + 0.5f;
-
-            transform.position = exit;
-            transform.rotation = Quaternion.Euler(0, car.transform.eulerAngles.y, 0);
+            transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            transform.position += Vector3.up * 0.05f;
             velocity = Vector3.zero;
             controller.enabled = true;
-            SetVisible(true);
-            if (cam != null) cam.SetTarget(transform, cam.defaultDistance, cam.defaultHeight);
+            if (!blocked) StartCoroutine(car.SwingDoor(false));
+            busy = false;
+        }
+
+        void AnimateLimbsStanding(float blend)
+        {
+            Set(leftLeg, 0f, blend); Set(rightLeg, 0f, blend);
+            Set(leftKnee, 4f, blend); Set(rightKnee, 4f, blend);
+            Set(leftArm, 0f, blend); Set(rightArm, 0f, blend);
+            Set(leftElbow, -12f, blend); Set(rightElbow, -12f, blend);
         }
 
         void SetVisible(bool visible)

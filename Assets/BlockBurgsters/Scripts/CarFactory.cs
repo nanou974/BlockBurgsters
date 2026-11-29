@@ -29,10 +29,12 @@ namespace BlockBurgsters
             Box(t, "Capot", 0.96f, 1.02f, 0.75f, hl - 0.25f, wid - 0.2f, body, 0.7f);
             Box(t, "Prise d'air", 1.02f, 1.06f, 1.0f, 1.6f, 0.5f, dark);
             // Habitacle : pare-brise en escalier, vitres, toit
-            Box(t, "PareBrise", 0.96f, 1.12f, 0.5f, 0.78f, wid - 0.3f, glass, 0.9f);
-            Box(t, "Vitres", 0.96f, 1.3f, -1.05f, 0.5f, wid - 0.3f, glass, 0.9f);
-            Box(t, "Toit", 1.3f, 1.38f, -0.9f, 0.35f, wid - 0.4f, body, 0.7f);
-            Box(t, "Montant", 0.96f, 1.3f, -0.3f, -0.2f, wid - 0.28f, body, 0.7f);
+            GlassBox(t, "PareBrise", 0.96f, 1.2f, 0.5f, 0.78f, wid - 0.3f, glass);
+            GlassBox(t, "Vitres", 0.96f, 1.5f, -1.05f, 0.5f, wid - 0.3f, glass);
+            Box(t, "Toit", 1.5f, 1.58f, -0.95f, 0.4f, wid - 0.36f, body, 0.7f);
+            Pillars(t, 0.96f, 1.5f, -1.0f, 0.45f, wid - 0.3f, body);
+            Interior(t, new Vector3(-0.4f, 0.96f, -0.45f), dark);
+            Door(t, -wid / 2, 0.3f, 0.96f, -0.8f, 0.45f, body, dark);
             // Arrière : plage + aileron
             Box(t, "Malle", 0.96f, 1.03f, -hl + 0.05f, -1.05f, wid - 0.2f, bodyDark, 0.7f);
             VoxelKit.Cube("Aileron", t, new Vector3(0, 1.22f, -hl + 0.2f), new Vector3(wid - 0.1f, 0.06f, 0.35f), dark, false);
@@ -53,6 +55,9 @@ namespace BlockBurgsters
             VoxelKit.Cube("Feux", t, new Vector3(0, 0.88f, -hl - 0.01f), new Vector3(wid - 0.3f, 0.08f, 0.04f), tail, false);
 
             var c = Wheels(car, t, wx, wz, r, VoxelKit.Hex("#16171B"), chrome);
+            c.door = t.Find("Portiere");
+            c.seatHip = new Vector3(-0.4f, 0.42f, -0.35f);
+            c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.15f);
             c.maxSpeed = 36f;       // ~130 km/h
             c.acceleration = 16f;
             c.steerAngle = 100f;
@@ -78,8 +83,10 @@ namespace BlockBurgsters
             // Capot arrondi en marches
             Box(t, "Capot", 1.08f, 1.14f, 0.6f, hl - 0.15f, wid - 0.3f, body, 0.3f);
             // Cabine haute avec un toit crème bombé
-            Box(t, "Vitres", 1.08f, 1.52f, -1.0f, 0.6f, wid - 0.2f, glass, 0.6f);
-            Box(t, "Montant", 1.08f, 1.52f, -0.25f, -0.15f, wid - 0.16f, roof);
+            GlassBox(t, "Vitres", 1.08f, 1.52f, -1.0f, 0.6f, wid - 0.2f, glass);
+            Pillars(t, 1.08f, 1.52f, -0.95f, 0.55f, wid - 0.2f, roof);
+            Interior(t, new Vector3(-0.38f, 1.08f, -0.4f), VoxelKit.Hex("#6B4A35"));
+            Door(t, -wid / 2, 0.34f, 1.08f, -0.55f, 0.55f, body, VoxelKit.Hex("#6B4A35"));
             Box(t, "Toit", 1.52f, 1.62f, -1.05f, 0.65f, wid - 0.15f, roof);
             Box(t, "Toit", 1.62f, 1.68f, -0.85f, 0.45f, wid - 0.45f, roof);
             Box(t, "Coffre", 1.08f, 1.14f, -hl + 0.1f, -1.0f, wid - 0.3f, body, 0.3f);
@@ -103,6 +110,9 @@ namespace BlockBurgsters
             VoxelKit.Cube("Feu", t, new Vector3(0.6f, 0.95f, -hl - 0.01f), new Vector3(0.18f, 0.14f, 0.04f), tail, false);
 
             var c = Wheels(car, t, wx, wz, r, VoxelKit.Hex("#16171B"), VoxelKit.Hex("#F3EFD8"));
+            c.door = t.Find("Portiere");
+            c.seatHip = new Vector3(-0.38f, 0.48f, -0.3f);
+            c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.1f);
             c.maxSpeed = 20f;       // ~70 km/h
             c.acceleration = 8f;
             c.steerAngle = 85f;
@@ -116,6 +126,59 @@ namespace BlockBurgsters
         {
             VoxelKit.Cube(name, t, new Vector3(0, (y0 + y1) / 2, (z0 + z1) / 2),
                           new Vector3(width, y1 - y0, z1 - z0), c, false, smooth);
+        }
+
+        /// <summary>Vitres transparentes (sans ombre portée).</summary>
+        static void GlassBox(Transform t, string name, float y0, float y1, float z0, float z1, float width, Color c)
+        {
+            var g = VoxelKit.Cube(name, t, new Vector3(0, (y0 + y1) / 2, (z0 + z1) / 2),
+                                  new Vector3(width, y1 - y0, z1 - z0), VoxelKit.Glass(c), false);
+            g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>Montants du toit, uniquement sur les côtés (pour ne pas couper l'habitacle).</summary>
+        static void Pillars(Transform t, float y0, float y1, float zBack, float zFront, float width, Color c)
+        {
+            foreach (float x in new[] { -width / 2, width / 2 })
+            {
+                VoxelKit.Cube("Montant", t, new Vector3(x, (y0 + y1) / 2, zFront), new Vector3(0.06f, y1 - y0, 0.06f), c, false);
+                VoxelKit.Cube("Montant", t, new Vector3(x, (y0 + y1) / 2, zBack), new Vector3(0.06f, y1 - y0, 0.08f), c, false);
+            }
+        }
+
+        /// <summary>Sièges et volant (visibles à travers les vitres).</summary>
+        static void Interior(Transform t, Vector3 driverSeatTop, Color seat)
+        {
+            foreach (float x in new[] { driverSeatTop.x, -driverSeatTop.x })
+                VoxelKit.Cube("Dossier", t, new Vector3(x, driverSeatTop.y + 0.2f, driverSeatTop.z - 0.12f),
+                              new Vector3(0.45f, 0.45f, 0.1f), seat, false);
+            // Volant devant le conducteur
+            var wheel = new GameObject("Volant").transform;
+            wheel.SetParent(t, false);
+            wheel.localPosition = new Vector3(driverSeatTop.x, driverSeatTop.y + 0.12f, driverSeatTop.z + 0.65f);
+            wheel.localRotation = Quaternion.Euler(-60f, 0, 0);
+            Color black = VoxelKit.Hex("#16171B");
+            VoxelKit.Cube("Jante", wheel, new Vector3(0, 0, 0.15f), new Vector3(0.32f, 0.03f, 0.05f), black, false);
+            VoxelKit.Cube("Jante", wheel, new Vector3(0, 0, -0.15f), new Vector3(0.32f, 0.03f, 0.05f), black, false);
+            VoxelKit.Cube("Jante", wheel, new Vector3(0.15f, 0, 0), new Vector3(0.05f, 0.03f, 0.32f), black, false);
+            VoxelKit.Cube("Jante", wheel, new Vector3(-0.15f, 0, 0), new Vector3(0.05f, 0.03f, 0.32f), black, false);
+            VoxelKit.Cube("Colonne", wheel, new Vector3(0, -0.15f, 0), new Vector3(0.05f, 0.3f, 0.05f), black, false);
+        }
+
+        /// <summary>
+        /// Portière conducteur (côté gauche) : un panneau posé sur le flanc,
+        /// qui tourne autour d'une charnière à l'avant.
+        /// </summary>
+        static void Door(Transform t, float sideX, float y0, float y1, float zBack, float zFront, Color outside, Color inside)
+        {
+            var hinge = new GameObject("Portiere").transform;
+            hinge.SetParent(t, false);
+            hinge.localPosition = new Vector3(sideX - 0.03f, 0, zFront);
+            float len = zFront - zBack;
+            VoxelKit.Cube("Panneau", hinge, new Vector3(0, (y0 + y1) / 2, -len / 2), new Vector3(0.05f, y1 - y0, len), outside, false, 0.6f);
+            VoxelKit.Cube("Garniture", hinge, new Vector3(0.03f, (y0 + y1) / 2, -len / 2), new Vector3(0.02f, y1 - y0 - 0.06f, len - 0.06f), inside, false);
+            VoxelKit.Cube("Poignee", hinge, new Vector3(-0.035f, y1 - 0.12f, -len + 0.2f), new Vector3(0.03f, 0.04f, 0.14f),
+                          VoxelKit.Hex("#D9DCE2"), false, 0.8f);
         }
 
         /// <summary>Bas de caisse en 3 morceaux (avant, milieu, arrière) qui laissent la place aux roues.</summary>

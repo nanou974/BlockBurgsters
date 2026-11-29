@@ -30,6 +30,9 @@ namespace BlockBurgsters
         public float springDamping = 2500f;
         public Vector2 wheelBase = new Vector2(0.8f, 1.4f); // demi-largeur, demi-longueur
 
+        [Header("Burn (accélérateur + frein)")]
+        public float burnoutSpin = 160f;      // degrés par seconde quand on tourne sur place
+
         [Header("Caméra quand on conduit")]
         public float cameraDistance = 8f;
         public float cameraHeight = 1.8f;
@@ -39,11 +42,20 @@ namespace BlockBurgsters
         public Transform[] allWheels;
         public float wheelRadius = 0.4f;
 
+        [Header("Portière et siège conducteur (coordonnées locales)")]
+        public Transform door;                       // pivot de la portière (charnière)
+        public float doorOpenAngle = 70f;
+        public Vector3 seatHip = new Vector3(-0.4f, 0.4f, -0.3f);   // où se placent les hanches du conducteur
+        public Vector3 doorStand = new Vector3(-1.9f, 0f, -0.1f);   // où on se tient pour monter
+        public float seatRecline = 15f;              // dossier incliné (degrés)
+
         Rigidbody rb;
         PlayerController driver;
-        float steerVisual, wheelSpin;
+        float steerVisual, wheelSpin, rearSpinExtra;
 
         public bool HasDriver => driver != null;
+        public bool IsBurningOut { get; private set; }
+        float smokeTimer;
         public float SpeedKmh => rb != null ? rb.linearVelocity.magnitude * 3.6f : 0f;
 
         void Awake()
@@ -62,6 +74,30 @@ namespace BlockBurgsters
 
         public void SetDriver(PlayerController p) { driver = p; }
 
+        /// <summary>Ouvre (true) ou ferme (false) la portière en douceur.</summary>
+        public System.Collections.IEnumerator SwingDoor(bool open, float duration = 0.3f)
+        {
+            if (door == null) yield break;
+            Quaternion from = door.localRotation;
+            Quaternion to = Quaternion.Euler(0, open ? doorOpenAngle : 0f, 0);
+            for (float t = 0; t < 1f; t += Time.deltaTime / duration)
+            {
+                door.localRotation = Quaternion.Slerp(from, to, Mathf.SmoothStep(0, 1, t));
+                yield return null;
+            }
+            door.localRotation = to;
+        }
+
+        public Vector3 DoorStandWorld
+        {
+            get
+            {
+                Vector3 p = transform.TransformPoint(doorStand);
+                p.y = transform.position.y;
+                return p;
+            }
+        }
+
         void Update()
         {
             if (driver != null && BBInput.ResetPressed) Flip();
@@ -69,6 +105,16 @@ namespace BlockBurgsters
             // Animation des roues
             float forwardSpeed = Vector3.Dot(rb.linearVelocity, transform.forward);
             wheelSpin += forwardSpeed / wheelRadius * Mathf.Rad2Deg * Time.deltaTime;
+            float burnSpin = IsBurningOut ? 1500f * Time.deltaTime : 0f; // les roues arrière patinent
+
+            // Fumée de pneus pendant le burn
+            if (IsBurningOut && allWheels != null && (smokeTimer -= Time.deltaTime) <= 0f)
+            {
+                smokeTimer = 0.05f;
+                foreach (var w in allWheels)
+                    if (w != null && System.Array.IndexOf(frontWheels, w) < 0)
+                        TireSmoke.Spawn(w.position - Vector3.up * wheelRadius * 0.7f);
+            }
             float targetSteer = driver != null ? BBInput.Move.x * 30f : 0f;
             steerVisual = Mathf.Lerp(steerVisual, targetSteer, 10f * Time.deltaTime);
             if (allWheels != null)
@@ -76,7 +122,8 @@ namespace BlockBurgsters
                 {
                     if (w == null) continue;
                     bool front = System.Array.IndexOf(frontWheels, w) >= 0;
-                    w.localRotation = Quaternion.Euler(wheelSpin, front ? steerVisual : 0f, 0);
+                    if (!front) rearSpinExtra += burnSpin / 2f;
+                    w.localRotation = Quaternion.Euler(wheelSpin + (front ? 0f : rearSpinExtra), front ? steerVisual : 0f, 0);
                 }
         }
 
@@ -95,6 +142,7 @@ namespace BlockBurgsters
         void FixedUpdate()
         {
             lastVelocity = rb.linearVelocity;
+            IsBurningOut = false;
             // Suspension : 4 « ressorts » invisibles qui maintiennent la voiture au-dessus du sol.
             // Ça permet de monter sur les trottoirs sans se bloquer.
             int contacts = 0;
@@ -121,6 +169,19 @@ namespace BlockBurgsters
             float forwardSpeed = Vector3.Dot(v, transform.forward);
             float dt = Time.fixedDeltaTime;
 
+            // Burn : accélérateur + frein ensemble. La voiture reste sur place,
+            // les roues arrière patinent et on peut la faire pivoter sur elle-même.
+            bool burnout = driver != null && BBInput.Burnout;
+            IsBurningOut = burnout;
+            if (burnout)
+            {
+                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0f, brakeForce * dt);
+                Vector3 slide = Vector3.Lerp(Vector3.Project(v, transform.right), Vector3.zero, 3f * dt);
+                rb.linearVelocity = transform.forward * forwardSpeed + slide + transform.up * Vector3.Dot(v, transform.up);
+                rb.MoveRotation(rb.rotation * Quaternion.Euler(0, input.x * burnoutSpin * dt, 0));
+                return;
+            }
+
             // Accélération / freinage / marche arrière
             if (input.y > 0.1f)
             {
@@ -134,7 +195,8 @@ namespace BlockBurgsters
             }
             else
             {
-                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, 3f * dt); // roue libre
+                // roue libre ; sans conducteur, la voiture freine (frein de parking)
+                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, (driver == null ? brakeForce * 0.6f : 3f) * dt);
             }
             if (handbrake) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, brakeForce * 0.5f * dt);
 

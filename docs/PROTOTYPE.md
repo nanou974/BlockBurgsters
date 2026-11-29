@@ -9,6 +9,7 @@
 - **Des objets cassables** : une voiture lancée à plus de 15 km/h renverse les lampadaires (20 km/h pour les bouches d'incendie) sans s'arrêter. Les arbres et les bâtiments restent solides.
 - **Dylan « Glitch » Ramos** (version provisoire) : grand, maigre, chemise à carreaux, bretelles, lunettes.
 - **Deux voitures originales** : la **Fulmina** (sportive rose, ~130 km/h) et la **Pétoche** (guimbarde vert pomme, ~70 km/h).
+- **Monter et descendre « pour de vrai »** : Dylan marche jusqu'à la portière, l'ouvre, s'assoit au volant (visible à travers les vitres) et la referme. Pour descendre, la voiture s'arrête d'abord.
 - **Caméra à la 3e personne** qui tourne à la souris et évite les murs.
 
 ## Les touches
@@ -20,6 +21,7 @@
 | Espace | Sauter (à pied), frein à main (en voiture) |
 | E | Monter dans une voiture proche / en descendre |
 | R | Remettre la voiture sur ses roues |
+| Avancer + reculer en même temps | **Burn** : la voiture reste sur place, les pneus fument, et en tournant elle pivote sur elle-même |
 | Souris / molette | Tourner la caméra / zoomer |
 | Échap / clic | Libérer / reprendre la souris |
 | H | Cacher l'aide à l'écran |
@@ -33,7 +35,7 @@
 | B (rond sur PlayStation) ou clic du stick gauche | Courir |
 | A (croix) | Sauter, frein à main en voiture |
 | Y (triangle) | Monter dans une voiture / en descendre |
-| RT / LT (R2 / L2) | Accélérer / freiner et marche arrière |
+| RT / LT (R2 / L2) | Accélérer / freiner et marche arrière (les deux ensemble : burn) |
 | X (carré) | Remettre la voiture sur ses roues |
 | Croix directionnelle haut / bas | Zoomer / dézoomer |
 | Select (Share) | Cacher l'aide |
@@ -70,6 +72,7 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/CharacterFactory.cs` | Fabrique Dylan en micro-voxels |
 | `Scripts/CarFactory.cs` | Fabrique les deux voitures |
 | `Scripts/PlayerController.cs` | Marche, course, saut, monter / descendre de voiture |
+| `Scripts/TireSmoke.cs` | Fumée des pneus pendant un burn |
 | `Scripts/Breakable.cs` | Objets qui se renversent quand une voiture les percute |
 | `Scripts/CarController.cs` | Conduite arcade avec suspension simple |
 | `Scripts/ThirdPersonCamera.cs` | Caméra 3e personne |
