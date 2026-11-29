@@ -20,6 +20,8 @@ namespace BlockBurgsters
         public float enterDistance = 3.5f;
 
         [HideInInspector] public Transform leftLeg, rightLeg, leftArm, rightArm;
+        [HideInInspector] public Transform leftKnee, rightKnee, leftElbow, rightElbow;
+        float airTime;
 
         CharacterController controller;
         ThirdPersonCamera cam;
@@ -95,13 +97,35 @@ namespace BlockBurgsters
         void AnimateLimbs()
         {
             // Balancement des bras et des jambes, plus fort quand on court.
+            airTime = controller.isGrounded ? 0f : airTime + Time.deltaTime;
+            bool inAir = airTime > 0.15f;
             float amount = Mathf.Clamp01(currentSpeed / runSpeed) * 50f;
             float swing = Mathf.Sin(walkCycle) * amount;
-            if (!controller.isGrounded) swing = 25f;
-            if (leftLeg) leftLeg.localRotation = Quaternion.Euler(swing, 0, 0);
-            if (rightLeg) rightLeg.localRotation = Quaternion.Euler(-swing, 0, 0);
-            if (leftArm) leftArm.localRotation = Quaternion.Euler(-swing * 0.8f, 0, 0);
-            if (rightArm) rightArm.localRotation = Quaternion.Euler(swing * 0.8f, 0, 0);
+            float bend = Mathf.Cos(walkCycle);
+
+            // Hanches et épaules
+            float hipL = swing, hipR = -swing;
+            // Genoux : la jambe qui revient vers l'avant se plie
+            float kneeL = Mathf.Max(0f, -bend) * amount * 1.4f + 4f;
+            float kneeR = Mathf.Max(0f, bend) * amount * 1.4f + 4f;
+            // Coudes : toujours un peu pliés, davantage en courant
+            float elbow = -12f - amount * 0.9f;
+
+            if (inAir)
+            {
+                hipL = -35f; hipR = 10f; kneeL = 60f; kneeR = 30f; elbow = -70f;
+                swing = 60f;
+            }
+
+            Set(leftLeg, hipL); Set(rightLeg, hipR);
+            Set(leftKnee, kneeL); Set(rightKnee, kneeR);
+            Set(leftArm, -swing * 0.8f); Set(rightArm, inAir ? -swing * 0.8f : swing * 0.8f);
+            Set(leftElbow, elbow); Set(rightElbow, elbow);
+        }
+
+        static void Set(Transform t, float angleX)
+        {
+            if (t != null) t.localRotation = Quaternion.Slerp(t.localRotation, Quaternion.Euler(angleX, 0, 0), 0.5f);
         }
 
         CarController FindNearestCar()
