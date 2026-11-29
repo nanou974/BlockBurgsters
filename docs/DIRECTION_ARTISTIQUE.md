@@ -107,6 +107,12 @@ Le contraste jour propret / nuit trouble raconte le double visage de la ville et
 
 Version provisoire validée par Gianny (générée avec NanoBanana). Les déclinaisons et les couleurs exactes restent à finaliser.
 
+Déclinaison ronde avec liseré doré (fond transparent autour du cercle), pratique pour les icônes et avatars :
+
+<p align="center">
+  <img src="images/logo-rond.png" alt="Logo rond BlockBurgsters" width="300">
+</p>
+
 ## 9. Performances
 
 **Cible** : un PC moyen (carte graphique d'environ 5 ans), en 1080p à 60 images par seconde.
