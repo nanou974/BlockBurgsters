@@ -14,7 +14,7 @@ namespace BlockBurgsters
         public static CarController CreateSportsCar(Vector3 position, float yaw)
         {
             const float r = 0.38f, wx = 0.86f, wz = 1.35f, len = 4.3f, wid = 1.9f;
-            var car = CreateBase("Fulmina (sportive)", position, yaw, new Vector3(wid, 1.25f, len));
+            var car = CreateBase("Fulmina (sportive)", position, yaw, new Vector3(wid, 0.95f, len));
             Transform t = car.transform;
             Color body = VoxelKit.Hex("#FF4F9A"), bodyDark = VoxelKit.Hex("#D93A80");
             Color dark = VoxelKit.Hex("#1B1D24"), glass = VoxelKit.Hex("#1E3A5C"), chrome = VoxelKit.Hex("#D9DCE2");
@@ -33,12 +33,12 @@ namespace BlockBurgsters
             Box(t, "Capot", 0.96f, 1.02f, 0.75f, hl - 0.25f, wid - 0.2f, body, 0.7f);
             Box(t, "Prise d'air", 1.02f, 1.06f, 1.0f, 1.6f, 0.5f, dark);
             // Habitacle : pare-brise en escalier, vitres, toit
-            // Toit assez haut pour que Dylan (2 m !) tienne assis
-            GlassBox(t, "PareBrise", 0.96f, 1.3f, 0.5f, 0.78f, wid - 0.3f, glass);
-            GlassBox(t, "Vitres", 0.96f, 1.78f, -1.05f, 0.5f, wid - 0.3f, glass);
-            Box(t, "Toit", 1.78f, 1.86f, -0.95f, 0.4f, wid - 0.36f, body, 0.7f);
-            Pillars(t, 0.96f, 1.78f, -1.0f, 0.45f, wid - 0.3f, body);
-            Interior(t, new Vector3(-0.4f, 0.6f, -0.35f), 0.36f, dark);
+            // Toit bas de sportive : le pilote est assis très bas et bien incliné
+            GlassBox(t, "PareBrise", 0.96f, 1.2f, 0.5f, 0.78f, wid - 0.3f, glass);
+            GlassBox(t, "Vitres", 0.96f, 1.44f, -1.05f, 0.5f, wid - 0.3f, glass);
+            Box(t, "Toit", 1.44f, 1.52f, -0.95f, 0.4f, wid - 0.36f, body, 0.7f);
+            Pillars(t, 0.96f, 1.44f, -1.0f, 0.45f, wid - 0.3f, body);
+            Interior(t, new Vector3(-0.4f, 0.38f, -0.3f), 0.36f, dark);
             Door(t, -wid / 2, 0.3f, 0.96f, -0.8f, 0.45f, body, dark);
             // Arrière : plage + aileron
             Box(t, "Malle", 0.96f, 1.03f, -hl + 0.05f, -1.05f, wid - 0.2f, bodyDark, 0.7f);
@@ -61,7 +61,8 @@ namespace BlockBurgsters
 
             var c = Wheels(car, t, wx, wz, r, VoxelKit.Hex("#16171B"), chrome);
             c.door = t.Find("Portiere");
-            c.seatHip = new Vector3(-0.4f, 0.6f, -0.35f);
+            c.seatHip = new Vector3(-0.4f, 0.38f, -0.3f);
+            c.seatRecline = 25f;
             c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.15f);
             c.maxSpeed = 36f;       // ~130 km/h
             c.acceleration = 16f;
@@ -74,7 +75,7 @@ namespace BlockBurgsters
         public static CarController CreateOldCar(Vector3 position, float yaw)
         {
             const float r = 0.4f, wx = 0.76f, wz = 1.1f, len = 3.4f, wid = 1.7f;
-            var car = CreateBase("Petoche (guimbarde)", position, yaw, new Vector3(wid, 1.4f, len));
+            var car = CreateBase("Petoche (guimbarde)", position, yaw, new Vector3(wid, 1.2f, len));
             Transform t = car.transform;
             Color body = VoxelKit.Hex("#A6D96A"), bodyDark = VoxelKit.Hex("#8CC255"), roof = VoxelKit.Hex("#F3EFD8");
             Color glass = VoxelKit.Hex("#5C7C8F"), rust = VoxelKit.Hex("#B5653A"), chrome = VoxelKit.Hex("#C8CCD2");
@@ -91,12 +92,12 @@ namespace BlockBurgsters
             // Capot arrondi en marches
             Box(t, "Capot", 1.08f, 1.14f, 0.6f, hl - 0.15f, wid - 0.3f, body, 0.3f);
             // Cabine haute avec un toit crème bombé
-            GlassBox(t, "Vitres", 1.08f, 1.8f, -1.0f, 0.6f, wid - 0.2f, glass);
-            Pillars(t, 1.08f, 1.8f, -0.95f, 0.55f, wid - 0.2f, roof);
-            Interior(t, new Vector3(-0.38f, 0.62f, -0.3f), 0.36f, VoxelKit.Hex("#6B4A35"));
+            GlassBox(t, "Vitres", 1.08f, 1.55f, -1.0f, 0.6f, wid - 0.2f, glass);
+            Pillars(t, 1.08f, 1.55f, -0.95f, 0.55f, wid - 0.2f, roof);
+            Interior(t, new Vector3(-0.38f, 0.44f, -0.3f), 0.4f, VoxelKit.Hex("#6B4A35"));
             Door(t, -wid / 2, 0.34f, 1.08f, -0.55f, 0.55f, body, VoxelKit.Hex("#6B4A35"));
-            Box(t, "Toit", 1.8f, 1.9f, -1.05f, 0.65f, wid - 0.15f, roof);
-            Box(t, "Toit", 1.9f, 1.96f, -0.85f, 0.45f, wid - 0.45f, roof);
+            Box(t, "Toit", 1.55f, 1.65f, -1.05f, 0.65f, wid - 0.15f, roof);
+            Box(t, "Toit", 1.65f, 1.71f, -0.85f, 0.45f, wid - 0.45f, roof);
             Box(t, "Coffre", 1.08f, 1.14f, -hl + 0.1f, -1.0f, wid - 0.3f, body, 0.3f);
             // Pare-chocs chromés, calandre, rouille, roue de secours
             VoxelKit.Cube("ParChocs", t, new Vector3(0, 0.45f, hl + 0.06f), new Vector3(wid + 0.06f, 0.14f, 0.12f), chrome, false, 0.8f);
@@ -119,7 +120,8 @@ namespace BlockBurgsters
 
             var c = Wheels(car, t, wx, wz, r, VoxelKit.Hex("#16171B"), VoxelKit.Hex("#F3EFD8"));
             c.door = t.Find("Portiere");
-            c.seatHip = new Vector3(-0.38f, 0.62f, -0.3f);
+            c.seatHip = new Vector3(-0.38f, 0.44f, -0.3f);
+            c.seatRecline = 20f;
             c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.1f);
             c.maxSpeed = 20f;       // ~70 km/h
             c.acceleration = 8f;
@@ -160,10 +162,12 @@ namespace BlockBurgsters
             foreach (float x in new[] { seatHip.x, -seatHip.x })
             {
                 // Assise et dossier
-                VoxelKit.Cube("Assise", t, new Vector3(x, (floorTop + seatHip.y - 0.08f) / 2, seatHip.z + 0.05f),
-                              new Vector3(0.45f, seatHip.y - 0.08f - floorTop, 0.45f), seat, false);
-                VoxelKit.Cube("Dossier", t, new Vector3(x, seatHip.y + 0.3f, seatHip.z - 0.28f),
-                              new Vector3(0.45f, 0.7f, 0.1f), seat, false);
+                float cushion = Mathf.Max(0.06f, seatHip.y - 0.06f - floorTop);
+                VoxelKit.Cube("Assise", t, new Vector3(x, floorTop + cushion / 2, seatHip.z + 0.05f),
+                              new Vector3(0.45f, cushion, 0.45f), seat, false);
+                var back = VoxelKit.Cube("Dossier", t, new Vector3(x, seatHip.y + 0.3f, seatHip.z - 0.3f),
+                              new Vector3(0.45f, 0.65f, 0.1f), seat, false);
+                back.transform.localRotation = Quaternion.Euler(-20f, 0, 0);
             }
             // Volant devant le conducteur
             var wheel = new GameObject("Volant").transform;
