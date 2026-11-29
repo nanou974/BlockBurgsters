@@ -80,8 +80,21 @@ namespace BlockBurgsters
                 }
         }
 
+        Vector3 lastVelocity;
+
+        // Quand on percute un objet cassable (lampadaire...), on le renverse
+        // au lieu de s'arrêter net. Les arbres et les murs, eux, arrêtent la voiture.
+        void OnCollisionEnter(Collision collision)
+        {
+            var breakable = collision.collider.GetComponentInParent<Breakable>();
+            if (breakable == null) return;
+            Vector3 point = collision.contactCount > 0 ? collision.GetContact(0).point : collision.transform.position;
+            breakable.TryBreak(rb, lastVelocity, point);
+        }
+
         void FixedUpdate()
         {
+            lastVelocity = rb.linearVelocity;
             // Suspension : 4 « ressorts » invisibles qui maintiennent la voiture au-dessus du sol.
             // Ça permet de monter sur les trottoirs sans se bloquer.
             int contacts = 0;
