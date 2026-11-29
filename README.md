@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.png" alt="Logo BlockBurgsters" width="400">
+</p>
+
 # BlockBurgsters
 
 Jeu PC en monde ouvert, satirique, dans une ville cubique. Un petit escroc influenceur et un promoteur immobilier véreux bâtissent leur empire à **Blockburg**.
