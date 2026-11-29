@@ -21,7 +21,7 @@
 | Espace | Sauter (à pied), frein à main (en voiture) |
 | E | Monter dans une voiture proche / en descendre |
 | R | Remettre la voiture sur ses roues |
-| Avancer + reculer en même temps | **Burn** : la voiture reste sur place, les pneus fument, et en tournant elle pivote sur elle-même |
+| Avancer + reculer en même temps | **Burn** : la voiture reste sur place, les pneus fument, et en tournant elle pivote autour de ses roues avant (c'est l'arrière qui balaie) |
 | Souris / molette | Tourner la caméra / zoomer |
 | Échap / clic | Libérer / reprendre la souris |
 | H | Cacher l'aide à l'écran |

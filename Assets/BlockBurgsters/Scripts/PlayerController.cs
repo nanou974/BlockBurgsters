@@ -203,7 +203,7 @@ namespace BlockBurgsters
             for (float t = 0f; t < 1f; t += Time.deltaTime / 0.7f)
             {
                 float e = Mathf.SmoothStep(0f, 1f, t);
-                transform.localPosition = Vector3.Lerp(startPos, seatPos, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.2f;
+                transform.localPosition = Vector3.Lerp(startPos, seatPos, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.08f;
                 transform.localRotation = Quaternion.Slerp(startRot, seatRot, e);
                 PoseSitting(0.15f);
                 yield return null;
@@ -251,7 +251,7 @@ namespace BlockBurgsters
             for (float t = 0f; t < 1f; t += Time.deltaTime / 0.6f)
             {
                 float e = Mathf.SmoothStep(0f, 1f, t);
-                transform.localPosition = Vector3.Lerp(startPos, standLocal, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.2f;
+                transform.localPosition = Vector3.Lerp(startPos, standLocal, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.08f;
                 transform.localRotation = Quaternion.Slerp(startRot, outRot, e);
                 currentSpeed = 0f;
                 AnimateLimbsStanding(0.15f);
