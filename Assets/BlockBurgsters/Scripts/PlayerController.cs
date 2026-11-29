@@ -135,7 +135,8 @@ namespace BlockBurgsters
         /// <summary>Position assise : cuisses à l'horizontale, mains sur le volant.</summary>
         void PoseSitting(float blend)
         {
-            Set(leftLeg, -78f, blend); Set(rightLeg, -78f, blend);
+            float lean = CurrentCar != null ? CurrentCar.seatRecline : 15f;
+            Set(leftLeg, -93f + lean, blend); Set(rightLeg, -93f + lean, blend);
             Set(leftKnee, 80f, blend); Set(rightKnee, 80f, blend);
             Set(leftArm, -55f, blend); Set(rightArm, -55f, blend);
             Set(leftElbow, -35f, blend); Set(rightElbow, -35f, blend);
