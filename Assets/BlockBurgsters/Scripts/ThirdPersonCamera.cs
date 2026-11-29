@@ -44,9 +44,10 @@ namespace BlockBurgsters
             if (BBInput.ClickPressed) LockCursor(true);
             if (target == null) return;
 
-            if (Cursor.lockState == CursorLockMode.Locked)
             {
-                Vector2 look = BBInput.Look;
+                // Souris (seulement quand elle est capturée) + joystick droit de la manette
+                Vector2 look = BBInput.StickLook;
+                if (Cursor.lockState == CursorLockMode.Locked) look += BBInput.Look;
                 yaw += look.x * mouseSensitivity;
                 pitch = Mathf.Clamp(pitch - look.y * mouseSensitivity, minPitch, maxPitch);
                 wantedDistance = Mathf.Clamp(wantedDistance - BBInput.Scroll, 2.5f, 15f);

@@ -23,6 +23,22 @@
 | Échap / clic | Libérer / reprendre la souris |
 | H | Cacher l'aide à l'écran |
 
+### À la manette (Xbox, PlayStation ou compatible)
+
+| Bouton | Action |
+|---|---|
+| Stick gauche | Se déplacer / diriger la voiture |
+| Stick droit | Tourner la caméra |
+| B (rond sur PlayStation) ou clic du stick gauche | Courir |
+| A (croix) | Sauter, frein à main en voiture |
+| Y (triangle) | Monter dans une voiture / en descendre |
+| RT / LT (R2 / L2) | Accélérer / freiner et marche arrière |
+| X (carré) | Remettre la voiture sur ses roues |
+| Croix directionnelle haut / bas | Zoomer / dézoomer |
+| Select (Share) | Cacher l'aide |
+
+Branche la manette **avant** d'appuyer sur Play. Le clavier et la manette marchent en même temps.
+
 ## Lancer le prototype
 
 1. Ouvre le projet **BlockBurgsters** dans Unity Hub (Unity 6000.0, modèle *Universal 3D*).
