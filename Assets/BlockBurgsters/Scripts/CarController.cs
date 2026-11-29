@@ -74,6 +74,48 @@ namespace BlockBurgsters
 
         public void SetDriver(PlayerController p) { driver = p; }
 
+        // ---------- Traces de gomme ----------
+        readonly Dictionary<Transform, Vector3> lastSkidPoint = new Dictionary<Transform, Vector3>();
+
+        /// <summary>
+        /// Les roues arrière laissent des traces pendant un burn, un coup de frein à main
+        /// à plus de 30 km/h, ou un fort dérapage.
+        /// </summary>
+        void UpdateSkidMarks()
+        {
+            if (allWheels == null) return;
+            float sideSlip = Mathf.Abs(Vector3.Dot(rb.linearVelocity, transform.right));
+            bool skidding = IsBurningOut
+                            || (driver != null && BBInput.Brake && SpeedKmh > 30f)
+                            || sideSlip > 4f;
+            foreach (var w in allWheels)
+            {
+                if (w == null || System.Array.IndexOf(frontWheels, w) >= 0) continue;
+                if (!skidding) { lastSkidPoint.Remove(w); continue; }
+                if (!Physics.Raycast(w.position, Vector3.down, out RaycastHit hit, wheelRadius + 0.5f, ~0,
+                                     QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(transform))
+                {
+                    lastSkidPoint.Remove(w);
+                    continue;
+                }
+                Vector3 p = hit.point;
+                if (lastSkidPoint.TryGetValue(w, out var last))
+                {
+                    if ((p - last).sqrMagnitude > 0.15f * 0.15f)
+                    {
+                        SkidMarks.AddSegment(last, p, 0.24f);
+                        lastSkidPoint[w] = p;
+                    }
+                }
+                else
+                {
+                    // Début de trace : une petite tache sous la roue
+                    SkidMarks.AddSegment(p - transform.forward * 0.15f, p + transform.forward * 0.15f, 0.24f);
+                    lastSkidPoint[w] = p;
+                }
+            }
+        }
+
         /// <summary>Ouvre (true) ou ferme (false) la portière en douceur.</summary>
         public System.Collections.IEnumerator SwingDoor(bool open, float duration = 0.3f)
         {
@@ -106,6 +148,8 @@ namespace BlockBurgsters
             float forwardSpeed = Vector3.Dot(rb.linearVelocity, transform.forward);
             wheelSpin += forwardSpeed / wheelRadius * Mathf.Rad2Deg * Time.deltaTime;
             float burnSpin = IsBurningOut ? 1500f * Time.deltaTime : 0f; // les roues arrière patinent
+
+            UpdateSkidMarks();
 
             // Fumée de pneus pendant le burn
             if (IsBurningOut && allWheels != null && (smokeTimer -= Time.deltaTime) <= 0f)
