@@ -181,9 +181,9 @@ namespace BlockBurgsters
                 float omega = input.x * burnoutSpin * Mathf.Deg2Rad;          // vitesse de rotation (rad/s)
                 Vector3 spin = transform.up * omega;
                 Vector3 target = Vector3.Cross(spin, rb.worldCenterOfMass - pivot);
-                Vector3 vertical = transform.up * Vector3.Dot(v, transform.up);
-                Vector3 flat = v - vertical;
-                rb.linearVelocity = Vector3.MoveTowards(flat, target, brakeForce * 2f * dt) + vertical;
+                Vector3 vUp = transform.up * Vector3.Dot(v, transform.up);
+                Vector3 flat = v - vUp;
+                rb.linearVelocity = Vector3.MoveTowards(flat, target, brakeForce * 2f * dt) + vUp;
                 rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, spin, 10f * dt);
                 return;
             }
