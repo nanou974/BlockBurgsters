@@ -1,0 +1,64 @@
+# Prototype 1 : un quartier, un perso, des voitures
+
+*Étape 1 du plan. Tout est fabriqué par programme avec des formes simples (placeholders) : on remplacera plus tard par de vrais modèles MagicaVoxel.*
+
+## Ce que contient le prototype
+
+- **Un quartier de 3 × 3 pâtés de maisons** : routes avec marquages, trottoirs, bâtiments en gros blocs texturés (1 bloc = 1 m, textures 32 × 32 « peintes à plat »), enseignes néon, un parc avec fontaine au centre.
+- **Du mobilier urbain en micro-voxels** : lampadaires, arbres, bancs, bouches d'incendie.
+- **Dylan « Glitch » Ramos** (version provisoire) : grand, maigre, chemise à carreaux, bretelles, lunettes.
+- **Deux voitures originales** : la **Fulmina** (sportive rose, ~130 km/h) et la **Pétoche** (guimbarde vert pomme, ~70 km/h).
+- **Caméra à la 3e personne** qui tourne à la souris et évite les murs.
+
+## Les touches
+
+| Touche | Action |
+|---|---|
+| ZQSD (AZERTY), WASD (QWERTY) ou flèches | Se déplacer / conduire |
+| Maj | Courir |
+| Espace | Sauter (à pied), frein à main (en voiture) |
+| E | Monter dans une voiture proche / en descendre |
+| R | Remettre la voiture sur ses roues |
+| Souris / molette | Tourner la caméra / zoomer |
+| Échap / clic | Libérer / reprendre la souris |
+| H | Cacher l'aide à l'écran |
+
+## Lancer le prototype
+
+1. Ouvre le projet **BlockBurgsters** dans Unity Hub (Unity 6000.0, modèle *Universal 3D*).
+2. Au premier lancement, la scène `Assets/BlockBurgsters/Scenes/Prototype.unity` se crée et s'ouvre toute seule. Sinon : menu **BlockBurgsters > Ouvrir la scène du prototype**.
+3. Appuie sur **Play** (le triangle en haut au centre).
+4. Clique dans la fenêtre *Game* pour capturer la souris.
+
+## Régler le jeu sans coder
+
+Pendant le Play, clique sur un objet dans la fenêtre **Hierarchy** (à gauche) : ses réglages apparaissent dans l'**Inspector** (à droite). Tu peux les changer en direct :
+
+- **Dylan (joueur)** > *Player Controller* : vitesse de marche, de course, hauteur du saut.
+- **Fulmina** ou **Petoche** > *Car Controller* : vitesse max, accélération, braquage, adhérence (*Grip*).
+- **Main Camera** > *Third Person Camera* : distance, sensibilité de la souris.
+- **Prototype** > *Prototype Bootstrap* : change le *Seed* pour générer un autre quartier (à faire hors Play).
+
+Attention : les changements faits **pendant** le Play sont annulés quand tu l'arrêtes. Note les valeurs qui te plaisent et dis-les moi, je les fixerai dans le code.
+
+## Les fichiers
+
+Tout est dans `Assets/BlockBurgsters/` :
+
+| Fichier | Rôle |
+|---|---|
+| `Scripts/PrototypeBootstrap.cs` | Lance tout au Play : lumière, quartier, perso, voitures, caméra |
+| `Scripts/CityBuilder.cs` | Fabrique le quartier |
+| `Scripts/VoxelKit.cs` | Outils : cubes de couleur, gros blocs texturés, textures de façade |
+| `Scripts/CharacterFactory.cs` | Fabrique Dylan en micro-voxels |
+| `Scripts/CarFactory.cs` | Fabrique les deux voitures |
+| `Scripts/PlayerController.cs` | Marche, course, saut, monter / descendre de voiture |
+| `Scripts/CarController.cs` | Conduite arcade avec suspension simple |
+| `Scripts/ThirdPersonCamera.cs` | Caméra 3e personne |
+| `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
+| `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
+| `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |
+
+## Prochaines idées (étape 2)
+
+Ville générée plus grande, passants et circulation, police avec étoiles de recherche, argent, cycle jour / nuit avec néons.

@@ -1,0 +1,293 @@
+using UnityEngine;
+
+namespace BlockBurgsters
+{
+    /// <summary>
+    /// Fabrique un petit quartier : routes, trottoirs, bâtiments en gros blocs,
+    /// et mobilier urbain en micro-voxels (lampadaires, arbres, bancs, bouches d'incendie).
+    /// </summary>
+    public class CityBuilder
+    {
+        readonly Transform root;
+        readonly int n;
+        readonly float block, road;
+        const float SidewalkHeight = 0.15f;
+        const float SidewalkWidth = 3f;
+
+        // Palette « acidulée » du jour (voir docs/DIRECTION_ARTISTIQUE.md)
+        static readonly string[] WallColors =
+            { "#FFB3C7", "#FFD98E", "#A8E6CF", "#9AD0FF", "#C9B6FF", "#FFC7A1", "#F3F0E8", "#B8F0F0" };
+        static readonly string[] GlassColors = { "#3A6EA5", "#2E8FA3", "#4B4F8C", "#2F5F7F" };
+
+        public CityBuilder(Transform root, int blocksPerSide, float blockSize, float roadWidth)
+        {
+            this.root = root; n = blocksPerSide; block = blockSize; road = roadWidth;
+        }
+
+        float Pitch => block + road;   // distance d'un carrefour au suivant
+        float Total => n * Pitch + road;
+
+        public void Build()
+        {
+            BuildGround();
+            for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                // Coin du pâté de maisons (i, j)
+                Vector3 corner = new Vector3(road + i * Pitch, 0, road + j * Pitch);
+                BuildCityBlock(corner, i, j);
+            }
+            BuildRoadMarkings();
+        }
+
+        void BuildGround()
+        {
+            // Bitume de toute la zone
+            var asphalt = VoxelKit.Cube("Bitume", root, new Vector3(Total / 2, -0.25f, Total / 2),
+                                        new Vector3(Total, 0.5f, Total), VoxelKit.Hex("#4A4E57"), true, 0.3f);
+            asphalt.isStatic = true;
+
+            // Herbe tout autour, pour ne pas finir dans le vide
+            VoxelKit.Cube("Herbe", root, new Vector3(Total / 2, -0.3f, Total / 2),
+                          new Vector3(Total + 200, 0.5f, Total + 200), VoxelKit.Hex("#7DCB6A"), true);
+
+            // Murets invisibles au bord pour ne pas tomber de la carte
+            float h = 4f, t = 1f, L = Total + 200f, off = L / 2;
+            Vector3 c = new Vector3(Total / 2, h / 2, Total / 2);
+            Wall(c + new Vector3(off, 0, 0), new Vector3(t, h, L));
+            Wall(c + new Vector3(-off, 0, 0), new Vector3(t, h, L));
+            Wall(c + new Vector3(0, 0, off), new Vector3(L, h, t));
+            Wall(c + new Vector3(0, 0, -off), new Vector3(L, h, t));
+        }
+
+        void Wall(Vector3 pos, Vector3 size)
+        {
+            var w = new GameObject("Limite");
+            w.transform.SetParent(root, false);
+            w.transform.position = pos;
+            w.AddComponent<BoxCollider>().size = size;
+        }
+
+        void BuildCityBlock(Vector3 corner, int i, int j)
+        {
+            var blockRoot = new GameObject($"Pate_{i}_{j}").transform;
+            blockRoot.SetParent(root, false);
+
+            // Trottoir (un peu surélevé) qui couvre tout le pâté
+            VoxelKit.Cube("Trottoir", blockRoot, corner + new Vector3(block / 2, SidewalkHeight / 2, block / 2),
+                          new Vector3(block, SidewalkHeight, block), VoxelKit.Hex("#C9CCD3"));
+            // Bordure de trottoir plus claire
+            Color curb = VoxelKit.Hex("#E8E9EE");
+            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(block / 2, SidewalkHeight / 2 + 0.01f, 0.1f),
+                          new Vector3(block, SidewalkHeight + 0.02f, 0.2f), curb, false);
+            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(block / 2, SidewalkHeight / 2 + 0.01f, block - 0.1f),
+                          new Vector3(block, SidewalkHeight + 0.02f, 0.2f), curb, false);
+            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(0.1f, SidewalkHeight / 2 + 0.01f, block / 2),
+                          new Vector3(0.2f, SidewalkHeight + 0.02f, block), curb, false);
+            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(block - 0.1f, SidewalkHeight / 2 + 0.01f, block / 2),
+                          new Vector3(0.2f, SidewalkHeight + 0.02f, block), curb, false);
+
+            // Le pâté central devient un petit parc
+            bool park = (i == n / 2 && j == n / 2);
+            if (park) BuildPark(blockRoot, corner);
+            else BuildBuildings(blockRoot, corner);
+
+            BuildStreetFurniture(blockRoot, corner);
+        }
+
+        void BuildBuildings(Transform parent, Vector3 corner)
+        {
+            // On découpe la parcelle (moins le trottoir) en 2x2 lots, parfois fusionnés.
+            float inner = block - SidewalkWidth * 2;
+            Vector3 origin = corner + new Vector3(SidewalkWidth, SidewalkHeight, SidewalkWidth);
+            float half = inner / 2;
+            int layout = Random.Range(0, 3);
+            if (layout == 0)
+            {
+                // Une grande tour
+                Building(parent, origin, new Vector2(inner, inner), Random.Range(24, 40));
+            }
+            else if (layout == 1)
+            {
+                // Deux bâtiments côte à côte
+                Building(parent, origin, new Vector2(half - 0.5f, inner), Random.Range(8, 22));
+                Building(parent, origin + new Vector3(half + 0.5f, 0, 0), new Vector2(half - 0.5f, inner), Random.Range(8, 30));
+            }
+            else
+            {
+                // Quatre petits immeubles
+                for (int a = 0; a < 2; a++)
+                for (int b = 0; b < 2; b++)
+                    Building(parent, origin + new Vector3(a * (half + 0.5f), 0, b * (half + 0.5f)),
+                             new Vector2(half - 0.5f, half - 0.5f), Random.Range(5, 16));
+            }
+        }
+
+        void Building(Transform parent, Vector3 lotCorner, Vector2 lot, int floors)
+        {
+            // Les tailles sont arrondies au mètre : 1 bloc = 1 mètre.
+            float w = Mathf.Floor(lot.x), d = Mathf.Floor(lot.y);
+            float h = floors;
+            Color wall = VoxelKit.Hex(WallColors[Random.Range(0, WallColors.Length)]);
+            Color glass = VoxelKit.Hex(GlassColors[Random.Range(0, GlassColors.Length)]);
+            int style = Random.Range(0, 3);
+            var mat = VoxelKit.Facade(wall, glass, style);
+
+            Vector3 basePos = lotCorner + new Vector3(lot.x / 2, 0, lot.y / 2);
+            var b = VoxelKit.Block("Batiment", parent, basePos, new Vector3(w, h, d), mat);
+            b.isStatic = true;
+
+            // Toit : rebord + petits équipements (clim, antenne) en micro-voxels
+            Color roof = Color.Lerp(wall, Color.gray, 0.5f);
+            VoxelKit.Cube("Toit", b.transform, new Vector3(0, h / 2 + 0.15f, 0), new Vector3(w + 0.3f, 0.3f, d + 0.3f), roof);
+            int units = Random.Range(1, 4);
+            for (int k = 0; k < units; k++)
+            {
+                var p = new Vector3(Random.Range(-w / 3, w / 3), h / 2 + 0.7f, Random.Range(-d / 3, d / 3));
+                VoxelKit.Cube("Clim", b.transform, p, new Vector3(1.2f, 0.8f, 1.2f), VoxelKit.Hex("#D5D8DE"));
+            }
+            if (h > 20)
+            {
+                VoxelKit.Cube("Antenne", b.transform, new Vector3(w / 4, h / 2 + 3f, d / 4), new Vector3(0.2f, 6f, 0.2f),
+                              VoxelKit.Hex("#9AA0A8"), false);
+                VoxelKit.Cube("Feu", b.transform, new Vector3(w / 4, h / 2 + 6.1f, d / 4), Vector3.one * 0.35f,
+                              VoxelKit.Glow(VoxelKit.Hex("#FF3B6B"), 4f), false);
+            }
+
+            // Une enseigne néon criarde sur certains bâtiments
+            if (Random.value < 0.5f)
+            {
+                string[] neon = { "#FF4FD8", "#22E8FF", "#9B5CFF", "#FFE14F" };
+                var c = VoxelKit.Hex(neon[Random.Range(0, neon.Length)]);
+                float sy = Mathf.Min(h - 1.5f, 4f) - h / 2;
+                VoxelKit.Cube("Enseigne", b.transform, new Vector3(0, sy, -d / 2 - 0.15f),
+                              new Vector3(Mathf.Min(w * 0.6f, 8f), 1f, 0.2f), VoxelKit.Glow(c, 2.5f), false);
+            }
+        }
+
+        void BuildPark(Transform parent, Vector3 corner)
+        {
+            VoxelKit.Cube("Pelouse", parent, corner + new Vector3(block / 2, SidewalkHeight + 0.05f, block / 2),
+                          new Vector3(block - SidewalkWidth * 2, 0.1f, block - SidewalkWidth * 2), VoxelKit.Hex("#8EDB6F"));
+            for (int k = 0; k < 9; k++)
+            {
+                var p = corner + new Vector3(Random.Range(6f, block - 6f), SidewalkHeight + 0.1f, Random.Range(6f, block - 6f));
+                Tree(parent, p);
+            }
+            // Fontaine
+            var f = corner + new Vector3(block / 2, SidewalkHeight + 0.1f, block / 2);
+            VoxelKit.Cube("Fontaine", parent, f + Vector3.up * 0.3f, new Vector3(4f, 0.6f, 4f), VoxelKit.Hex("#E8E9EE"));
+            VoxelKit.Cube("Eau", parent, f + Vector3.up * 0.62f, new Vector3(3.4f, 0.05f, 3.4f), VoxelKit.Hex("#5EC8F2"), false, 0.9f);
+            VoxelKit.Cube("Jet", parent, f + Vector3.up * 1.2f, new Vector3(0.4f, 1.2f, 0.4f), VoxelKit.Hex("#BFEFFF"), false, 0.9f);
+        }
+
+        void BuildStreetFurniture(Transform parent, Vector3 corner)
+        {
+            float y = SidewalkHeight;
+            // Lampadaires tous les 10 m le long des 4 côtés, à 0,8 m de la bordure
+            for (float s = 5f; s < block; s += 11f)
+            {
+                Lamp(parent, corner + new Vector3(s, y, 0.8f), 0f);
+                Lamp(parent, corner + new Vector3(s, y, block - 0.8f), 180f);
+                Lamp(parent, corner + new Vector3(0.8f, y, s), 90f);
+                Lamp(parent, corner + new Vector3(block - 0.8f, y, s), -90f);
+            }
+            // Quelques arbres en pot, bancs et bouches d'incendie
+            for (int k = 0; k < 3; k++)
+            {
+                float s = Random.Range(3f, block - 3f);
+                int side = Random.Range(0, 4);
+                Vector3 p = side switch
+                {
+                    0 => new Vector3(s, y, 1.8f),
+                    1 => new Vector3(s, y, block - 1.8f),
+                    2 => new Vector3(1.8f, y, s),
+                    _ => new Vector3(block - 1.8f, y, s),
+                };
+                float r = Random.value;
+                if (r < 0.4f) Tree(parent, corner + p);
+                else if (r < 0.75f) Bench(parent, corner + p, side);
+                else Hydrant(parent, corner + p);
+            }
+        }
+
+        void Lamp(Transform parent, Vector3 p, float yaw)
+        {
+            var lamp = new GameObject("Lampadaire").transform;
+            lamp.SetParent(parent, false);
+            lamp.position = p;
+            lamp.rotation = Quaternion.Euler(0, yaw, 0);
+            Color metal = VoxelKit.Hex("#3C4250");
+            VoxelKit.Cube("Pied", lamp, new Vector3(0, 0.1f, 0), new Vector3(0.4f, 0.2f, 0.4f), metal);
+            VoxelKit.Cube("Poteau", lamp, new Vector3(0, 2.2f, 0), new Vector3(0.16f, 4.2f, 0.16f), metal);
+            VoxelKit.Cube("Bras", lamp, new Vector3(0, 4.3f, 0.5f), new Vector3(0.12f, 0.12f, 1.1f), metal, false);
+            VoxelKit.Cube("Lampe", lamp, new Vector3(0, 4.2f, 1.0f), new Vector3(0.36f, 0.12f, 0.5f),
+                          VoxelKit.Glow(VoxelKit.Hex("#FFF2C2"), 1.5f), false);
+        }
+
+        void Tree(Transform parent, Vector3 p)
+        {
+            var t = new GameObject("Arbre").transform;
+            t.SetParent(parent, false);
+            t.position = p;
+            float h = Random.Range(2.2f, 3.5f);
+            VoxelKit.Cube("Tronc", t, new Vector3(0, h / 2, 0), new Vector3(0.35f, h, 0.35f), VoxelKit.Hex("#8A5A3B"));
+            string[] greens = { "#5DBB63", "#78D16B", "#4FA85A" };
+            Color leaf = VoxelKit.Hex(greens[Random.Range(0, greens.Length)]);
+            VoxelKit.Cube("Feuilles", t, new Vector3(0, h + 0.6f, 0), new Vector3(2.2f, 1.6f, 2.2f), leaf, false);
+            VoxelKit.Cube("Feuilles", t, new Vector3(0, h + 1.6f, 0), new Vector3(1.4f, 0.8f, 1.4f), leaf * 1.08f, false);
+        }
+
+        void Bench(Transform parent, Vector3 p, int side)
+        {
+            var b = new GameObject("Banc").transform;
+            b.SetParent(parent, false);
+            b.position = p;
+            b.rotation = Quaternion.Euler(0, side < 2 ? 0 : 90, 0);
+            Color wood = VoxelKit.Hex("#C98A4B"), metal = VoxelKit.Hex("#3C4250");
+            VoxelKit.Cube("Assise", b, new Vector3(0, 0.45f, 0), new Vector3(1.8f, 0.1f, 0.5f), wood);
+            VoxelKit.Cube("Dossier", b, new Vector3(0, 0.8f, 0.22f), new Vector3(1.8f, 0.4f, 0.08f), wood, false);
+            VoxelKit.Cube("Pied", b, new Vector3(-0.75f, 0.2f, 0), new Vector3(0.1f, 0.4f, 0.45f), metal, false);
+            VoxelKit.Cube("Pied", b, new Vector3(0.75f, 0.2f, 0), new Vector3(0.1f, 0.4f, 0.45f), metal, false);
+        }
+
+        void Hydrant(Transform parent, Vector3 p)
+        {
+            var h = new GameObject("BoucheIncendie").transform;
+            h.SetParent(parent, false);
+            h.position = p;
+            Color red = VoxelKit.Hex("#E8404A");
+            VoxelKit.Cube("Corps", h, new Vector3(0, 0.35f, 0), new Vector3(0.3f, 0.7f, 0.3f), red);
+            VoxelKit.Cube("Tete", h, new Vector3(0, 0.75f, 0), new Vector3(0.22f, 0.12f, 0.22f), red, false);
+            VoxelKit.Cube("Cotes", h, new Vector3(0, 0.45f, 0), new Vector3(0.5f, 0.12f, 0.12f), red, false);
+        }
+
+        void BuildRoadMarkings()
+        {
+            // Pointillés blancs au milieu des routes
+            var marks = new GameObject("Marquages").transform;
+            marks.SetParent(root, false);
+            Color white = VoxelKit.Hex("#F4F4F0");
+            for (int k = 0; k <= n; k++)
+            {
+                float c = road / 2 + k * Pitch;
+                for (float s = 1f; s < Total; s += 4f)
+                {
+                    if (IsIntersection(s)) continue;
+                    VoxelKit.Cube("Ligne", marks, new Vector3(s, 0.01f, c), new Vector3(2f, 0.02f, 0.2f), white, false);
+                    VoxelKit.Cube("Ligne", marks, new Vector3(c, 0.01f, s), new Vector3(0.2f, 0.02f, 2f), white, false);
+                }
+            }
+        }
+
+        bool IsIntersection(float s)
+        {
+            for (int k = 0; k <= n; k++)
+            {
+                float start = k * Pitch;
+                if (s > start - 1.5f && s < start + road + 1.5f) return true;
+            }
+            return false;
+        }
+    }
+}
