@@ -99,7 +99,13 @@ Le contraste jour propret / nuit trouble raconte le double visage de la ville et
   - « **Burgsters** » en néon rose et cyan.
 - Une **petite couronne posée sur le B**, pour l'idée du magnat.
 
-La création du logo (essais, déclinaisons, couleurs exactes) se fera dans un fil dédié.
+### Logo provisoire
+
+<p align="center">
+  <img src="images/logo.png" alt="Logo provisoire BlockBurgsters" width="400">
+</p>
+
+Version provisoire validée par Gianny (générée avec NanoBanana). Les déclinaisons et les couleurs exactes restent à finaliser.
 
 ## 9. Performances
 
