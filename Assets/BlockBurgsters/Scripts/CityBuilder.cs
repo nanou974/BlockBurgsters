@@ -217,6 +217,7 @@ namespace BlockBurgsters
             lamp.SetParent(parent, false);
             lamp.position = p;
             lamp.rotation = Quaternion.Euler(0, yaw, 0);
+            lamp.gameObject.AddComponent<Breakable>().mass = 80f;
             Color metal = VoxelKit.Hex("#3C4250");
             VoxelKit.Cube("Pied", lamp, new Vector3(0, 0.1f, 0), new Vector3(0.4f, 0.2f, 0.4f), metal);
             VoxelKit.Cube("Poteau", lamp, new Vector3(0, 2.2f, 0), new Vector3(0.16f, 4.2f, 0.16f), metal);
@@ -256,6 +257,9 @@ namespace BlockBurgsters
             var h = new GameObject("BoucheIncendie").transform;
             h.SetParent(parent, false);
             h.position = p;
+            var hb = h.gameObject.AddComponent<Breakable>();
+            hb.mass = 40f;
+            hb.breakSpeedKmh = 20f;
             Color red = VoxelKit.Hex("#E8404A");
             VoxelKit.Cube("Corps", h, new Vector3(0, 0.35f, 0), new Vector3(0.3f, 0.7f, 0.3f), red);
             VoxelKit.Cube("Tete", h, new Vector3(0, 0.75f, 0), new Vector3(0.22f, 0.12f, 0.22f), red, false);
