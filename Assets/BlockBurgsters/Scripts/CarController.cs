@@ -175,10 +175,16 @@ namespace BlockBurgsters
             IsBurningOut = burnout;
             if (burnout)
             {
-                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0f, brakeForce * dt);
-                Vector3 slide = Vector3.Lerp(Vector3.Project(v, transform.right), Vector3.zero, 3f * dt);
-                rb.linearVelocity = transform.forward * forwardSpeed + slide + transform.up * Vector3.Dot(v, transform.up);
-                rb.MoveRotation(rb.rotation * Quaternion.Euler(0, input.x * burnoutSpin * dt, 0));
+                // L'axe de rotation est au milieu des roues avant (les roues directrices) :
+                // l'avant reste sur place et c'est l'arrière qui balaie le sol.
+                Vector3 pivot = transform.TransformPoint(new Vector3(0f, 0f, wheelBase.y));
+                float omega = input.x * burnoutSpin * Mathf.Deg2Rad;          // vitesse de rotation (rad/s)
+                Vector3 spin = transform.up * omega;
+                Vector3 target = Vector3.Cross(spin, rb.worldCenterOfMass - pivot);
+                Vector3 vertical = transform.up * Vector3.Dot(v, transform.up);
+                Vector3 flat = v - vertical;
+                rb.linearVelocity = Vector3.MoveTowards(flat, target, brakeForce * 2f * dt) + vertical;
+                rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, spin, 10f * dt);
                 return;
             }
 
