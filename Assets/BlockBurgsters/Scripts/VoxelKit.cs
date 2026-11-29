@@ -48,6 +48,37 @@ namespace BlockBurgsters
             return m;
         }
 
+        /// <summary>Vitre semi-transparente (on voit le conducteur à travers).</summary>
+        public static Material Glass(Color color, float alpha = 0.35f)
+        {
+            string key = "v" + ColorUtility.ToHtmlStringRGB(color) + alpha.ToString("0.00");
+            if (!materials.TryGetValue(key, out var m))
+            {
+                color.a = alpha;
+                m = NewMaterial(color, 0.95f);
+                if (m.HasProperty("_Surface"))
+                {
+                    // URP : surface « Transparent »
+                    m.SetFloat("_Surface", 1f);
+                    m.SetFloat("_Blend", 0f);
+                    m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                }
+                else
+                {
+                    // Shader Standard : mode « Fade »
+                    m.SetFloat("_Mode", 2f);
+                    m.EnableKeyword("_ALPHABLEND_ON");
+                }
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                materials[key] = m;
+            }
+            return m;
+        }
+
         /// <summary>Matériau qui brille tout seul (phares, néons, lampadaires).</summary>
         public static Material Glow(Color color, float intensity = 2f)
         {

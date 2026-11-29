@@ -77,6 +77,27 @@ namespace BlockBurgsters
             }
         }
 
+        /// <summary>
+        /// Accélérateur ET frein enfoncés en même temps (burn) : RT + LT à la manette,
+        /// ou avancer + reculer au clavier.
+        /// </summary>
+        public static bool Burnout
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                if (k != null && (k.wKey.isPressed || k.upArrowKey.isPressed) && (k.sKey.isPressed || k.downArrowKey.isPressed))
+                    return true;
+                var g = Gamepad.current;
+                return g != null && g.rightTrigger.ReadValue() > 0.4f && g.leftTrigger.ReadValue() > 0.4f;
+#else
+                return (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.Z) || Input.GetKey(KeyCode.UpArrow))
+                    && (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow));
+#endif
+            }
+        }
+
         /// <summary>Mouvement de la souris depuis la dernière image.</summary>
         public static Vector2 Look
         {
