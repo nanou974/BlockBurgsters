@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="Logo BlockBurgsters" width="400">
+  <img src="docs/images/logo-rond.png" alt="Logo BlockBurgsters" width="400">
 </p>
 
 # BlockBurgsters
