@@ -29,6 +29,13 @@ namespace BlockBurgsters
                     if (k.dKey.isPressed || k.rightArrowKey.isPressed) x += 1f;
                     if (k.aKey.isPressed || k.leftArrowKey.isPressed) x -= 1f;
                 }
+                var g = Gamepad.current;
+                if (g != null)
+                {
+                    Vector2 stick = g.leftStick.ReadValue();
+                    if (stick.magnitude > 0.15f) { x += stick.x; y += stick.y; } // petite zone morte
+                }
+                x = Mathf.Clamp(x, -1f, 1f); y = Mathf.Clamp(y, -1f, 1f);
 #else
                 if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.Z) || Input.GetKey(KeyCode.UpArrow)) y += 1f;
                 if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) y -= 1f;
@@ -36,6 +43,37 @@ namespace BlockBurgsters
                 if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.Q) || Input.GetKey(KeyCode.LeftArrow)) x -= 1f;
 #endif
                 return new Vector2(x, y);
+            }
+        }
+
+        /// <summary>Joystick droit de la manette, déjà converti pour cette image.</summary>
+        public static Vector2 StickLook
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var g = Gamepad.current;
+                if (g == null) return Vector2.zero;
+                Vector2 v = g.rightStick.ReadValue();
+                if (v.magnitude < 0.15f) return Vector2.zero;
+                return v * 55f * Time.deltaTime;
+#else
+                return Vector2.zero;
+#endif
+            }
+        }
+
+        /// <summary>Accélérateur en voiture : clavier/joystick (haut/bas) + gâchettes RT/LT.</summary>
+        public static float Drive
+        {
+            get
+            {
+                float y = Move.y;
+#if ENABLE_INPUT_SYSTEM
+                var g = Gamepad.current;
+                if (g != null) y += g.rightTrigger.ReadValue() - g.leftTrigger.ReadValue();
+#endif
+                return Mathf.Clamp(y, -1f, 1f);
             }
         }
 
@@ -59,7 +97,9 @@ namespace BlockBurgsters
             {
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current;
-                return m != null ? m.scroll.ReadValue().y / 120f : 0f;
+                var gp = Gamepad.current;
+                float pad = gp == null ? 0f : (gp.dpad.up.isPressed ? 1f : 0f) - (gp.dpad.down.isPressed ? 1f : 0f);
+                return (m != null ? m.scroll.ReadValue().y / 120f : 0f) + pad * 8f * Time.deltaTime;
 #else
                 return Input.mouseScrollDelta.y;
 #endif
@@ -72,7 +112,8 @@ namespace BlockBurgsters
             {
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
-                return k != null && (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed);
+                var gp = Gamepad.current;
+                return (k != null && (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed)) || (gp != null && (gp.leftStickButton.isPressed || gp.buttonEast.isPressed));
 #else
                 return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 #endif
@@ -85,7 +126,8 @@ namespace BlockBurgsters
             {
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
-                return k != null && k.spaceKey.wasPressedThisFrame;
+                var gp = Gamepad.current;
+                return (k != null && k.spaceKey.wasPressedThisFrame) || (gp != null && (gp.buttonSouth.wasPressedThisFrame));
 #else
                 return Input.GetKeyDown(KeyCode.Space);
 #endif
@@ -99,7 +141,8 @@ namespace BlockBurgsters
             {
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
-                return k != null && k.spaceKey.isPressed;
+                var gp = Gamepad.current;
+                return (k != null && k.spaceKey.isPressed) || (gp != null && (gp.buttonSouth.isPressed || gp.rightShoulder.isPressed));
 #else
                 return Input.GetKey(KeyCode.Space);
 #endif
@@ -113,7 +156,8 @@ namespace BlockBurgsters
             {
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
-                return k != null && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame);
+                var gp = Gamepad.current;
+                return (k != null && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame)) || (gp != null && (gp.buttonNorth.wasPressedThisFrame));
 #else
                 return Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F);
 #endif
@@ -127,7 +171,8 @@ namespace BlockBurgsters
             {
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
-                return k != null && k.rKey.wasPressedThisFrame;
+                var gp = Gamepad.current;
+                return (k != null && k.rKey.wasPressedThisFrame) || (gp != null && (gp.buttonWest.wasPressedThisFrame));
 #else
                 return Input.GetKeyDown(KeyCode.R);
 #endif
@@ -166,7 +211,8 @@ namespace BlockBurgsters
             {
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
-                return k != null && k.hKey.wasPressedThisFrame;
+                var gp = Gamepad.current;
+                return (k != null && k.hKey.wasPressedThisFrame) || (gp != null && (gp.selectButton.wasPressedThisFrame));
 #else
                 return Input.GetKeyDown(KeyCode.H);
 #endif

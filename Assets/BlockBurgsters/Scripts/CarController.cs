@@ -102,7 +102,7 @@ namespace BlockBurgsters
             }
             if (contacts == 0) return; // en l'air : pas de contrôle
 
-            Vector2 input = driver != null ? BBInput.Move : Vector2.zero;
+            Vector2 input = driver != null ? new Vector2(BBInput.Move.x, BBInput.Drive) : Vector2.zero;
             bool handbrake = driver != null && BBInput.Brake;
             Vector3 v = rb.linearVelocity;
             float forwardSpeed = Vector3.Dot(v, transform.forward);
