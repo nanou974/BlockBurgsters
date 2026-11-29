@@ -1,0 +1,176 @@
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace BlockBurgsters
+{
+    /// <summary>
+    /// Petite couche qui lit le clavier et la souris, que le projet utilise
+    /// l'ancien ou le nouveau système d'entrées d'Unity.
+    /// Les touches marchent en AZERTY (ZQSD) comme en QWERTY (WASD).
+    /// </summary>
+    public static class BBInput
+    {
+        /// <summary>Déplacement : x = gauche/droite, y = avant/arrière (de -1 à 1).</summary>
+        public static Vector2 Move
+        {
+            get
+            {
+                float x = 0f, y = 0f;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                if (k != null)
+                {
+                    // Le nouveau système lit la position physique des touches :
+                    // "wKey" est la touche Z sur un clavier AZERTY.
+                    if (k.wKey.isPressed || k.upArrowKey.isPressed) y += 1f;
+                    if (k.sKey.isPressed || k.downArrowKey.isPressed) y -= 1f;
+                    if (k.dKey.isPressed || k.rightArrowKey.isPressed) x += 1f;
+                    if (k.aKey.isPressed || k.leftArrowKey.isPressed) x -= 1f;
+                }
+#else
+                if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.Z) || Input.GetKey(KeyCode.UpArrow)) y += 1f;
+                if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) y -= 1f;
+                if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) x += 1f;
+                if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.Q) || Input.GetKey(KeyCode.LeftArrow)) x -= 1f;
+#endif
+                return new Vector2(x, y);
+            }
+        }
+
+        /// <summary>Mouvement de la souris depuis la dernière image.</summary>
+        public static Vector2 Look
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                return m != null ? m.delta.ReadValue() * 0.1f : Vector2.zero;
+#else
+                return new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y"));
+#endif
+            }
+        }
+
+        public static float Scroll
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                return m != null ? m.scroll.ReadValue().y / 120f : 0f;
+#else
+                return Input.mouseScrollDelta.y;
+#endif
+            }
+        }
+
+        public static bool Run
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed);
+#else
+                return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+#endif
+            }
+        }
+
+        public static bool JumpPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.spaceKey.wasPressedThisFrame;
+#else
+                return Input.GetKeyDown(KeyCode.Space);
+#endif
+            }
+        }
+
+        /// <summary>Espace maintenu (frein à main en voiture).</summary>
+        public static bool Brake
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.spaceKey.isPressed;
+#else
+                return Input.GetKey(KeyCode.Space);
+#endif
+            }
+        }
+
+        /// <summary>Touche E (ou F) : monter dans une voiture ou en descendre.</summary>
+        public static bool InteractPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame);
+#else
+                return Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F);
+#endif
+            }
+        }
+
+        /// <summary>Touche R : remettre la voiture sur ses roues.</summary>
+        public static bool ResetPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.rKey.wasPressedThisFrame;
+#else
+                return Input.GetKeyDown(KeyCode.R);
+#endif
+            }
+        }
+
+        public static bool EscapePressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.escapeKey.wasPressedThisFrame;
+#else
+                return Input.GetKeyDown(KeyCode.Escape);
+#endif
+            }
+        }
+
+        public static bool ClickPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                return m != null && m.leftButton.wasPressedThisFrame;
+#else
+                return Input.GetMouseButtonDown(0);
+#endif
+            }
+        }
+
+        public static bool HelpPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.hKey.wasPressedThisFrame;
+#else
+                return Input.GetKeyDown(KeyCode.H);
+#endif
+            }
+        }
+    }
+}

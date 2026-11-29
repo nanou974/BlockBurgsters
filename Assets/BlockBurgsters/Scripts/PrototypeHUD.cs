@@ -1,0 +1,63 @@
+using UnityEngine;
+
+namespace BlockBurgsters
+{
+    /// <summary>
+    /// Affichage très simple pour le prototype : les touches, la vitesse,
+    /// et un message quand une voiture est à portée. (Le vrai HUD viendra plus tard.)
+    /// </summary>
+    public class PrototypeHUD : MonoBehaviour
+    {
+        PlayerController player;
+        GUIStyle box, big;
+        bool showHelp = true;
+
+        void Start()
+        {
+            player = FindFirstObjectByType<PlayerController>();
+        }
+
+        void Update()
+        {
+            if (BBInput.HelpPressed) showHelp = !showHelp;
+        }
+
+        void OnGUI()
+        {
+            if (box == null)
+            {
+                box = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 15, richText = true };
+                box.padding = new RectOffset(12, 12, 10, 10);
+                box.normal.textColor = Color.white;
+                big = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 22, fontStyle = FontStyle.Bold };
+                big.normal.textColor = Color.white;
+            }
+
+            if (showHelp)
+            {
+                string help =
+                    "<b>BlockBurgsters, prototype</b>\n" +
+                    "ZQSD / WASD ou flèches : se déplacer\n" +
+                    "Maj : courir      Espace : sauter\n" +
+                    "Souris : tourner la caméra, molette : zoom\n" +
+                    "E : monter dans une voiture / en descendre\n" +
+                    "En voiture : Espace = frein à main, R = remettre sur ses roues\n" +
+                    "Échap : libérer la souris, clic : la reprendre\n" +
+                    "H : cacher cette aide";
+                GUI.Box(new Rect(16, 16, 440, 190), help, box);
+            }
+
+            if (player == null) return;
+            if (player.CurrentCar != null)
+            {
+                GUI.Label(new Rect(Screen.width - 260, Screen.height - 70, 240, 50),
+                          Mathf.RoundToInt(player.CurrentCar.SpeedKmh) + " km/h", big);
+            }
+            else if (player.NearbyCar != null)
+            {
+                GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
+                          "Appuie sur E pour monter dans " + player.NearbyCar.name, big);
+            }
+        }
+    }
+}

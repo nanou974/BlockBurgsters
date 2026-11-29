@@ -16,6 +16,7 @@ Phase de conception. Aucun code pour l'instant.
 
 - [Document de concept](docs/CONCEPT.md) : la vision du jeu, ses systèmes et le plan de développement.
 - [Direction artistique](docs/DIRECTION_ARTISTIQUE.md) : le style visuel, la palette, les personnages, les véhicules, l'interface et les outils.
+- [Prototype 1](docs/PROTOTYPE.md) : le quartier jouable, les touches et comment le lancer dans Unity.
 
 ## Technique
 
