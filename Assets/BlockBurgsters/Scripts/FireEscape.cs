@@ -58,7 +58,8 @@ namespace BlockBurgsters
                 var ramp = new GameObject("Rampe");
                 ramp.transform.SetParent(root, false);
                 ramp.transform.localPosition = L((x0 + x1) / 2f, y + Rise / 2f - 0.06f, zc);
-                ramp.transform.localRotation = Quaternion.Euler(0, 0, forward ? slope : -slope);
+                // L() inverse l'axe x : une volée « vers la droite » monte donc vers les x locaux négatifs.
+                ramp.transform.localRotation = Quaternion.Euler(0, 0, forward ? -slope : slope);
                 ramp.AddComponent<BoxCollider>().size = new Vector3(len, 0.1f, LaneW);
 
                 // Limons (côtés de la volée) et marches
