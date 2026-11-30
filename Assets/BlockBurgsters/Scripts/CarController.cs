@@ -252,7 +252,15 @@ namespace BlockBurgsters
             if (input.y > 0.05f)
             {
                 if (forwardSpeed < -0.5f) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, brakeForce * pedal * dt);
-                else forwardSpeed = Mathf.MoveTowards(forwardSpeed, maxSpeed, acceleration * pedal * dt);
+                else
+                {
+                    // La vitesse visée dépend de l'appui : à moitié enfoncée, on plafonne à mi-vitesse.
+                    float targetSpeed = maxSpeed * pedal;
+                    if (forwardSpeed < targetSpeed)
+                        forwardSpeed = Mathf.MoveTowards(forwardSpeed, targetSpeed, acceleration * Mathf.Lerp(0.5f, 1f, pedal) * dt);
+                    else
+                        forwardSpeed = Mathf.MoveTowards(forwardSpeed, targetSpeed, 4f * dt);   // frein moteur doux
+                }
             }
             else if (input.y < -0.05f)
             {

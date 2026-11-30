@@ -40,8 +40,8 @@ namespace BlockBurgsters
                     "ZQSD / WASD ou flèches : se déplacer\n" +
                     "Maj : courir      Espace : sauter\n" +
                     "Souris : tourner la caméra, molette : zoom\n" +
-                    "E : monter dans une voiture / en descendre, prendre une échelle\n" +
-                    "En pleine chute : Espace = ouvrir le parachute\n" +
+                    "E : monter dans une voiture / en descendre ; marcher vers une échelle pour la prendre\n" +
+                    "En pleine chute : Espace = parachute (avant = piquer, arrière = freiner, côtés = tourner)\n" +
                     "En voiture : Espace = frein à main, R = remettre sur ses roues, K = klaxon\n" +
                     "Avancer + reculer ensemble (RT + LT) : burn, tourner = pivoter sur place\n" +
                     "Échap : libérer la souris, clic : la reprendre\n" +
@@ -67,7 +67,7 @@ namespace BlockBurgsters
             else if (player.NearbyLadder != null)
             {
                 GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
-                          "Appuie sur E (manette : Y) pour prendre l'échelle", big);
+                          "Avance vers l'échelle (ou E / Y) pour la prendre", big);
             }
             else if (player.IsClimbing)
             {
