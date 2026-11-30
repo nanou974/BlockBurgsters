@@ -98,8 +98,8 @@ namespace BlockBurgsters
 
             // Bruit de pas : un pas à chaque demi-cycle de marche
             if (controller.isGrounded && Mathf.Floor(walkCycle / Mathf.PI) != Mathf.Floor(before / Mathf.PI))
-                SoundBank.PlayAt(SoundBank.Step(), transform.position, BBInput.Run ? 0.45f : 0.3f,
-                                 Random.Range(0.85f, 1.15f), 0.6f);
+                SoundBank.PlayAt(SoundBank.RandomStep(), transform.position, BBInput.Run ? 0.55f : 0.35f,
+                                 Random.Range(0.92f, 1.08f), 0.6f);
         }
 
         float currentSpeed;

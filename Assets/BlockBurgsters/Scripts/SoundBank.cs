@@ -5,8 +5,10 @@ using UnityEngine;
 namespace BlockBurgsters
 {
     /// <summary>
-    /// Sons fabriqués par programme (synthèse), en attendant de vrais enregistrements.
-    /// Chaque son n'est calculé qu'une fois puis gardé en mémoire.
+    /// Banque de sons. Les vrais enregistrements (libres de droits, CC0) sont rangés dans
+    /// Assets/BlockBurgsters/Resources/Sons et chargés par leur nom avec Rec("nom").
+    /// S'il en manque un, on retombe sur un son fabriqué par programme (synthèse).
+    /// Chaque son n'est chargé ou calculé qu'une fois puis gardé en mémoire.
     /// </summary>
     public static class SoundBank
     {
@@ -38,6 +40,46 @@ namespace BlockBurgsters
             cache[name] = c;
             return c;
         }
+
+        // ---------------- Enregistrements ----------------
+
+        /// <summary>Charge un enregistrement de Resources/Sons (null s'il n'existe pas).</summary>
+        public static AudioClip Rec(string name)
+        {
+            string key = "rec:" + name;
+            if (cache.TryGetValue(key, out var c)) return c;
+            c = Resources.Load<AudioClip>("Sons/" + name);
+            cache[key] = c;
+            return c;
+        }
+
+        /// <summary>L'enregistrement s'il existe, sinon le son de secours fabriqué par programme.</summary>
+        public static AudioClip RecOr(string name, Func<AudioClip> fallback)
+        {
+            var c = Rec(name);
+            return c != null ? c : fallback();
+        }
+
+        static List<AudioClip> steps;
+
+        /// <summary>Un bruit de pas au hasard parmi les enregistrements pas_0, pas_1...</summary>
+        public static AudioClip RandomStep()
+        {
+            if (steps == null)
+            {
+                steps = new List<AudioClip>();
+                for (int i = 0; i < 16; i++)
+                {
+                    var c = Rec("pas_" + i);
+                    if (c != null) steps.Add(c);
+                }
+            }
+            return steps.Count > 0 ? steps[rng.Next(steps.Count)] : Step();
+        }
+
+        /// <summary>Bruit de portière (enregistré si possible).</summary>
+        public static AudioClip Door(bool open) =>
+            RecOr(open ? "portiere_ouvre" : "portiere_ferme", () => DoorSynth(open));
 
         /// <summary>Fondu de 10 ms au début et à la fin pour éviter les clics.</summary>
         static float Edge(int i, int n)
@@ -157,7 +199,7 @@ namespace BlockBurgsters
             }, 0.5f);
         }
 
-        public static AudioClip Door(bool open)
+        static AudioClip DoorSynth(bool open)
         {
             float lp = 0f;
             return Make(open ? "porte_ouvre" : "porte_ferme", 0.25f, i =>
