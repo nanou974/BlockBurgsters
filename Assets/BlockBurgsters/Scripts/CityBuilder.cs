@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BlockBurgsters
@@ -22,6 +23,23 @@ namespace BlockBurgsters
         public CityBuilder(Transform root, int blocksPerSide, float blockSize, float roadWidth)
         {
             this.root = root; n = blocksPerSide; block = blockSize; road = roadWidth;
+        }
+
+        // Zones du trottoir occupées par une échelle ou un escalier de secours (pas de mobilier dessus)
+        readonly List<Rect> reserved = new List<Rect>();
+        Vector2 innerMin, innerMax;   // emprise constructible du pâté en cours
+
+        bool IsReserved(Vector3 p)
+        {
+            foreach (var r in reserved)
+                if (r.Contains(new Vector2(p.x, p.z))) return true;
+            return false;
+        }
+
+        void Reserve(Vector3 a, Vector3 b, float margin)
+        {
+            reserved.Add(Rect.MinMaxRect(Mathf.Min(a.x, b.x) - margin, Mathf.Min(a.z, b.z) - margin,
+                                         Mathf.Max(a.x, b.x) + margin, Mathf.Max(a.z, b.z) + margin));
         }
 
         float Pitch => block + road;   // distance d'un carrefour au suivant
@@ -100,6 +118,8 @@ namespace BlockBurgsters
             // On découpe la parcelle (moins le trottoir) en 2x2 lots, parfois fusionnés.
             float inner = block - SidewalkWidth * 2;
             Vector3 origin = corner + new Vector3(SidewalkWidth, SidewalkHeight, SidewalkWidth);
+            innerMin = new Vector2(origin.x, origin.z);
+            innerMax = innerMin + new Vector2(inner, inner);
             float half = inner / 2;
             int layout = Random.Range(0, 3);
             if (layout == 0)
@@ -154,6 +174,8 @@ namespace BlockBurgsters
                               VoxelKit.Glow(VoxelKit.Hex("#FF3B6B"), 4f), false);
             }
 
+            AddClimbable(b.transform, basePos, w, d, lotCorner.y + h + 0.3f);
+
             // Une enseigne néon criarde sur certains bâtiments
             if (Random.value < 0.5f)
             {
@@ -163,6 +185,40 @@ namespace BlockBurgsters
                 VoxelKit.Cube("Enseigne", b.transform, new Vector3(0, sy, -d / 2 - 0.15f),
                               new Vector3(Mathf.Min(w * 0.6f, 8f), 1f, 0.2f), VoxelKit.Glow(c, 2.5f), false);
             }
+        }
+
+        /// <summary>
+        /// Pour pouvoir monter sur les toits : un escalier de secours (immeubles moyens)
+        /// ou une échelle, sur une façade qui donne sur la rue.
+        /// </summary>
+        void AddClimbable(Transform building, Vector3 basePos, float w, float d, float roofTop)
+        {
+            // Façades qui donnent sur le trottoir : (centre de la façade, direction vers la rue, largeur)
+            var faces = new List<(Vector3 c, Vector3 n, float len)>();
+            if (Mathf.Abs(basePos.z - d / 2 - innerMin.y) < 1f) faces.Add((basePos + new Vector3(0, 0, -d / 2), Vector3.back, w));
+            if (Mathf.Abs(basePos.z + d / 2 - innerMax.y) < 1f) faces.Add((basePos + new Vector3(0, 0, d / 2), Vector3.forward, w));
+            if (Mathf.Abs(basePos.x - w / 2 - innerMin.x) < 1f) faces.Add((basePos + new Vector3(-w / 2, 0, 0), Vector3.left, d));
+            if (Mathf.Abs(basePos.x + w / 2 - innerMax.x) < 1f) faces.Add((basePos + new Vector3(w / 2, 0, 0), Vector3.right, d));
+            if (faces.Count == 0) return;
+            var f = faces[Random.Range(0, faces.Count)];
+            Vector3 along = Quaternion.LookRotation(f.n) * Vector3.right;
+            float height = roofTop - basePos.y;
+
+            bool stairs = height >= 7f && height <= 31f && f.len >= FireEscape.Width + 2f && Random.value < 0.6f;
+            if (stairs)
+            {
+                float off = Random.Range(-(f.len - FireEscape.Width) / 2f + 1f, (f.len - FireEscape.Width) / 2f - 1f);
+                Vector3 start = f.c + along * (off + FireEscape.Width / 2f);   // l'escalier s'étend vers -along
+                if (FireEscape.Create(building, start, f.n, roofTop))
+                {
+                    Reserve(start, start - along * FireEscape.Width + f.n * FireEscape.Depth, 0.5f);
+                    return;
+                }
+            }
+            float lo = Random.Range(-f.len / 2f + 1.5f, f.len / 2f - 1.5f);
+            Vector3 foot = f.c + along * lo;
+            Ladder.Create(building, foot, f.n, basePos.y, roofTop);
+            Reserve(foot - along * 0.5f, foot + along * 0.5f + f.n * 1.4f, 0.4f);
         }
 
         void BuildPark(Transform parent, Vector3 corner)
@@ -236,6 +292,7 @@ namespace BlockBurgsters
 
         void Lamp(Transform parent, Vector3 p, float yaw)
         {
+            if (IsReserved(p)) return;
             var lamp = new GameObject("Lampadaire").transform;
             lamp.SetParent(parent, false);
             lamp.position = p;
@@ -253,6 +310,7 @@ namespace BlockBurgsters
 
         void Bollard(Transform parent, Vector3 p)
         {
+            if (IsReserved(p)) return;
             var b = new GameObject("Potelet").transform;
             b.SetParent(parent, false);
             b.position = p;
@@ -267,6 +325,7 @@ namespace BlockBurgsters
 
         void Tree(Transform parent, Vector3 p)
         {
+            if (IsReserved(p)) return;
             var t = new GameObject("Arbre").transform;
             t.SetParent(parent, false);
             t.position = p;
@@ -280,6 +339,7 @@ namespace BlockBurgsters
 
         void Bench(Transform parent, Vector3 p, int side)
         {
+            if (IsReserved(p)) return;
             var b = new GameObject("Banc").transform;
             b.SetParent(parent, false);
             b.position = p;
@@ -293,6 +353,7 @@ namespace BlockBurgsters
 
         void Hydrant(Transform parent, Vector3 p)
         {
+            if (IsReserved(p)) return;
             var h = new GameObject("BoucheIncendie").transform;
             h.SetParent(parent, false);
             h.position = p;

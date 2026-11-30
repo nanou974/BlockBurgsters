@@ -8,6 +8,9 @@
 - **Du mobilier urbain en micro-voxels** : lampadaires et arbres en alternance tous les 4 m, potelets aux coins, bancs, bouches d'incendie, passages piétons à chaque carrefour.
 - **La sensation de vitesse** : en voiture, le champ de vision s'élargit, la caméra recule, tremble légèrement à haute vitesse, et un flou de mouvement apparaît (réglages sur *Main Camera > Third Person Camera*).
 - **Des traces de gomme** sur la route pendant un burn, un coup de frein à main à plus de 30 km/h ou un dérapage. Elles restent une vingtaine de secondes puis s'effacent.
+- **Monter sur les toits** : chaque immeuble a une échelle ou un escalier de secours en zigzag (paliers à chaque étage, garde-corps) sur une façade côté rue. On prend une échelle avec E (manette : Y), en bas comme en haut depuis le toit, on grimpe avec haut / bas (Maj ou B pour aller plus vite), et on passe sur le toit tout seul en arrivant en haut. Espace / A pour lâcher.
+- **Un parachute** : en pleine chute, Espace (manette : A) ouvre une voile qui fait descendre doucement et planer dans la direction du stick.
+- **Des gâchettes progressives** : à la manette, l'accélération et le freinage dépendent de l'appui sur RT et LT.
 - **Des objets cassables** : une voiture lancée à plus de 15 km/h renverse les lampadaires (20 km/h pour les bouches d'incendie) sans s'arrêter. Une bouche d'incendie cassée crache un geyser qui arrose les alentours. Tout est réparé quand on s'éloigne d'environ deux pâtés de maisons. Les arbres et les bâtiments restent solides.
 - **Du son à partir de vrais enregistrements libres de droits (CC0)** : moteur à deux couches avec boîte de vitesses simulée, roulement et crissement des pneus, klaxon, portières, pas sur le bitume, ambiance de ville (voir [SONS.md](SONS.md)). Les chocs, le métal des lampadaires et le jet d'eau sont encore fabriqués par programme.
 - **Dylan « Glitch » Ramos** (version provisoire) : grand, maigre, chemise à carreaux, bretelles, lunettes.
@@ -86,6 +89,8 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/Breakable.cs` | Objets qui se renversent quand une voiture les percute |
 | `Scripts/CarController.cs` | Conduite arcade avec suspension simple |
 | `Scripts/ThirdPersonCamera.cs` | Caméra 3e personne |
+| `Scripts/Ladder.cs` | Échelles : où s'accrocher, fabrication |
+| `Scripts/FireEscape.cs` | Escaliers de secours en zigzag |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
 | `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |
