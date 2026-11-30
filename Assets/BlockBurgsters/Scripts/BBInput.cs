@@ -217,6 +217,158 @@ namespace BlockBurgsters
             }
         }
 
+        /// <summary>Roue des armes : LB maintenu (clavier : Tab).</summary>
+        public static bool WheelHeld
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                return (k != null && k.tabKey.isPressed) || (gp != null && gp.leftShoulder.isPressed);
+#else
+                return Input.GetKey(KeyCode.Tab);
+#endif
+            }
+        }
+
+        /// <summary>F9 : effacer la sauvegarde.</summary>
+        public static bool ErasePressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.f9Key.wasPressedThisFrame;
+#else
+                return Input.GetKeyDown(KeyCode.F9);
+#endif
+            }
+        }
+
+        /// <summary>Touche 1 à 9 appuyée à cette image (0 : aucune).</summary>
+        public static int NumberPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                if (k == null) return 0;
+                var keys = new[] { k.digit1Key, k.digit2Key, k.digit3Key, k.digit4Key, k.digit5Key, k.digit6Key, k.digit7Key, k.digit8Key, k.digit9Key };
+                for (int i = 0; i < keys.Length; i++) if (keys[i].wasPressedThisFrame) return i + 1;
+                return 0;
+#else
+                for (int i = 1; i <= 9; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) return i;
+                return 0;
+#endif
+            }
+        }
+
+        /// <summary>Joystick droit brut (-1..1), pour choisir dans la roue.</summary>
+        public static Vector2 RightStickRaw
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var gp = Gamepad.current;
+                return gp != null ? gp.rightStick.ReadValue() : Vector2.zero;
+#else
+                return Vector2.zero;
+#endif
+            }
+        }
+
+        /// <summary>Viser : LT maintenu (souris : clic droit maintenu).</summary>
+        public static bool AimHeld
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current; var gp = Gamepad.current;
+                return (gp != null && gp.leftTrigger.ReadValue() > 0.3f)
+                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.rightButton.isPressed);
+#else
+                return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButton(1);
+#endif
+            }
+        }
+
+        /// <summary>Tirer : RT maintenu (souris : clic gauche maintenu).</summary>
+        public static bool FireHeld
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current; var gp = Gamepad.current;
+                return (gp != null && gp.rightTrigger.ReadValue() > 0.3f)
+                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.leftButton.isPressed);
+#else
+                return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButton(0);
+#endif
+            }
+        }
+
+        // ---------- Menus (armurerie, garage) ----------
+#if ENABLE_INPUT_SYSTEM
+        static float menuStickY;
+#endif
+        /// <summary>-1 : monter dans la liste, +1 : descendre, 0 : rien (croix, stick gauche, flèches, Z/S).</summary>
+        public static int MenuMove
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                int v = 0;
+                if (k != null && (k.upArrowKey.wasPressedThisFrame || k.wKey.wasPressedThisFrame)) v = -1;
+                if (k != null && (k.downArrowKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame)) v = 1;
+                if (gp != null)
+                {
+                    if (gp.dpad.up.wasPressedThisFrame) v = -1;
+                    if (gp.dpad.down.wasPressedThisFrame) v = 1;
+                    float y = gp.leftStick.ReadValue().y;
+                    if (y > 0.6f && menuStickY <= 0.6f) v = -1;
+                    if (y < -0.6f && menuStickY >= -0.6f) v = 1;
+                    menuStickY = y;
+                }
+                return v;
+#else
+                if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) return -1;
+                if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)) return 1;
+                return 0;
+#endif
+            }
+        }
+
+        /// <summary>Valider : A / Entrée / Espace.</summary>
+        public static bool MenuConfirm
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                return (k != null && (k.enterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame))
+                    || (gp != null && gp.buttonSouth.wasPressedThisFrame);
+#else
+                return Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space);
+#endif
+            }
+        }
+
+        /// <summary>Quitter : B / Échap / Retour arrière / E.</summary>
+        public static bool MenuBack
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                return (k != null && (k.escapeKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame || k.eKey.wasPressedThisFrame))
+                    || (gp != null && (gp.buttonEast.wasPressedThisFrame || gp.buttonNorth.wasPressedThisFrame));
+#else
+                return Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace);
+#endif
+            }
+        }
+
         /// <summary>Klaxon : touche K, ou clic du stick droit.</summary>
         public static bool Horn
         {

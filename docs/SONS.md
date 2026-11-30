@@ -20,6 +20,15 @@ nom (`SoundBank.Rec("nom")`). S'il en manque un, il utilise un son de secours fa
 | `pas_0` à `pas_7` | Pas du personnage | [Walking on pavement](https://freesound.org/s/244310/) | JohnsonBrandEditing |
 | `ville_fond` | Fond sonore de la ville | [CityNoise_Soft_48k](https://freesound.org/s/444660/) | MirkaElina |
 | `ville_circulation` | Circulation au loin | [Background traffic noise](https://freesound.org/s/700948/) | Froey_ |
+| `arme_pistolet` | Pistolet « Pétoire 9 » | [Freesound 427592](https://freesound.org/s/427592/) | michorvath |
+| `arme_mitraillette` | Mitraillette « Arrosoir » (tir d'AR15) | [Freesound 427598](https://freesound.org/s/427598/) | michorvath |
+| `arme_pompe` | Fusil à pompe « Gros Bruit » | [Freesound 427595](https://freesound.org/s/427595/) | michorvath |
+| `arme_vide`, `arme_recharge` | Clic de chargeur vide, rechargement | [Freesound 396331](https://freesound.org/s/396331/) | nioczkus |
+| `coup_air` | Coup dans le vide | [Freesound 201216](https://freesound.org/s/201216/) | pasdepoisson |
+| `coup_poing` | Coup qui porte (corps, obstacle) | [Freesound 94778](https://freesound.org/s/94778/) | taylorsyoung |
+| `coup_visage` | Coup au visage | [Freesound 460509](https://freesound.org/s/460509/) | florianreichelt |
+| `caisse` | Tiroir-caisse de l'armurerie | [Freesound 209578](https://freesound.org/s/209578/) | Zott820 |
+| `argent` | Ramasser une liasse de billets | [Freesound 146723](https://freesound.org/s/146723/) | Leszek_Szary |
 
 ## Comment le moteur est rendu réaliste
 

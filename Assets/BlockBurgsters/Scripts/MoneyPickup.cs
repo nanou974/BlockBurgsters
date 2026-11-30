@@ -9,12 +9,29 @@ namespace BlockBurgsters
         public static int LastGain { get; private set; }
         public static float LastGainTime { get; private set; } = -99f;
 
+        public static int LastLoss { get; private set; }
+        public static float LastLossTime { get; private set; } = -99f;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { Money = 0; LastGain = 0; LastGainTime = -99f; }
+        static void ResetOnPlay() { Money = 0; LastGain = 0; LastGainTime = -99f; LastLossTime = -99f; }
+
+        public static void Set(int amount) { Money = Mathf.Max(0, amount); }
+
+        /// <summary>Payer : renvoie false (et ne paie rien) s'il n'y a pas assez d'argent.</summary>
+        public static bool Spend(int amount)
+        {
+            if (amount > Money) return false;
+            Money -= amount;
+            LastLoss = amount;
+            LastLossTime = Time.time;
+            SaveGame.Save();
+            return true;
+        }
 
         public static void Add(int amount)
         {
             Money += amount;
+            SaveGame.MarkDirty();
             // Plusieurs liasses ramassées d'affilée : on additionne le « +$ » affiché
             LastGain = Time.time - LastGainTime < 1.5f ? LastGain + amount : amount;
             LastGainTime = Time.time;
@@ -67,6 +84,8 @@ namespace BlockBurgsters
                 if (Mathf.Abs(d.y) < 2f && new Vector2(d.x, d.z).magnitude < reach)
                 {
                     Wallet.Add(amount);
+                    var clip = SoundBank.Rec("argent");
+                    if (clip != null) SoundBank.PlayAt(clip, transform.position, 0.7f, Random.Range(0.95f, 1.1f), 0f);
                     Destroy(gameObject);
                     return;
                 }

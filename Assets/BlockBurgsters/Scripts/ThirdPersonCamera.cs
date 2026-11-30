@@ -70,6 +70,11 @@ namespace BlockBurgsters
 
         float hitShake;
 
+        /// <summary>Visée (LT) : caméra par-dessus l'épaule, plus proche, champ de vision resserré.</summary>
+        public static bool Aiming;
+        float aimBlend;
+        public float Pitch => pitch;
+
         /// <summary>Secousse brève (un coup qui porte, un choc).</summary>
         public void Shake(float amount) { hitShake = Mathf.Max(hitShake, amount); }
 
@@ -100,9 +105,12 @@ namespace BlockBurgsters
             if (BBInput.ClickPressed) LockCursor(true);
             if (target == null) return;
 
+            // Roue des armes ou menu de boutique ouverts : le joystick droit ne tourne plus la caméra
+            if (!PlayerCombat.WheelOpen && !ShopMenu.IsOpen)
             {
                 // Souris (seulement quand elle est capturée) + joystick droit de la manette
                 Vector2 stick = BBInput.StickLook;
+                if (Aiming) { stick *= 0.6f; }
                 Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? BBInput.Look : Vector2.zero;
                 Vector2 look = stick + mouse;
                 yaw += look.x * mouseSensitivity;
@@ -117,7 +125,7 @@ namespace BlockBurgsters
                 // Manette : quand on lâche le joystick droit, la caméra revient doucement derrière
                 // (derrière la voiture, ou derrière le personnage quand il marche).
                 // Souris : la caméra reste là où on l'a mise.
-                if (lookingWithStick && stick.sqrMagnitude < 0.0001f && stickIdle > recenterDelay)
+                if (lookingWithStick && !Aiming && stick.sqrMagnitude < 0.0001f && stickIdle > recenterDelay)
                 {
                     bool inCar = target.TryGetComponent<CarController>(out var car);
                     bool moving = inCar ? car.SpeedKmh > 3f : target.TryGetComponent<PlayerController>(out _) && IsWalking();
@@ -140,14 +148,19 @@ namespace BlockBurgsters
             if (target.TryGetComponent<CarController>(out var driven)) kmh = driven.SpeedKmh;
             speedFx = Mathf.Lerp(speedFx, Mathf.Clamp01(kmh / speedForFullEffect), 3f * Time.deltaTime);
             float fx = speedFx * speedFx;   // l'effet monte surtout dans les hautes vitesses
-            if (cam != null) cam.fieldOfView = baseFov + maxExtraFov * fx;
+            bool onFoot = target.TryGetComponent<PlayerController>(out _);
+            aimBlend = Mathf.MoveTowards(aimBlend, Aiming && onFoot ? 1f : 0f, Time.unscaledDeltaTime * 6f);
+            float aim = aimBlend * aimBlend * (3f - 2f * aimBlend);
+            if (cam != null) cam.fieldOfView = baseFov + maxExtraFov * fx - 15f * aim;
             if (blurVolume != null) blurVolume.weight = fx;
 
             distance = Mathf.Lerp(distance, wantedDistance + maxExtraDistance * fx, 5f * Time.deltaTime);
 
-            Vector3 pivot = target.position + Vector3.up * height;
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0);
-            Vector3 wanted = pivot - rot * Vector3.forward * distance;
+            // En visée : par-dessus l'épaule droite
+            Vector3 pivot = target.position + Vector3.up * Mathf.Lerp(height, 1.55f, aim)
+                          + Quaternion.Euler(0, yaw, 0) * Vector3.right * 0.6f * aim;
+            Vector3 wanted = pivot - rot * Vector3.forward * Mathf.Lerp(distance, 2.2f, aim);
 
             // Si un mur se trouve entre la cible et la caméra, on se rapproche.
             Vector3 dir = wanted - pivot;
@@ -160,7 +173,7 @@ namespace BlockBurgsters
             }
 
             transform.position = pivot + dir.normalized * Mathf.Max(d, 0.5f);
-            transform.rotation = Quaternion.LookRotation(pivot - transform.position, Vector3.up);
+            transform.rotation = aim > 0.01f ? rot : Quaternion.LookRotation(pivot - transform.position, Vector3.up);
 
             // Léger tremblement au-delà de la moitié de la vitesse max
             float shake = Mathf.Clamp01((speedFx - 0.5f) * 2f) * shakeAmount + hitShake;

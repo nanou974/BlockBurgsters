@@ -43,6 +43,8 @@ namespace BlockBurgsters
                     "E : monter dans une voiture / en descendre ; marcher vers une échelle pour la prendre\n" +
                     "E près d'une voiture qui circule : la voler (le conducteur n'est pas content !)\n" +
                     "Bagarre : clic gauche = coup de poing, clic droit = coup de pied (manette : X et RT)\n" +
+                    "Armes : Tab maintenu + souris (ou 1-5) = roue des armes ; clic droit viser, clic gauche tirer\n" +
+                    "Boutiques : E devant la porte (armurerie, garage) ; en voiture devant le garage : E = la ranger\n" +
                     "En pleine chute : Espace = parachute (avant = piquer, arrière = freiner, côtés = tourner)\n" +
                     "En voiture : Espace = frein à main, R = remettre sur ses roues, K = klaxon\n" +
                     "Avancer + reculer ensemble (RT + LT) : burn, tourner = pivoter sur place\n" +
@@ -52,8 +54,9 @@ namespace BlockBurgsters
                     "A sauter / parachute / frein à main, Y voiture ou échelle, RT/LT accélérer/freiner\n" +
                     "(plus on appuie, plus ça accélère ou freine fort),\n" +
                     "X : coup de poing à pied / remettre sur ses roues en voiture, RT à pied : coup de pied,\n" +
-                    "clic stick droit klaxon, croix haut/bas zoom, Select : aide";
-                GUI.Box(new Rect(16, 16, 580, 370), help, box);
+                    "LB maintenu + stick droit : roue des armes, LT viser, RT tirer (arme à feu en main),\n" +
+                    "clic stick droit klaxon, croix haut/bas zoom, Select : aide      F9 : effacer la sauvegarde";
+                GUI.Box(new Rect(16, 16, 640, 430), help, box);
             }
 
             if (player == null) return;
@@ -69,10 +72,30 @@ namespace BlockBurgsters
                 gain.normal.textColor = new Color(0.55f, 1f, 0.5f, 1f - since / 2f);
                 GUI.Label(new Rect(Screen.width - 276, 46 - since * 8f, 260, 30), "+$" + Wallet.LastGain, gain);
             }
+            float lost = Time.time - Wallet.LastLossTime;
+            if (lost < 2f)
+            {
+                var loss = new GUIStyle(money) { fontSize = 20 };
+                loss.normal.textColor = new Color(1f, 0.4f, 0.4f, 1f - lost / 2f);
+                GUI.Label(new Rect(Screen.width - 276, 46 + lost * 8f, 260, 30), "-$" + Wallet.LastLoss, loss);
+            }
+            if (ShopMenu.IsOpen) return;
+            if (player.CurrentCar != null && player.NearbyGarage != null)
+            {
+                bool full = Inventory.Garage.Count >= Inventory.GarageSlots;
+                GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
+                          full ? $"Garage plein ({Inventory.GarageSlots}/{Inventory.GarageSlots}) : sors une voiture d'abord"
+                               : $"Appuie sur E (Y) pour ranger la voiture au garage ({Inventory.Garage.Count}/{Inventory.GarageSlots})", big);
+            }
             if (player.CurrentCar != null)
             {
                 GUI.Label(new Rect(Screen.width - 260, Screen.height - 70, 240, 50),
                           Mathf.RoundToInt(player.CurrentCar.SpeedKmh) + " km/h", big);
+            }
+            else if (player.NearbyShop != null)
+            {
+                GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
+                          "Appuie sur E (Y) pour entrer : " + player.NearbyShop.title, big);
             }
             else if (player.NearbyCar != null)
             {

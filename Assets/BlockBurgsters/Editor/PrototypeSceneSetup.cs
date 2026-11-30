@@ -37,6 +37,13 @@ namespace BlockBurgsters.EditorTools
                 EditorSceneManager.OpenScene(ScenePath);
         }
 
+        [MenuItem("BlockBurgsters/Effacer la sauvegarde (argent, armes, garage)", priority = 20)]
+        public static void EraseSave()
+        {
+            BlockBurgsters.SaveGame.Erase();
+            EditorUtility.DisplayDialog("BlockBurgsters", "Sauvegarde effacée : tu repars avec $" + BlockBurgsters.SaveGame.StartMoney + ", sans arme et avec un garage vide.", "OK");
+        }
+
         [MenuItem("BlockBurgsters/Recréer la scène du prototype", priority = 1)]
         public static void CreateAndOpenScene()
         {

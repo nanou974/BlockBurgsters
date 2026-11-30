@@ -77,6 +77,7 @@ namespace BlockBurgsters
             c.acceleration = 16f;
             c.steerAngle = 100f;
             c.grip = 7f;
+            c.modelId = "fulmina"; c.paint = body;
             return c;
         }
 
@@ -146,6 +147,7 @@ namespace BlockBurgsters
             c.acceleration = 8f;
             c.steerAngle = 85f;
             c.grip = 5f;
+            c.modelId = "petoche"; c.paint = body;
             return c;
         }
 
@@ -157,6 +159,7 @@ namespace BlockBurgsters
         {
             var c = CreateOldCar(position, yaw, VoxelKit.Hex("#FFD23F"));
             c.name = "Taxi";
+            c.modelId = "taxi";
             var t = c.transform;
             // Point le plus haut de la carrosserie, pour poser le lumineux dessus
             float top = 0f;
