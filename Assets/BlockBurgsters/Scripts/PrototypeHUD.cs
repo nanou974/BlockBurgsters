@@ -41,13 +41,13 @@ namespace BlockBurgsters
                     "Maj : courir      Espace : sauter\n" +
                     "Souris : tourner la caméra, molette : zoom\n" +
                     "E : monter dans une voiture / en descendre\n" +
-                    "En voiture : Espace = frein à main, R = remettre sur ses roues\n" +
+                    "En voiture : Espace = frein à main, R = remettre sur ses roues, K = klaxon\n" +
                     "Avancer + reculer ensemble (RT + LT) : burn, tourner = pivoter sur place\n" +
                     "Échap : libérer la souris, clic : la reprendre\n" +
                     "H : cacher cette aide\n" +
                     "<b>Manette</b> : stick gauche bouger, stick droit caméra, B courir,\n" +
                     "A sauter / frein à main, Y monter/descendre, RT/LT accélérer/freiner,\n" +
-                    "X remettre sur ses roues, croix haut/bas zoom, Select : aide";
+                    "X remettre sur ses roues, clic stick droit klaxon, croix haut/bas zoom, Select : aide";
                 GUI.Box(new Rect(16, 16, 540, 270), help, box);
             }
 

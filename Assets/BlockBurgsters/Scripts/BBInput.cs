@@ -185,6 +185,21 @@ namespace BlockBurgsters
             }
         }
 
+        /// <summary>Klaxon : touche K, ou clic du stick droit.</summary>
+        public static bool Horn
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                var g = Gamepad.current;
+                return (k != null && k.kKey.isPressed) || (g != null && g.rightStickButton.isPressed);
+#else
+                return Input.GetKey(KeyCode.K);
+#endif
+            }
+        }
+
         /// <summary>Touche R : remettre la voiture sur ses roues.</summary>
         public static bool ResetPressed
         {

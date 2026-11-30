@@ -92,8 +92,14 @@ namespace BlockBurgsters
             velocity.y += gravity * Time.deltaTime;
 
             controller.Move((horizontal + Vector3.up * velocity.y) * Time.deltaTime);
+            float before = walkCycle;
             walkCycle += horizontal.magnitude * Time.deltaTime * 2.2f;
             currentSpeed = horizontal.magnitude;
+
+            // Bruit de pas : un pas à chaque demi-cycle de marche
+            if (controller.isGrounded && Mathf.Floor(walkCycle / Mathf.PI) != Mathf.Floor(before / Mathf.PI))
+                SoundBank.PlayAt(SoundBank.Step(), transform.position, BBInput.Run ? 0.45f : 0.3f,
+                                 Random.Range(0.85f, 1.15f), 0.6f);
         }
 
         float currentSpeed;

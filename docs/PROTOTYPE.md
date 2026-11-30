@@ -7,7 +7,8 @@
 - **Un quartier de 3 × 3 pâtés de maisons** : routes avec marquages, trottoirs, bâtiments en gros blocs texturés (1 bloc = 1 m, textures 32 × 32 « peintes à plat »), enseignes néon, un parc avec fontaine au centre.
 - **Du mobilier urbain en micro-voxels** : lampadaires, arbres, bancs, bouches d'incendie.
 - **Des traces de gomme** sur la route pendant un burn, un coup de frein à main à plus de 30 km/h ou un dérapage. Elles restent une vingtaine de secondes puis s'effacent.
-- **Des objets cassables** : une voiture lancée à plus de 15 km/h renverse les lampadaires (20 km/h pour les bouches d'incendie) sans s'arrêter. Les arbres et les bâtiments restent solides.
+- **Des objets cassables** : une voiture lancée à plus de 15 km/h renverse les lampadaires (20 km/h pour les bouches d'incendie) sans s'arrêter. Une bouche d'incendie cassée crache un geyser qui arrose les alentours. Tout est réparé quand on s'éloigne d'environ deux pâtés de maisons. Les arbres et les bâtiments restent solides.
+- **Du son**, fabriqué par programme en attendant de vrais enregistrements : moteur qui monte en régime, roulement et crissement des pneus, klaxon, portières, pas, chocs, métal des lampadaires, jet d'eau, et ambiance de ville (rumeur de circulation, klaxons lointains, voitures qui passent, oiseaux).
 - **Dylan « Glitch » Ramos** (version provisoire) : grand, maigre, chemise à carreaux, bretelles, lunettes.
 - **Deux voitures originales** : la **Fulmina** (sportive rose, ~130 km/h) et la **Pétoche** (guimbarde vert pomme, ~70 km/h).
 - **Monter et descendre « pour de vrai »** : Dylan marche jusqu'à la portière, l'ouvre, s'assoit au volant (visible à travers les vitres) et la referme. Pour descendre, la voiture s'arrête d'abord.
@@ -22,6 +23,7 @@
 | Espace | Sauter (à pied), frein à main (en voiture) |
 | E | Monter dans une voiture proche / en descendre |
 | R | Remettre la voiture sur ses roues |
+| K | Klaxon |
 | Avancer + reculer en même temps | **Burn** : la voiture reste sur place, les pneus fument, et en tournant elle pivote autour de ses roues avant (c'est l'arrière qui balaie) |
 | Souris / molette | Tourner la caméra / zoomer |
 | Échap / clic | Libérer / reprendre la souris |
@@ -38,6 +40,7 @@
 | Y (triangle) | Monter dans une voiture / en descendre |
 | RT / LT (R2 / L2) | Accélérer / freiner et marche arrière (les deux ensemble : burn) |
 | X (carré) | Remettre la voiture sur ses roues |
+| Clic du stick droit | Klaxon |
 | Croix directionnelle haut / bas | Zoomer / dézoomer |
 | Select (Share) | Cacher l'aide |
 
@@ -73,6 +76,10 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/CharacterFactory.cs` | Fabrique Dylan en micro-voxels |
 | `Scripts/CarFactory.cs` | Fabrique les deux voitures |
 | `Scripts/PlayerController.cs` | Marche, course, saut, monter / descendre de voiture |
+| `Scripts/SoundBank.cs` | Tous les sons, fabriqués par programme |
+| `Scripts/CarAudio.cs` | Moteur, pneus, klaxon d'une voiture |
+| `Scripts/CityAmbience.cs` | Ambiance sonore de la ville |
+| `Scripts/WaterJet.cs` | Geyser des bouches d'incendie cassées |
 | `Scripts/SkidMarks.cs` | Traces de gomme qui s'effacent après 20 s |
 | `Scripts/TireSmoke.cs` | Fumée des pneus pendant un burn |
 | `Scripts/Breakable.cs` | Objets qui se renversent quand une voiture les percute |
