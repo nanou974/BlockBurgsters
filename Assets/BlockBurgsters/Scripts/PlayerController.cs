@@ -388,6 +388,9 @@ namespace BlockBurgsters
         {
             busy = true;
             NearbyCar = null;
+            // Voiture conduite par un PNJ : on la vole ! Il freine, puis on le sort de là.
+            var ai = car.GetComponent<TrafficDriver>();
+            if (ai != null) ai.StopForCarjack();
 
             // 1. Marcher jusqu'à la portière (2 secondes maximum)
             for (float time = 0f; time < 2f; time += Time.deltaTime)
@@ -416,6 +419,7 @@ namespace BlockBurgsters
 
             // 3. Ouvrir la portière
             yield return StartCoroutine(car.SwingDoor(true));
+            if (ai != null) ai.EjectDriver(transform.position);
 
             // 4. Se glisser sur le siège
             controller.enabled = false;

@@ -17,19 +17,36 @@ namespace BlockBurgsters
         public int blocksPerSide = 3;
         public float blockSize = 32f;
         public float roadWidth = 10f;
+        [Tooltip("Hauteur des collines (0 = ville plate, 1 = normal, 2 = très vallonné).")]
+        [Range(0f, 2f)] public float hills = 1f;
+
+        [Header("Habitants")]
+        public int npcCars = 10;
+        public int npcPedestrians = 30;
 
         void Awake()
         {
             Random.InitState(seed);
             SetupLighting();
             var city = new GameObject("Blockburg").transform;
-            new CityBuilder(city, blocksPerSide, blockSize, roadWidth).Build();
+            CityTerrain.Amplitude = hills;
+            var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
+            builder.Build();
 
-            var player = CharacterFactory.CreateDylan(new Vector3(roadWidth * 0.5f + 3f, 0.2f, roadWidth * 0.5f + 2f));
+            // Dylan sur le trottoir, ses deux voitures garées le long du trottoir (hors de la voie des PNJ)
+            Vector3 spawn = new Vector3(roadWidth + 1.5f, 0f, roadWidth + 6f);
+            var player = CharacterFactory.CreateDylan(CityTerrain.OnGround(spawn, 0.4f));
+            float parkX = roadWidth * 0.5f + 4f;
+            CarFactory.CreateSportsCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 4f), 0.6f), 0f);
+            CarFactory.CreateOldCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 12f), 0.6f), 0f);
 
-            // Deux voitures : une sportive et une guimbarde.
-            CarFactory.CreateSportsCar(new Vector3(roadWidth * 0.5f + 3f, 0.05f, roadWidth * 0.5f + 9f), 0f);
-            CarFactory.CreateOldCar(new Vector3(roadWidth * 0.5f + 3f, 0.05f, roadWidth * 0.5f + 17f), 0f);
+            // La vie de la ville : feux, voitures PNJ, passants
+            var traffic = gameObject.AddComponent<TrafficSystem>();
+            traffic.Setup(blocksPerSide, blockSize, roadWidth, builder.Reserved);
+            traffic.BuildLights(city);
+            traffic.BuildWalkGraph();
+            traffic.SpawnCars(npcCars);
+            traffic.SpawnPedestrians(npcPedestrians);
 
             SetupCamera(player.transform);
             gameObject.AddComponent<PrototypeHUD>();

@@ -41,6 +41,7 @@ namespace BlockBurgsters
                     "Maj : courir      Espace : sauter\n" +
                     "Souris : tourner la caméra, molette : zoom\n" +
                     "E : monter dans une voiture / en descendre ; marcher vers une échelle pour la prendre\n" +
+                    "E près d'une voiture qui circule : la voler (le conducteur n'est pas content !)\n" +
                     "En pleine chute : Espace = parachute (avant = piquer, arrière = freiner, côtés = tourner)\n" +
                     "En voiture : Espace = frein à main, R = remettre sur ses roues, K = klaxon\n" +
                     "Avancer + reculer ensemble (RT + LT) : burn, tourner = pivoter sur place\n" +
@@ -62,7 +63,7 @@ namespace BlockBurgsters
             else if (player.NearbyCar != null)
             {
                 GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
-                          "Appuie sur E pour monter dans " + player.NearbyCar.name, big);
+                          (player.NearbyCar.IsAI ? "Appuie sur E pour VOLER " : "Appuie sur E pour monter dans ") + player.NearbyCar.name, big);
             }
             else if (player.NearbyLadder != null)
             {
