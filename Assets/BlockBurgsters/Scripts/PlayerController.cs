@@ -37,6 +37,14 @@ namespace BlockBurgsters
         public float parachuteGlide = 5f;       // vitesse de vol plané (m/s)
         float chuteSpeed;
 
+        [Header("Bagarre")]
+        public float punchDuration = 0.32f;
+        public float kickDuration = 0.5f;
+        float attackTime = -1f;       // -1 : pas d'attaque en cours
+        bool attackKick, attackHitDone, punchLeft;
+        Vector3 knockback;            // recul quand on se prend un coup
+        public bool IsAttacking => attackTime >= 0f;
+
         public CarController CurrentCar { get; private set; }
         public CarController NearbyCar { get; private set; }
         public Ladder NearbyLadder { get; private set; }
@@ -89,8 +97,97 @@ namespace BlockBurgsters
                 return;
             }
 
+            // Bagarre : coup de poing (X / clic gauche) ou coup de pied (RT / clic droit)
+            if (attackTime < 0f && controller.isGrounded && !ParachuteOpen)
+            {
+                if (BBInput.PunchPressed) StartAttack(false);
+                else if (BBInput.KickPressed) StartAttack(true);
+            }
+
             Move();
             AnimateLimbs();
+            if (attackTime >= 0f) UpdateAttack();
+        }
+
+        // ---------------- Bagarre ----------------
+
+        void StartAttack(bool kick)
+        {
+            attackKick = kick;
+            attackTime = 0f;
+            attackHitDone = false;
+            if (!kick) punchLeft = !punchLeft;   // on alterne gauche / droite
+            SoundBank.PlayAt(SoundBank.RandomStep(), transform.position, 0.25f, kick ? 0.8f : 1.2f, 0.6f);   // frottement d'élan
+        }
+
+        void UpdateAttack()
+        {
+            float dur = attackKick ? kickDuration : punchDuration;
+            attackTime += Time.deltaTime;
+            float t = Mathf.Clamp01(attackTime / dur);
+            float e = Mathf.Sin(t * Mathf.PI);   // 0 → 1 (bras / jambe tendu) → 0
+            if (attackKick)
+            {
+                Set(rightLeg, Mathf.Lerp(0f, -85f, e), 0.8f);
+                Set(rightKnee, Mathf.Lerp(70f, 5f, e), 0.8f);
+                Set(leftLeg, 8f, 0.8f); Set(leftKnee, 12f, 0.8f);
+                Set(leftArm, -40f, 0.6f); Set(rightArm, 30f, 0.6f);
+                Set(leftElbow, -60f, 0.6f); Set(rightElbow, -40f, 0.6f);
+            }
+            else
+            {
+                Transform arm = punchLeft ? leftArm : rightArm, elbow = punchLeft ? leftElbow : rightElbow;
+                Transform guard = punchLeft ? rightArm : leftArm, guardElbow = punchLeft ? rightElbow : leftElbow;
+                Set(arm, Mathf.Lerp(-30f, -92f, e), 0.85f);
+                Set(elbow, Mathf.Lerp(-110f, -5f, e), 0.85f);
+                Set(guard, -55f, 0.6f); Set(guardElbow, -115f, 0.6f);
+            }
+            // Le coup porte au moment où le bras (ou la jambe) est tendu
+            if (!attackHitDone && t >= 0.4f) { attackHitDone = true; DealHit(); }
+            if (t >= 1f) attackTime = -1f;
+        }
+
+        void DealHit()
+        {
+            float reach = attackKick ? 1.05f : 0.85f;
+            Vector3 center = transform.position + Vector3.up * (attackKick ? 0.75f : 1.35f) + transform.forward * reach;
+            bool touched = false, solid = false;
+            var done = new System.Collections.Generic.HashSet<Object>();
+            foreach (var col in Physics.OverlapSphere(center, 0.55f, ~0, QueryTriggerInteraction.Collide))
+            {
+                if (col.transform.IsChildOf(transform)) continue;
+                var ped = col.GetComponentInParent<Pedestrian>();
+                if (ped != null)
+                {
+                    if (done.Add(ped)) { ped.TakeHit(transform.forward, attackKick, transform); touched = true; }
+                    continue;
+                }
+                if (col.isTrigger) continue;
+                var car = col.GetComponentInParent<CarController>();
+                if (car != null)
+                {
+                    if (done.Add(car))
+                    {
+                        var rb = car.GetComponent<Rigidbody>();
+                        if (rb != null) rb.AddForceAtPosition(transform.forward * (attackKick ? 1800f : 600f), center, ForceMode.Impulse);
+                        var ai = car.GetComponent<TrafficDriver>();
+                        if (ai != null) ai.Annoy();
+                        touched = true;
+                    }
+                    continue;
+                }
+                solid = true;   // mur, lampadaire, arbre…
+            }
+            if (touched || solid)
+                SoundBank.PlayAt(SoundBank.Thud(), center, touched ? (attackKick ? 0.9f : 0.7f) : 0.4f, Random.Range(1.3f, 1.7f));
+        }
+
+        /// <summary>On se prend un coup (un passant qui se défend) : petit recul.</summary>
+        public void TakeHit(Vector3 dir)
+        {
+            dir.y = 0f;
+            knockback = dir.normalized * 4.5f;
+            SoundBank.PlayAt(SoundBank.Thud(), transform.position + Vector3.up * 1.3f, 0.7f, Random.Range(1.3f, 1.6f));
         }
 
         void Move()
@@ -104,7 +201,9 @@ namespace BlockBurgsters
             Vector3 dir = forward * input.y + right * input.x;
 
             float speed = BBInput.Run ? runSpeed : walkSpeed;
-            Vector3 horizontal = dir * speed;
+            if (attackTime >= 0f) speed *= 0.3f;   // on ralentit pour frapper
+            Vector3 horizontal = dir * speed + knockback;
+            knockback = Vector3.MoveTowards(knockback, Vector3.zero, 18f * Time.deltaTime);
 
             if (dir.sqrMagnitude > 0.01f && !ParachuteOpen)
             {

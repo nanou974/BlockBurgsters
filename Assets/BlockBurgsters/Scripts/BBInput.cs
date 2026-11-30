@@ -185,6 +185,38 @@ namespace BlockBurgsters
             }
         }
 
+        /// <summary>Coup de poing : X à la manette, clic gauche à la souris (quand elle est capturée).</summary>
+        public static bool PunchPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                var gp = Gamepad.current;
+                return (gp != null && gp.buttonWest.wasPressedThisFrame)
+                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.leftButton.wasPressedThisFrame);
+#else
+                return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButtonDown(0);
+#endif
+            }
+        }
+
+        /// <summary>Coup de pied : RT à la manette (à pied), clic droit à la souris.</summary>
+        public static bool KickPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                var gp = Gamepad.current;
+                return (gp != null && gp.rightTrigger.wasPressedThisFrame)
+                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.rightButton.wasPressedThisFrame);
+#else
+                return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButtonDown(1);
+#endif
+            }
+        }
+
         /// <summary>Klaxon : touche K, ou clic du stick droit.</summary>
         public static bool Horn
         {

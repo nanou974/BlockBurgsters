@@ -17,7 +17,11 @@ namespace BlockBurgsters
     public class Pedestrian : MonoBehaviour
     {
         public enum Mood { Calme, Presse, Peureux, Raleur, Influenceur }
-        enum State { Walk, WaitLight, Phone, Look, Flee, Angry, Knocked, Lying, GetUp, Seated }
+        enum State { Walk, WaitLight, Phone, Look, Flee, Angry, Knocked, Lying, GetUp, Seated, Hurt, Fight, Film }
+
+        public static readonly List<Pedestrian> All = new List<Pedestrian>();
+        void OnEnable() { All.Add(this); }
+        void OnDisable() { All.Remove(this); }
 
         public Mood mood;
         [HideInInspector] public Transform body, head, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow;
@@ -38,6 +42,9 @@ namespace BlockBurgsters
         float nextPhone, nextScan;
         bool hornHeard;
         static PlayerController player;
+        int hitsTaken;                // coups encaissés d'affilée
+        float punchT = -1f;           // animation du coup de poing d'un passant qui se défend
+        bool punchLanded;
         Collider trigger;
 
         // ---------------- Démarrage ----------------
@@ -57,8 +64,9 @@ namespace BlockBurgsters
         {
             if (s == State.Knocked) fallYaw = transform.eulerAngles.y;
             state = s; stateTime = 0f; stateEnd = duration;
-            if (phone != null) phone.SetActive(s == State.Phone || (s == State.WaitLight && mood == Mood.Influenceur));
-            if (angryMark != null) angryMark.SetActive(s == State.Angry);
+            if (phone != null) phone.SetActive(s == State.Phone || s == State.Film || (s == State.WaitLight && mood == Mood.Influenceur));
+            if (angryMark != null) angryMark.SetActive(s == State.Angry || s == State.Fight);
+            if (s == State.Walk) hitsTaken = 0;
         }
 
         // ---------------- Au volant (chauffeur de voiture PNJ) ----------------
@@ -129,10 +137,16 @@ namespace BlockBurgsters
                     if (stateTime > stateEnd) SetState(State.Walk);
                     break;
                 case State.Angry:
+                case State.Film:
                     speedNow = 0f;
                     if (threat != null) FaceTowards(threat.position, dt * 8f);
                     if (stateTime > stateEnd) Resume();
                     break;
+                case State.Hurt:
+                    speedNow = 0f;
+                    if (stateTime > stateEnd) AfterHit();
+                    break;
+                case State.Fight: FightUpdate(dt); break;
                 case State.Flee: FleeUpdate(dt); break;
                 case State.Knocked: FlyUpdate(dt); break;
                 case State.Lying:
@@ -148,6 +162,7 @@ namespace BlockBurgsters
                             StickToGround();
                             // Une fois debout : le peureux s'enfuit, les autres sont furieux
                             if (mood == Mood.Peureux) Flee(threat != null ? threat.position : transform.position - transform.forward, 4f);
+                            else if (threat != null && player != null && threat == player.transform) AfterHit();
                             else SetState(State.Angry, mood == Mood.Raleur ? 5f : 3f);
                         }
                     }
@@ -300,6 +315,91 @@ namespace BlockBurgsters
 
         // ---------------- Renversé par une voiture ----------------
 
+        // ---------------- Bagarre ----------------
+
+        /// <summary>Frappé par le joueur. Un coup de pied (strong) ou trois coups de poing : au tapis.</summary>
+        public void TakeHit(Vector3 dir, bool strong, Transform attacker)
+        {
+            if (state == State.Seated || state == State.Knocked || state == State.Lying || state == State.GetUp) return;
+            threat = attacker;
+            dir = Flat(dir).normalized;
+            hitsTaken++;
+            Witnessed(attacker);
+            if (strong || hitsTaken >= 3)
+            {
+                hitsTaken = 0;
+                flyVelocity = dir * (strong ? 5f : 3.5f) + Vector3.up * (strong ? 3.5f : 2.5f);
+                SetState(State.Knocked);
+                return;
+            }
+            transform.position += dir * 0.35f;
+            StickToGround();
+            FaceTowards(attacker.position, 1f);
+            SetState(State.Hurt, 0.45f);
+        }
+
+        /// <summary>Après un coup : chacun réagit selon son caractère.</summary>
+        void AfterHit()
+        {
+            bool fights = mood == Mood.Raleur || (mood == Mood.Presse && Random.value < 0.5f) || (mood == Mood.Calme && Random.value < 0.2f);
+            if (fights && player != null && player.CurrentCar == null) { threat = player.transform; SetState(State.Fight, Random.Range(5f, 8f)); }
+            else if (mood == Mood.Presse || mood == Mood.Raleur) SetState(State.Angry, 2.5f);
+            else Flee(threat != null ? threat.position : transform.position - transform.forward, 3.5f);
+        }
+
+        /// <summary>Les passants autour ont vu la bagarre.</summary>
+        void Witnessed(Transform attacker)
+        {
+            foreach (var p in All)
+            {
+                if (p == this || p.ts == null) continue;
+                if (p.state != State.Walk && p.state != State.Phone && p.state != State.WaitLight) continue;
+                if ((p.transform.position - transform.position).sqrMagnitude > 12f * 12f) continue;
+                p.threat = attacker;
+                switch (p.mood)
+                {
+                    case Mood.Peureux: p.Flee(attacker.position, 3f); break;
+                    case Mood.Influenceur: p.SetState(State.Film, Random.Range(3f, 6f)); break;   // ça va faire des vues !
+                    case Mood.Raleur: p.SetState(State.Angry, 2.5f); break;
+                    default: p.SetState(State.Look, 1.5f); break;
+                }
+            }
+        }
+
+        /// <summary>Le passant se défend : il fonce sur le joueur et lui rend ses coups.</summary>
+        void FightUpdate(float dt)
+        {
+            if (player == null || player.CurrentCar != null || stateTime > stateEnd) { punchT = -1f; SetState(State.Angry, 1.5f); return; }
+            Vector3 to = Flat(player.transform.position - transform.position);
+            float dist = to.magnitude;
+            FaceTowards(player.transform.position, dt * 10f);
+            if (punchT >= 0f)
+            {
+                speedNow = 0f;
+                punchT += dt;
+                if (!punchLanded && punchT > 0.15f)
+                {
+                    punchLanded = true;
+                    if (dist < 1.2f && Mathf.Abs(player.transform.position.y - transform.position.y) < 1.2f) player.TakeHit(to);
+                }
+                if (punchT > 0.4f) punchT = -1f;
+                return;
+            }
+            if (dist > 0.9f)
+            {
+                float speed = 3f;
+                transform.position += to.normalized * Mathf.Min(speed * dt, dist - 0.85f);
+                StickToGround();
+                speedNow = speed;
+                if (dist > 15f) SetState(State.Angry, 2f);   // il a fui : on abandonne
+            }
+            else
+            {
+                speedNow = 0f;
+                if (stateTime > 0.6f && Random.value < dt * 2.5f) { punchT = 0f; punchLanded = false; }
+            }
+        }
+
         void OnTriggerEnter(Collider other)
         {
             if (state == State.Seated || state == State.Knocked || state == State.Lying) return;
@@ -399,6 +499,26 @@ namespace BlockBurgsters
                         Set(leftArm, 10f, blend, 35f); Set(leftElbow, -80f, blend);
                         if (head != null) head.localRotation = Quaternion.Euler(-8f, Mathf.Sin(stateTime * 9f) * 12f, 0);
                     }
+                    break;
+                case State.Hurt:
+                    // Sonné : on recule la tête, les mains devant le visage
+                    Set(leftArm, -70f, blend); Set(rightArm, -70f, blend);
+                    Set(leftElbow, -120f, blend); Set(rightElbow, -120f, blend);
+                    if (head != null) head.localRotation = Quaternion.Euler(-20f, 0, Mathf.Sin(stateTime * 20f) * 8f);
+                    break;
+                case State.Fight:
+                    {
+                        // Garde de boxeur, et le bras droit qui part quand il frappe
+                        float e = punchT >= 0f ? Mathf.Sin(Mathf.Clamp01(punchT / 0.4f) * Mathf.PI) : 0f;
+                        Set(rightArm, Mathf.Lerp(-55f, -92f, e), Mathf.Max(blend, 0.6f)); Set(rightElbow, Mathf.Lerp(-115f, -5f, e), Mathf.Max(blend, 0.6f));
+                        Set(leftArm, -55f, blend); Set(leftElbow, -115f, blend);
+                        if (head != null) head.localRotation = Quaternion.Slerp(head.localRotation, Quaternion.Euler(8f, 0, 0), blend);
+                    }
+                    break;
+                case State.Film:
+                    // L'influenceur filme la scène, téléphone à bout de bras
+                    Set(rightArm, -95f, blend); Set(rightElbow, -15f, blend);
+                    Set(leftArm, -20f, blend); Set(leftElbow, -30f, blend);
                     break;
                 case State.Phone:
                 case State.WaitLight when mood == Mood.Influenceur:
