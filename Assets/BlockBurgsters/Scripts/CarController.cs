@@ -56,6 +56,8 @@ namespace BlockBurgsters
         public bool HasDriver => driver != null;
 
         // ---------- Pilote automatique (voitures PNJ) ----------
+        [HideInInspector] public string modelId;      // modèle (pour le garage) : fulmina, petoche, taxi
+        [HideInInspector] public Color paint = Color.white;
         [HideInInspector] public TrafficDriver ai;   // non nul : un PNJ conduit
         [HideInInspector] public Vector2 aiInput;     // x = volant (-1..1), y = pédale (-1 frein .. 1 accélérateur)
         [HideInInspector] public bool aiHold;         // le PNJ veut rester arrêté (frein de parking)

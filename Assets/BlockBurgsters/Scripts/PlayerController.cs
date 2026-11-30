@@ -45,6 +45,12 @@ namespace BlockBurgsters
         bool attackKick, attackHitDone, punchLeft;
         Vector3 knockback;            // recul quand on se prend un coup
         public bool IsAttacking => attackTime >= 0f;
+        public bool Busy => busy;
+        bool attackStrong;            // coup fort (pied, ou batte)
+        /// <summary>Boutique devant laquelle on se tient (Y / E pour entrer).</summary>
+        public ShopZone NearbyShop { get; private set; }
+        /// <summary>En voiture, garé devant son garage (Y / E pour y ranger la voiture).</summary>
+        public ShopZone NearbyGarage { get; private set; }
 
         public CarController CurrentCar { get; private set; }
         public CarController NearbyCar { get; private set; }
@@ -67,24 +73,41 @@ namespace BlockBurgsters
         void Start()
         {
             cam = FindFirstObjectByType<ThirdPersonCamera>();
+            if (GetComponent<PlayerCombat>() == null) gameObject.AddComponent<PlayerCombat>();
         }
 
         void Update()
         {
             if (busy) return; // en train de monter ou descendre
+            if (ShopMenu.IsOpen || Time.frameCount <= ShopMenu.ClosedFrame + 1) { NearbyCar = null; NearbyShop = null; AnimateLimbsStanding(0.2f); return; }   // dans une boutique
 
             if (CurrentCar != null)
             {
-                // Au volant : la voiture gère tout, on attend juste la touche E pour sortir.
+                // Au volant : la voiture gère tout, on attend juste la touche E pour sortir
+                // (devant son garage, E range la voiture).
                 PoseSitting(0.5f);
-                if (BBInput.InteractPressed) StartCoroutine(ExitRoutine());
+                NearbyGarage = CurrentCar.SpeedKmh < 25f ? ShopZone.GarageNear(CurrentCar.transform.position) : null;
+                if (BBInput.InteractPressed)
+                {
+                    if (NearbyGarage != null && Inventory.Garage.Count < Inventory.GarageSlots) StartCoroutine(StoreCarRoutine());
+                    else StartCoroutine(ExitRoutine());
+                }
                 return;
             }
+            NearbyGarage = null;
 
             if (climbing != null) { ClimbUpdate(); return; }
 
             // Pendant un coup, on finit le geste avant tout le reste
             if (attackTime >= 0f) { Move(); UpdateAttack(); return; }
+
+            // Devant une boutique : Y / E pour entrer
+            NearbyShop = controller.isGrounded ? ShopZone.Near(transform.position) : null;
+            if (NearbyShop != null && BBInput.InteractPressed)
+            {
+                ShopMenu.Open(NearbyShop);
+                return;
+            }
 
             NearbyCar = FindNearestCar();
             NearbyLadder = NearbyCar == null && controller.isGrounded
@@ -102,7 +125,8 @@ namespace BlockBurgsters
             }
 
             // Bagarre : coup de poing (X / clic gauche) ou coup de pied (RT / clic droit)
-            if (attackTime < 0f && controller.isGrounded && !ParachuteOpen)
+            // (avec une arme à feu en main, RT tire : voir PlayerCombat)
+            if (attackTime < 0f && controller.isGrounded && !ParachuteOpen && !PlayerCombat.WheelOpen && !PlayerCombat.HoldingGun)
             {
                 if (BBInput.PunchPressed) StartAttack(false);
                 else if (BBInput.KickPressed) StartAttack(true);
@@ -183,7 +207,9 @@ namespace BlockBurgsters
             attackKick = kick;
             attackTime = 0f;
             attackHitDone = false;
-            if (!kick) punchLeft = !punchLeft;   // on alterne gauche / droite
+            bool bat = !kick && Inventory.Current == "batte";
+            attackStrong = kick || bat;
+            if (!kick) punchLeft = !bat && !punchLeft;   // on alterne gauche / droite (la batte est dans la main droite)
             // Visée automatique : le passant le plus proche devant nous (debout ou à terre)
             attackTarget = null;
             float best = 2.6f;
@@ -298,7 +324,7 @@ namespace BlockBurgsters
                 Vector3 d = attackTarget.transform.position - transform.position; d.y = 0f;
                 if (d.magnitude < (attackGround ? 2.1f : 1.6f))
                 {
-                    attackTarget.TakeHit(transform.forward, attackKick, transform);
+                    attackTarget.TakeHit(transform.forward, attackStrong, transform);
                     done.Add(attackTarget);
                     touched = true;
                     center = attackTarget.transform.position + Vector3.up * (attackGround ? 0.25f : 1.2f);
@@ -312,7 +338,7 @@ namespace BlockBurgsters
                 var ped = col.GetComponentInParent<Pedestrian>();
                 if (ped != null)
                 {
-                    if (done.Add(ped)) { ped.TakeHit(transform.forward, attackKick, transform); touched = true; }
+                    if (done.Add(ped)) { ped.TakeHit(transform.forward, attackStrong, transform); touched = true; }
                     continue;
                 }
                 if (col.isTrigger) continue;
@@ -332,7 +358,12 @@ namespace BlockBurgsters
                 if (attackGround) continue;   // le sol lui-même
                 solid = true;   // mur, lampadaire, arbre…
             }
-            if (touched || solid)
+            // Vrais bruitages : coup qui porte (visage / corps), choc sur un obstacle, ou coup dans le vide
+            AudioClip clip = touched ? SoundBank.Rec(!attackKick && !attackGround ? "coup_visage" : "coup_poing")
+                           : solid ? SoundBank.Rec("coup_poing") : SoundBank.Rec("coup_air");
+            if (clip != null)
+                SoundBank.PlayAt(clip, center, touched ? 0.9f : solid ? 0.45f : 0.5f, Random.Range(0.92f, 1.08f), 0.6f);
+            else if (touched || solid)
                 SoundBank.PlayAt(SoundBank.Thud(), center, touched ? (attackKick ? 0.9f : 0.7f) : 0.4f, Random.Range(1.3f, 1.7f));
             // Petite secousse de caméra quand ça touche
             if (touched && cam != null) cam.Shake(attackKick ? 0.25f : 0.15f);
@@ -343,7 +374,9 @@ namespace BlockBurgsters
         {
             dir.y = 0f;
             knockback = dir.normalized * 4.5f;
-            SoundBank.PlayAt(SoundBank.Thud(), transform.position + Vector3.up * 1.3f, 0.7f, Random.Range(1.3f, 1.6f));
+            var clip = SoundBank.Rec("coup_visage");
+            if (clip != null) SoundBank.PlayAt(clip, transform.position + Vector3.up * 1.3f, 0.8f, Random.Range(0.9f, 1.05f), 0.5f);
+            else SoundBank.PlayAt(SoundBank.Thud(), transform.position + Vector3.up * 1.3f, 0.7f, Random.Range(1.3f, 1.6f));
         }
 
         void Move()
@@ -357,6 +390,7 @@ namespace BlockBurgsters
             Vector3 dir = forward * input.y + right * input.x;
 
             float speed = BBInput.Run ? runSpeed : walkSpeed;
+            if (PlayerCombat.AimSlow) speed = walkSpeed * 0.75f;   // en visée, on avance au pas
             if (attackTime >= 0f) speed *= 0.15f;   // on se pose pour frapper
             Vector3 horizontal = dir * speed + knockback;
             knockback = Vector3.MoveTowards(knockback, Vector3.zero, 18f * Time.deltaTime);
@@ -756,6 +790,18 @@ namespace BlockBurgsters
             controller.enabled = true;
             if (!blocked) StartCoroutine(car.SwingDoor(false));
             busy = false;
+        }
+
+        /// <summary>Garé devant son garage : on descend, et la voiture rentre au garage.</summary>
+        IEnumerator StoreCarRoutine()
+        {
+            var car = CurrentCar;
+            yield return StartCoroutine(ExitRoutine());
+            if (car == null) yield break;
+            Inventory.Garage.Add(ShopMenu.CarKey(car));
+            SaveGame.Save();
+            SoundBank.PlayAt(SoundBank.Door(false), car.transform.position, 0.6f, 0.7f);
+            Destroy(car.gameObject);
         }
 
         void AnimateLimbsStanding(float blend)

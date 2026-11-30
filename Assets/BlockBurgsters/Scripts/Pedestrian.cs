@@ -399,6 +399,56 @@ namespace BlockBurgsters
             SetState(State.Hurt, 0.45f);
         }
 
+        /// <summary>Touché par une balle (ou un plomb).</summary>
+        public void TakeShot(float damage, Vector3 dir, Transform attacker)
+        {
+            if (state == State.Seated) return;
+            dir = Flat(dir).normalized;
+            if (state == State.Dead) { bodyBounce = 0.2f; return; }
+            threat = attacker;
+            bool killed = Damage(damage);
+            if (state == State.Knocked || state == State.Lying || state == State.GetUp)
+            {
+                bodyBounce = 0.2f;
+                if (state == State.Lying) stateEnd = Mathf.Max(stateEnd, stateTime + 1.5f);
+                if (killed && state != State.Knocked) Die();
+                return;
+            }
+            if (killed)
+            {
+                flyVelocity = dir * 2.5f + Vector3.up * 1.5f;
+                SetState(State.Knocked);
+                return;
+            }
+            // Blessé : il détale (même le râleur)
+            if (attacker != null) Flee(attacker.position, Random.Range(5f, 8f));
+        }
+
+        /// <summary>Un coup de feu : les passants autour s'enfuient (et quelques influenceurs filment de loin).</summary>
+        public static void Gunshot(Vector3 where, Transform shooter)
+        {
+            foreach (var p in All.ToArray())
+            {
+                if (p.ts == null) continue;
+                if (p.state == State.Dead || p.state == State.Seated || p.state == State.Knocked
+                    || p.state == State.Lying || p.state == State.GetUp) continue;
+                float d = (p.transform.position - where).magnitude;
+                if (d > 35f) continue;
+                p.threat = shooter;
+                if (p.mood == Mood.Influenceur && d > 12f && Random.value < 0.6f)
+                {
+                    if (p.state == State.Film) continue;
+                    p.filmPoint = where;
+                    p.SetState(State.Film, Random.Range(4f, 8f));
+                    p.streaming = true;
+                    if (p.liveMark != null) p.liveMark.SetActive(true);
+                    continue;
+                }
+                if (p.state == State.Flee && p.stateEnd - p.stateTime > 2f) continue;
+                p.Flee(where, Random.Range(5f, 9f));
+            }
+        }
+
         /// <summary>Après un coup : chacun réagit selon son caractère.</summary>
         void AfterHit()
         {

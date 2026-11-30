@@ -17,6 +17,12 @@
 - **Monter en voiture de plus loin** : E / Y marche jusqu'à 3 m de la carrosserie.
 - **Les passants filment tout** : bagarre, accident, passant renversé ou tué… ceux qui sont autour sortent leur smartphone pour filmer. Les influenceurs (et quelques autres) lancent un direct sur BlockTok : pastille rouge « LIVE » au-dessus de la tête, dos à la scène pour être dans le cadre, une main qui parle au public.
 - **Les accidents violents tuent les conducteurs PNJ** : au-delà d'un choc d'environ 55 km/h, le conducteur s'affaisse sur le volant, la voiture s'arrête et le klaxon reste parfois coincé. On peut voler la voiture : le corps tombe sur la chaussée et sème son argent.
+- **Un compteur d'argent sauvegardé** : en haut à droite, avec « +$ » en vert quand on gagne et « -$ » en rouge quand on paie. On démarre avec $500. L'argent, les armes, les munitions et les voitures du garage sont sauvegardés (toutes les 5 s et en quittant) et retrouvés à la partie suivante. F9 en jeu, ou le menu *BlockBurgsters > Effacer la sauvegarde*, remet tout à zéro.
+- **La roue des armes** : LB maintenu (clavier : Tab) ouvre une roue avec les armes qu'on possède, et le temps ralentit. On choisit avec le stick droit (souris, ou touches 1 à 5) et on relâche LB pour prendre l'arme en main.
+- **Les armes** (modèles originaux de Blockburg) : batte « Cogne-Bloc » ($150, frappe avec X comme un coup de poing mais aussi fort qu'un coup de pied), pistolet « Pétoire 9 » ($400, coup par coup), fusil à pompe « Gros Bruit » ($900, 8 plombs, dévastateur de près), mitraillette « Arrosoir » ($1 200, en rafale). Avec une arme à feu, LT (clic droit) vise par-dessus l'épaule avec un réticule, et RT (clic gauche) tire. Sans viser, on tire à la hanche et l'arme vise toute seule le passant le plus proche devant soi, mais moins précisément. Balles traçantes, flamme au bout du canon, vrais enregistrements de coups de feu, clic quand le chargeur est vide. Au coup de feu, les passants détalent (quelques influenceurs filment de loin) ; une balle dans une voiture PNJ peut tuer son conducteur.
+- **Deux armureries « Pan! Pan! »** : devantures avec auvent rayé et enseigne lumineuse, au coin sud-est et au coin nord-ouest du quartier (façades côté ouest). E / Y sur le marquage jaune devant la porte ouvre le menu : acheter une arme (livrée avec un chargeur) ou des munitions. Croix / flèches pour choisir, A / Entrée pour acheter, B / E pour sortir.
+- **Le garage de Dylan** : au premier pâté, juste à côté du point de départ (rideau métallique, enseigne bleue). En voiture, garé devant le rideau, E / Y range la voiture (4 places, couleur gardée, même une voiture volée). À pied, E / Y devant le rideau ouvre la liste : choisir une voiture la fait sortir le long du trottoir.
+- **Des bruitages de bagarre enregistrés** : coup dans le vide, coup au visage, coup sur un obstacle.
 - **Du mobilier urbain en micro-voxels** : lampadaires et arbres en alternance tous les 4 m, potelets aux coins, bancs, bouches d'incendie, passages piétons à chaque carrefour.
 - **La sensation de vitesse** : en voiture, le champ de vision s'élargit, la caméra recule, tremble légèrement à haute vitesse, et un flou de mouvement apparaît (réglages sur *Main Camera > Third Person Camera*).
 - **Des traces de gomme** sur la route pendant un burn, un coup de frein à main à plus de 30 km/h ou un dérapage. Elles restent une vingtaine de secondes puis s'effacent.
@@ -42,6 +48,10 @@
 | K | Klaxon |
 | Avancer + reculer en même temps | **Burn** : la voiture reste sur place, les pneus fument, et en tournant elle pivote autour de ses roues avant (c'est l'arrière qui balaie) |
 | Souris / molette | Tourner la caméra / zoomer |
+| Tab maintenu + souris (ou 1 à 5) | Roue des armes |
+| Clic droit / clic gauche | Viser / tirer (arme à feu en main) ; sinon coup de pied / coup de poing |
+| E devant une boutique | Entrer (armurerie, garage) ; en voiture devant le garage : ranger la voiture |
+| F9 | Effacer la sauvegarde |
 | Échap / clic | Libérer / reprendre la souris |
 | H | Cacher l'aide à l'écran |
 
@@ -55,7 +65,10 @@
 | A (croix) | Sauter, frein à main en voiture |
 | Y (triangle) | Monter dans une voiture / en descendre |
 | RT / LT (R2 / L2) | Accélérer / freiner et marche arrière (les deux ensemble : burn) |
-| X (carré) | Remettre la voiture sur ses roues |
+| X (carré) | Coup de poing / batte à pied ; remettre la voiture sur ses roues |
+| LB maintenu + stick droit | Roue des armes (relâcher LB pour prendre l'arme) |
+| LT / RT à pied (L2 / R2) | Viser / tirer avec une arme à feu (sans arme : RT = coup de pied) |
+| Y devant une boutique | Entrer ; dans le menu : croix pour choisir, A pour valider, B pour sortir |
 | Clic du stick droit | Klaxon |
 | Croix directionnelle haut / bas | Zoomer / dézoomer |
 | Select (Share) | Cacher l'aide |
@@ -109,6 +122,10 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/TrafficDriver.cs` | Pilote automatique d'une voiture PNJ |
 | `Scripts/NpcFactory.cs` | Fabrique les passants (silhouettes, tenues, coiffures, caractère) et le smiley des taxis |
 | `Scripts/Pedestrian.cs` | Comportement d'un passant : marche, téléphone, fuite, colère, chute |
+| `Scripts/Weapons.cs` | Fiches des armes, inventaire du joueur, sauvegarde, modèles voxel des armes |
+| `Scripts/PlayerCombat.cs` | Roue des armes, arme en main, visée et tir |
+| `Scripts/Shops.cs` | Zones des boutiques et menus de l'armurerie et du garage |
+| `Scripts/MoneyPickup.cs` | Porte-monnaie et liasses de billets à ramasser |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
 | `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |

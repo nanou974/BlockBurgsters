@@ -27,6 +27,7 @@ namespace BlockBurgsters
         void Awake()
         {
             Random.InitState(seed);
+            SaveGame.Load();   // argent, armes, munitions et voitures du garage de la dernière partie
             SetupLighting();
             var city = new GameObject("Blockburg").transform;
             CityTerrain.Amplitude = hills;
@@ -50,8 +51,25 @@ namespace BlockBurgsters
 
             SetupCamera(player.transform);
             gameObject.AddComponent<PrototypeHUD>();
+            gameObject.AddComponent<ShopMenu>();
             gameObject.AddComponent<CityAmbience>();
         }
+
+        float nextSave;
+
+        void Update()
+        {
+            // Sauvegarde automatique toutes les 5 secondes quand quelque chose a changé
+            if (SaveGame.Dirty && Time.unscaledTime > nextSave) { nextSave = Time.unscaledTime + 5f; SaveGame.Save(); }
+            // F9 : recommencer à zéro (argent de départ, aucune arme, garage vide)
+            if (BBInput.ErasePressed)
+            {
+                SaveGame.Erase();
+                SaveGame.Load();
+            }
+        }
+
+        void OnApplicationQuit() { SaveGame.Save(); }
 
         void SetupLighting()
         {

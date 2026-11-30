@@ -105,8 +105,15 @@ namespace BlockBurgsters
 
             // Le pâté central devient un petit parc
             bool park = (i == n / 2 && j == n / 2);
+            // Boutiques du joueur : le garage au premier pâté, deux armureries plus loin
+            ShopKind? shop = null;
+            if (!park && i == 0 && j == 0) shop = ShopKind.Garage;
+            else if (!park && n >= 3 && ((i == n - 1 && j == 0) || (i == 0 && j == n - 1))) shop = ShopKind.Armurerie;
+            shopFace = shop.HasValue ? Vector3.left : Vector3.zero;
             if (park) BuildPark(blockRoot, corner);
             else BuildBuildings(blockRoot, corner);
+            if (shop.HasValue) BuildShop(blockRoot, corner, shop.Value);
+            shopFace = Vector3.zero;
 
             BuildStreetFurniture(blockRoot, corner);
         }
@@ -203,6 +210,7 @@ namespace BlockBurgsters
             if (Mathf.Abs(basePos.z + d / 2 - innerMax.y) < 1f) faces.Add((basePos + new Vector3(0, 0, d / 2), Vector3.forward, w));
             if (Mathf.Abs(basePos.x - w / 2 - innerMin.x) < 1f) faces.Add((basePos + new Vector3(-w / 2, 0, 0), Vector3.left, d));
             if (Mathf.Abs(basePos.x + w / 2 - innerMax.x) < 1f) faces.Add((basePos + new Vector3(w / 2, 0, 0), Vector3.right, d));
+            faces.RemoveAll(face => face.n == shopFace);   // pas d'échelle sur la devanture d'une boutique
             if (faces.Count == 0) return;
             var f = faces[Random.Range(0, faces.Count)];
             Vector3 along = Quaternion.LookRotation(f.n) * Vector3.right;
@@ -224,6 +232,102 @@ namespace BlockBurgsters
             Vector3 foot = f.c + along * lo;
             Ladder.Create(building, foot, f.n, Walk(foot + f.n * 0.6f), roofTop);
             Reserve(foot - along * 0.5f, foot + along * 0.5f + f.n * 1.4f, 0.4f);
+        }
+
+        Vector3 shopFace;   // façade réservée à une boutique dans le pâté en cours
+
+        /// <summary>
+        /// Devanture d'une boutique sur la façade ouest du pâté (côté rue) : armurerie ou garage.
+        /// Le joueur entre avec Y / E en se tenant devant la porte (marquage lumineux au sol).
+        /// </summary>
+        void BuildShop(Transform parent, Vector3 corner, ShopKind kind)
+        {
+            bool garage = kind == ShopKind.Garage;
+            float fx = corner.x + SidewalkWidth;                  // plan de la façade
+            float zc = corner.z + (garage ? 22f : block * 0.3f);  // milieu de la devanture
+            float width = garage ? 5.4f : 5f;
+            float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
+            var root = new GameObject(garage ? "Garage" : "Armurerie").transform;
+            root.SetParent(parent, false);
+            root.position = new Vector3(fx, y0, zc);
+
+            Color frame = VoxelKit.Hex(garage ? "#2B3442" : "#2A2224");
+            // Cadre de la devanture, un peu en saillie, qui descend sous le trottoir (pente)
+            VoxelKit.Cube("Devanture", root, new Vector3(0f, 1.2f, 0f), new Vector3(1f, 4.4f, width), frame);
+            if (garage)
+            {
+                // Grand rideau métallique à lamelles
+                for (int k = 0; k < 9; k++)
+                    VoxelKit.Cube("Lamelle", root, new Vector3(-0.53f, 0.17f + k * 0.31f, 0f), new Vector3(0.06f, 0.27f, 4.2f),
+                                  VoxelKit.Hex(k % 2 == 0 ? "#AEB6C2" : "#98A1AE"), false, 0.5f);
+                // Bandes jaunes et noires sur les montants
+                for (int k = 0; k < 6; k++)
+                foreach (float s in new[] { -2.35f, 2.35f })
+                    VoxelKit.Cube("Bande", root, new Vector3(-0.53f, 0.25f + k * 0.5f, s), new Vector3(0.05f, 0.25f, 0.4f),
+                                  VoxelKit.Hex("#FFD23F"), false);
+            }
+            else
+            {
+                // Porte vitrée au milieu, deux vitrines éclairées avec des silhouettes d'armes
+                VoxelKit.Cube("Porte", root, new Vector3(-0.53f, 1.15f, 0f), new Vector3(0.06f, 2.3f, 1.2f), VoxelKit.Hex("#5C3A2A"), false);
+                VoxelKit.Cube("Poignee", root, new Vector3(-0.58f, 1.1f, 0.4f), new Vector3(0.05f, 0.08f, 0.2f), VoxelKit.Hex("#D9B24A"), false, 0.8f);
+                foreach (float s in new[] { -1.65f, 1.65f })
+                {
+                    VoxelKit.Cube("Vitrine", root, new Vector3(-0.52f, 1.4f, s), new Vector3(0.05f, 1.6f, 1.5f),
+                                  VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.8f), false);
+                    VoxelKit.Cube("Silhouette", root, new Vector3(-0.56f, 1.5f, s), new Vector3(0.03f, 0.14f, 0.9f), VoxelKit.Hex("#1B1D24"), false);
+                    VoxelKit.Cube("Silhouette", root, new Vector3(-0.56f, 1.4f, s - 0.3f), new Vector3(0.03f, 0.3f, 0.12f), VoxelKit.Hex("#1B1D24"), false);
+                }
+                // Auvent rayé rouge et blanc
+                int stripes = 8;
+                for (int k = 0; k < stripes; k++)
+                {
+                    var st = VoxelKit.Cube("Auvent", root, new Vector3(-1.05f, 3.05f, -width / 2f + (k + 0.5f) * width / stripes),
+                                           new Vector3(1.2f, 0.1f, width / stripes), VoxelKit.Hex(k % 2 == 0 ? "#E8324A" : "#F7F3EA"), false);
+                    st.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+                }
+            }
+            // Enseigne lumineuse et son texte
+            Color neon = VoxelKit.Hex(garage ? "#22E8FF" : "#FF4F5E");
+            VoxelKit.Cube("Enseigne", root, new Vector3(-0.6f, 3.75f, 0f), new Vector3(0.15f, 0.8f, width - 0.4f), VoxelKit.Hex("#14161C"), false);
+            VoxelKit.Cube("Neon", root, new Vector3(-0.6f, 3.32f, 0f), new Vector3(0.17f, 0.06f, width - 0.4f), VoxelKit.Glow(neon, 3f), false);
+            Label(root, new Vector3(-0.69f, 3.75f, 0f), garage ? "GARAGE" : "ARMURERIE PAN! PAN!", neon, garage ? 0.11f : 0.065f);
+
+            // Marquage lumineux au sol devant la porte
+            VoxelKit.Cube("Marquage", root, new Vector3(-0.95f, 0.02f, 0f), new Vector3(0.7f, 0.03f, garage ? 3.6f : 1.2f),
+                          VoxelKit.Glow(VoxelKit.Hex(garage ? "#22E8FF" : "#FFE14F"), 1.5f), false);
+
+            // Zone d'interaction
+            var zone = root.gameObject.AddComponent<ShopZone>();
+            zone.kind = kind;
+            zone.title = garage ? "Garage de Dylan" : "Armurerie Pan! Pan!";
+            zone.door = new Vector3(fx - 1.2f, y0, zc);
+            // Place de stationnement devant le garage, le long du trottoir, dans le sens de la circulation
+            zone.carSpot = new Vector3(corner.x - 1.15f, 0f, zc);
+            zone.carYaw = 0f;
+            Reserve(new Vector3(fx - 1.05f, 0, zc - width / 2f - 0.3f), new Vector3(fx, 0, zc + width / 2f + 0.3f), 0f);
+        }
+
+        static Font labelFont;
+
+        /// <summary>Texte en 3D lisible depuis la rue (côté -x).</summary>
+        static void Label(Transform parent, Vector3 localPos, string text, Color color, float size)
+        {
+            if (labelFont == null) labelFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var go = new GameObject("Texte");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            var tm = go.AddComponent<TextMesh>();
+            tm.font = labelFont;
+            tm.text = text;
+            tm.fontSize = 64;
+            tm.characterSize = size;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.fontStyle = FontStyle.Bold;
+            tm.color = color;
+            go.GetComponent<MeshRenderer>().sharedMaterial = labelFont.material;
         }
 
         void BuildPark(Transform parent, Vector3 corner)
