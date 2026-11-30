@@ -5,7 +5,8 @@
 ## Ce que contient le prototype
 
 - **Un quartier de 3 × 3 pâtés de maisons** : routes avec marquages, trottoirs, bâtiments en gros blocs texturés (1 bloc = 1 m, textures 32 × 32 « peintes à plat »), enseignes néon, un parc avec fontaine au centre.
-- **Du mobilier urbain en micro-voxels** : lampadaires, arbres, bancs, bouches d'incendie.
+- **Du mobilier urbain en micro-voxels** : lampadaires et arbres en alternance tous les 4 m, potelets aux coins, bancs, bouches d'incendie, passages piétons à chaque carrefour.
+- **La sensation de vitesse** : en voiture, le champ de vision s'élargit, la caméra recule, tremble légèrement à haute vitesse, et un flou de mouvement apparaît (réglages sur *Main Camera > Third Person Camera*).
 - **Des traces de gomme** sur la route pendant un burn, un coup de frein à main à plus de 30 km/h ou un dérapage. Elles restent une vingtaine de secondes puis s'effacent.
 - **Des objets cassables** : une voiture lancée à plus de 15 km/h renverse les lampadaires (20 km/h pour les bouches d'incendie) sans s'arrêter. Une bouche d'incendie cassée crache un geyser qui arrose les alentours. Tout est réparé quand on s'éloigne d'environ deux pâtés de maisons. Les arbres et les bâtiments restent solides.
 - **Du son**, fabriqué par programme en attendant de vrais enregistrements : moteur qui monte en régime, roulement et crissement des pneus, klaxon, portières, pas, chocs, métal des lampadaires, jet d'eau, et ambiance de ville (rumeur de circulation, klaxons lointains, voitures qui passent, oiseaux).
