@@ -13,6 +13,8 @@
 - **Les passants ont une santé** : à force de coups (ou percutés à plus de ~60 km/h), ils meurent et sèment leur argent en liasses de billets qui tournent au sol. On les ramasse en passant dessus, à pied ou en voiture ; le total s'affiche en haut à droite. Le corps disparaît au bout de 30 s quand on s'est éloigné, et un nouveau passant apparaît ailleurs.
 - **Les passants ne traversent plus les murs** : ils contournent bâtiments, voitures et bancs quand ils fuient, se battent ou reprennent leur chemin.
 - **Monter en voiture de plus loin** : E / Y marche jusqu'à 3 m de la carrosserie.
+- **Les passants filment tout** : bagarre, accident, passant renversé ou tué… ceux qui sont autour sortent leur smartphone pour filmer. Les influenceurs (et quelques autres) lancent un direct sur BlockTok : pastille rouge « LIVE » au-dessus de la tête, dos à la scène pour être dans le cadre, une main qui parle au public.
+- **Les accidents violents tuent les conducteurs PNJ** : au-delà d'un choc d'environ 55 km/h, le conducteur s'affaisse sur le volant, la voiture s'arrête et le klaxon reste parfois coincé. On peut voler la voiture : le corps tombe sur la chaussée et sème son argent.
 - **Du mobilier urbain en micro-voxels** : lampadaires et arbres en alternance tous les 4 m, potelets aux coins, bancs, bouches d'incendie, passages piétons à chaque carrefour.
 - **La sensation de vitesse** : en voiture, le champ de vision s'élargit, la caméra recule, tremble légèrement à haute vitesse, et un flou de mouvement apparaît (réglages sur *Main Camera > Third Person Camera*).
 - **Des traces de gomme** sur la route pendant un burn, un coup de frein à main à plus de 30 km/h ou un dérapage. Elles restent une vingtaine de secondes puis s'effacent.

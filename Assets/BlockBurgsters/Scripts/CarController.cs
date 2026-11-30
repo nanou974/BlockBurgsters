@@ -200,6 +200,10 @@ namespace BlockBurgsters
             {
                 // Choc contre un mur, un arbre, une autre voiture : bruit sourd selon la violence
                 float impact = collision.relativeVelocity.magnitude;
+                // Accident violent (plus de ~55 km/h de choc) : le conducteur PNJ n'y survit pas
+                if (impact > 15f && ai != null)
+                    ai.Crash(collision.contactCount > 0 ? collision.GetContact(0).point : transform.position);
+                if (impact > 10f) Pedestrian.Spectacle(transform.position, 22f);
                 if (impact > 3f)
                 {
                     Vector3 at = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;

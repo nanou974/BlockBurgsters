@@ -35,6 +35,18 @@ namespace BlockBurgsters
         Transform ignoreCar; float ignoreUntil;
 
         public bool Honking => car != null && car.aiHorn;
+        bool crashed;                 // conducteur tué dans un accident
+        float hornStuckUntil;
+
+        /// <summary>Choc violent : le conducteur meurt, la voiture s'arrête (et le klaxon reste parfois coincé).</summary>
+        public void Crash(Vector3 where)
+        {
+            if (crashed) return;
+            crashed = true;
+            if (seated != null) seated.DieSeated();
+            hornStuckUntil = Random.value < 0.6f ? Time.time + Random.Range(4f, 9f) : 0f;
+            Pedestrian.Spectacle(where, 25f);
+        }
         float annoyedUntil;
 
         /// <summary>On a frappé sa voiture : il klaxonne de colère.</summary>
@@ -138,6 +150,13 @@ namespace BlockBurgsters
         {
             if (car == null || car.ai != this) return;
             float dt = Time.fixedDeltaTime;
+            if (crashed)
+            {
+                car.aiInput = Vector2.zero;
+                car.aiHold = true;
+                car.aiHorn = Time.time < hornStuckUntil;
+                return;
+            }
             Vector3 pos = Flat(transform.position);
             float v = Vector3.Dot(car.Velocity, transform.forward);
 

@@ -25,7 +25,9 @@ namespace BlockBurgsters
 
         public Mood mood;
         [HideInInspector] public Transform body, head, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow;
-        [HideInInspector] public GameObject phone, angryMark;
+        [HideInInspector] public GameObject phone, angryMark, liveMark;
+        bool streaming;               // en train de filmer : en direct (selfie, dos à la scène) ou simple vidéo
+        Vector3 filmPoint;            // ce qu'il filme
 
         TrafficSystem ts;
         State state = State.Walk;
@@ -70,6 +72,8 @@ namespace BlockBurgsters
             state = s; stateTime = 0f; stateEnd = duration;
             if (phone != null) phone.SetActive(s == State.Phone || s == State.Film || (s == State.WaitLight && mood == Mood.Influenceur));
             if (angryMark != null) angryMark.SetActive(s == State.Angry || s == State.Fight);
+            if (s != State.Film) streaming = false;
+            if (liveMark != null) liveMark.SetActive(s == State.Film && streaming);
             if (s == State.Walk) hitsTaken = 0;
         }
 
@@ -143,7 +147,11 @@ namespace BlockBurgsters
                 case State.Angry:
                 case State.Film:
                     speedNow = 0f;
-                    if (threat != null) FaceTowards(threat.position, dt * 8f);
+                    // En direct : on se met dos à la scène pour être dans le cadre avec elle (selfie)
+                    if (streaming) FaceTowards(transform.position * 2f - filmPoint, dt * 6f);
+                    else FaceTowards(filmPoint, dt * 8f);
+                    if (liveMark != null && streaming && Camera.main != null)
+                        liveMark.transform.rotation = Quaternion.LookRotation(liveMark.transform.position - Camera.main.transform.position);
                     if (stateTime > stateEnd) Resume();
                     break;
                 case State.Hurt:
@@ -383,11 +391,51 @@ namespace BlockBurgsters
                 switch (p.mood)
                 {
                     case Mood.Peureux: p.Flee(attacker.position, 3f); break;
-                    case Mood.Influenceur: p.SetState(State.Film, Random.Range(3f, 6f)); break;   // ça va faire des vues !
                     case Mood.Raleur: p.SetState(State.Angry, 2.5f); break;
                     default: p.SetState(State.Look, 1.5f); break;
                 }
             }
+            Spectacle(transform.position, 14f);
+        }
+
+        /// <summary>
+        /// Il se passe quelque chose d'extraordinaire (bagarre, accident, mort…) : les passants autour
+        /// sortent leur smartphone pour filmer, et les influenceurs lancent un direct sur BlockTok.
+        /// </summary>
+        public static void Spectacle(Vector3 where, float radius)
+        {
+            foreach (var p in All)
+            {
+                if (p.ts == null) continue;
+                bool idle = p.state == State.Walk || p.state == State.Phone || p.state == State.WaitLight || p.state == State.Look;
+                if (!idle) continue;
+                float d = (p.transform.position - where).magnitude;
+                if (d > radius || d < 2.5f) continue;
+                float chance = p.mood switch
+                {
+                    Mood.Influenceur => 1f,
+                    Mood.Peureux => 0.15f,
+                    Mood.Presse => 0.35f,
+                    _ => 0.55f,
+                };
+                if (Random.value > chance) continue;
+                p.filmPoint = where;
+                p.SetState(State.Film, p.mood == Mood.Influenceur ? Random.Range(6f, 12f) : Random.Range(3f, 7f));
+                p.streaming = p.mood == Mood.Influenceur || Random.value < 0.25f;
+                if (p.liveMark != null) p.liveMark.SetActive(p.streaming);
+            }
+        }
+
+        /// <summary>Tué au volant dans un accident : il s'affaisse sur le volant.</summary>
+        public void DieSeated()
+        {
+            if (state != State.Seated || dying) return;
+            health = 0f;
+            dying = true;
+            transform.localRotation *= Quaternion.Euler(22f, 0f, 0f);
+            Set(leftArm, 5f, 1f); Set(rightArm, 5f, 1f);
+            Set(leftElbow, -5f, 1f); Set(rightElbow, -5f, 1f);
+            if (head != null) head.localRotation = Quaternion.Euler(40f, 15f, 0f);
         }
 
         /// <summary>Le passant se défend : il fonce sur le joueur et lui rend ses coups.</summary>
@@ -436,6 +484,7 @@ namespace BlockBurgsters
             Vector3 horiz = Vector3.ClampMagnitude(Flat(v) * 0.6f, 7f);
             flyVelocity = horiz + Vector3.up * Mathf.Clamp(v.magnitude * 0.25f, 2f, 5f);
             SoundBank.PlayAt(SoundBank.Thud(), transform.position + Vector3.up, Mathf.Clamp01(v.magnitude / 12f), 1.2f);
+            Spectacle(transform.position, 18f);
             if (transform.parent != null) transform.SetParent(null, true);
             SetState(State.Knocked);
         }
@@ -481,6 +530,7 @@ namespace BlockBurgsters
             transform.rotation = Quaternion.Euler(-88f, fallYaw, 0);
             if (trigger != null) trigger.enabled = false;   // les voitures ne s'arrêtent plus pour lui
             All.Remove(this);
+            Spectacle(transform.position, 20f);
             int cash = mood == Mood.Presse ? Random.Range(40, 151) : mood == Mood.Influenceur ? Random.Range(20, 121) : Random.Range(5, 61);
             int bundles = cash > 60 ? 3 : cash > 20 ? 2 : 1;
             Vector3 body = transform.position + Vector3.up * 0.3f;
@@ -643,9 +693,18 @@ namespace BlockBurgsters
                     }
                     break;
                 case State.Film:
-                    // L'influenceur filme la scène, téléphone à bout de bras
-                    Set(rightArm, -95f, blend); Set(rightElbow, -15f, blend);
-                    Set(leftArm, -20f, blend); Set(leftElbow, -30f, blend);
+                    if (streaming)
+                    {
+                        // Direct en selfie : bras tendu devant et en haut, il parle à son public
+                        Set(rightArm, -130f, blend, -25f); Set(rightElbow, -10f, blend);
+                        Set(leftArm, -40f + Mathf.Sin(stateTime * 6f) * 25f, blend, 20f); Set(leftElbow, -70f, blend);
+                    }
+                    else
+                    {
+                        // Filme la scène, téléphone à bout de bras
+                        Set(rightArm, -95f, blend); Set(rightElbow, -15f, blend);
+                        Set(leftArm, -20f, blend); Set(leftElbow, -30f, blend);
+                    }
                     break;
                 case State.Phone:
                 case State.WaitLight when mood == Mood.Influenceur:
