@@ -83,6 +83,9 @@ namespace BlockBurgsters
 
             if (climbing != null) { ClimbUpdate(); return; }
 
+            // Pendant un coup, on finit le geste avant tout le reste
+            if (attackTime >= 0f) { Move(); UpdateAttack(); return; }
+
             NearbyCar = FindNearestCar();
             NearbyLadder = NearbyCar == null && controller.isGrounded
                 ? Ladder.FindGrabbable(transform.position, out nearbyLadderFromTop) : null;
@@ -106,46 +109,180 @@ namespace BlockBurgsters
             }
 
             Move();
-            AnimateLimbs();
             if (attackTime >= 0f) UpdateAttack();
+            else AnimateLimbs();
         }
 
         // ---------------- Bagarre ----------------
 
+        /// <summary>Une pose complète du corps (angles en degrés), pour animer les coups image par image.</summary>
+        struct Pose
+        {
+            public float hipL, kneeL, hipR, kneeR;     // jambes
+            public float armL, elbL, armR, elbR;       // bras
+            public float rollL, rollR;                 // bras ramenés vers le centre (crochet, direct)
+            public float yaw, pitch, drop;             // rotation du buste, penché en avant, accroupi (m)
+
+            public static Pose Lerp(Pose a, Pose b, float t)
+            {
+                float L(float x, float y) => Mathf.Lerp(x, y, t);
+                return new Pose
+                {
+                    hipL = L(a.hipL, b.hipL), kneeL = L(a.kneeL, b.kneeL), hipR = L(a.hipR, b.hipR), kneeR = L(a.kneeR, b.kneeR),
+                    armL = L(a.armL, b.armL), elbL = L(a.elbL, b.elbL), armR = L(a.armR, b.armR), elbR = L(a.elbR, b.elbR),
+                    rollL = L(a.rollL, b.rollL), rollR = L(a.rollR, b.rollR),
+                    yaw = L(a.yaw, b.yaw), pitch = L(a.pitch, b.pitch), drop = L(a.drop, b.drop),
+                };
+            }
+
+            /// <summary>La même pose avec la gauche et la droite inversées.</summary>
+            public Pose Mirror()
+            {
+                return new Pose
+                {
+                    hipL = hipR, kneeL = kneeR, hipR = hipL, kneeR = kneeL,
+                    armL = armR, elbL = elbR, armR = armL, elbR = elbL,
+                    rollL = -rollR, rollR = -rollL, yaw = -yaw, pitch = pitch, drop = drop,
+                };
+            }
+        }
+
+        // Garde de boxe : poings devant le visage, pied gauche devant
+        static readonly Pose Guard = new Pose { hipL = -18, kneeL = 18, hipR = 14, kneeR = 10, armL = -62, elbL = -125, armR = -55, elbR = -130, rollL = 8, rollR = -8, drop = 0.06f };
+        // Direct du droit : on arme (épaule en arrière), on frappe (bras tendu, buste qui tourne), on revient
+        static readonly Pose PunchWind = new Pose { hipL = -20, kneeL = 22, hipR = 18, kneeR = 14, armL = -65, elbL = -125, armR = -20, elbR = -145, rollR = 10, yaw = 18, pitch = -3, drop = 0.1f };
+        static readonly Pose PunchHit = new Pose { hipL = -24, kneeL = 26, hipR = 22, kneeR = 6, armL = -50, elbL = -130, armR = -93, elbR = -2, rollL = 10, rollR = -14, yaw = -28, pitch = 10, drop = 0.12f };
+        // Coup de pied de face : genou monté (armé), jambe qui se détend, buste en arrière pour l'équilibre
+        static readonly Pose KickWind = new Pose { hipL = 6, kneeL = 18, hipR = -80, kneeR = 105, armL = -60, elbL = -120, armR = -45, elbR = -110, pitch = -6, drop = 0.06f };
+        static readonly Pose KickHit = new Pose { hipL = 10, kneeL = 12, hipR = -98, kneeR = 0, armL = -35, elbL = -80, armR = 25, elbR = -30, rollL = -20, rollR = 25, pitch = -14, drop = 0.04f };
+        // Écrasement au sol : on lève le genou puis on frappe du talon vers le bas
+        static readonly Pose StompWind = new Pose { hipL = 4, kneeL = 16, hipR = -75, kneeR = 100, armL = -40, elbL = -90, armR = -30, elbR = -80, rollL = -15, rollR = 15, pitch = 6, drop = 0.04f };
+        static readonly Pose StompHit = new Pose { hipL = -6, kneeL = 32, hipR = -22, kneeR = 8, armL = -20, elbL = -60, armR = 10, elbR = -50, rollL = -20, rollR = 20, pitch = 16, drop = 0.18f };
+        // Coup de poing au sol : accroupi, penché, le poing qui descend
+        static readonly Pose GroundWind = new Pose { hipL = -78, kneeL = 110, hipR = -40, kneeR = 120, armL = -50, elbL = -100, armR = -120, elbR = -100, yaw = 12, pitch = 28, drop = 0.42f };
+        static readonly Pose GroundHit = new Pose { hipL = -80, kneeL = 112, hipR = -42, kneeR = 122, armL = -45, elbL = -90, armR = -20, elbR = -5, rollR = -10, yaw = -12, pitch = 40, drop = 0.5f };
+
+        Transform visual;             // tout le corps, qu'on peut tourner / pencher / baisser pendant un coup
+        Pedestrian attackTarget;
+        bool attackGround;
+
+        /// <summary>Range le corps sous un objet « Visuel » qu'on peut animer sans bouger la capsule de collision.</summary>
+        void EnsureVisual()
+        {
+            if (visual != null) return;
+            visual = new GameObject("Visuel").transform;
+            var kids = new System.Collections.Generic.List<Transform>();
+            foreach (Transform c in transform) kids.Add(c);
+            visual.SetParent(transform, false);
+            foreach (var c in kids) c.SetParent(visual, false);
+        }
+
         void StartAttack(bool kick)
         {
+            EnsureVisual();
             attackKick = kick;
             attackTime = 0f;
             attackHitDone = false;
             if (!kick) punchLeft = !punchLeft;   // on alterne gauche / droite
-            SoundBank.PlayAt(SoundBank.RandomStep(), transform.position, 0.25f, kick ? 0.8f : 1.2f, 0.6f);   // frottement d'élan
+            // Visée automatique : le passant le plus proche devant nous (debout ou à terre)
+            attackTarget = null;
+            float best = 2.6f;
+            foreach (var p in Pedestrian.All)
+            {
+                Vector3 d = p.transform.position - transform.position;
+                if (Mathf.Abs(d.y) > 1.5f) continue;
+                d.y = 0f;
+                float dist = d.magnitude;
+                if (dist < best && (dist < 0.8f || Vector3.Dot(d / dist, transform.forward) > 0.25f)) { best = dist; attackTarget = p; }
+            }
+            foreach (var p in Pedestrian.Bodies)   // les corps au sol aussi
+            {
+                if (p == null) continue;
+                Vector3 d = p.transform.position - transform.position; d.y = 0f;
+                float dist = d.magnitude;
+                if (dist < best && (dist < 0.8f || Vector3.Dot(d / dist, transform.forward) > 0.25f)) { best = dist; attackTarget = p; }
+            }
+            attackGround = attackTarget != null && attackTarget.IsDown;
         }
+
+        float AttackDuration => attackKick ? (attackGround ? 0.55f : kickDuration + 0.1f) : (attackGround ? 0.5f : punchDuration + 0.06f);
 
         void UpdateAttack()
         {
-            float dur = attackKick ? kickDuration : punchDuration;
+            float dur = AttackDuration;
+            float prevT = Mathf.Clamp01(attackTime / dur);
             attackTime += Time.deltaTime;
             float t = Mathf.Clamp01(attackTime / dur);
-            float e = Mathf.Sin(t * Mathf.PI);   // 0 → 1 (bras / jambe tendu) → 0
-            if (attackKick)
+
+            // Se tourner vers la cible
+            if (attackTarget != null)
             {
-                Set(rightLeg, Mathf.Lerp(0f, -85f, e), 0.8f);
-                Set(rightKnee, Mathf.Lerp(70f, 5f, e), 0.8f);
-                Set(leftLeg, 8f, 0.8f); Set(leftKnee, 12f, 0.8f);
-                Set(leftArm, -40f, 0.6f); Set(rightArm, 30f, 0.6f);
-                Set(leftElbow, -60f, 0.6f); Set(rightElbow, -40f, 0.6f);
+                Vector3 d = attackTarget.transform.position - transform.position; d.y = 0f;
+                if (d.sqrMagnitude > 0.01f)
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(d), 14f * Time.deltaTime);
             }
-            else
+
+            Pose wind, hit;
+            if (attackKick) { wind = attackGround ? StompWind : KickWind; hit = attackGround ? StompHit : KickHit; }
+            else { wind = attackGround ? GroundWind : PunchWind; hit = attackGround ? GroundHit : PunchHit; }
+            if (!attackKick && punchLeft) { wind = wind.Mirror(); hit = hit.Mirror(); }
+
+            // 3 temps : armer (35 %), frapper (20 %), revenir en garde puis au repos
+            const float w = 0.35f, h = 0.55f;
+            Pose pose;
+            if (t < w) pose = Pose.Lerp(Guard, wind, Ease(t / w));
+            else if (t < h) pose = Pose.Lerp(wind, hit, EaseIn((t - w) / (h - w)));
+            else if (t < 0.8f) pose = Pose.Lerp(hit, Guard, Ease((t - h) / (0.8f - h)));
+            else pose = Guard;
+            ApplyPose(pose, t < 0.8f ? 1f : 1f - (t - 0.8f) / 0.2f);
+
+            // Petit élan vers l'avant pendant la frappe (pas au sol)
+            if (!attackGround && t > w && prevT < h)
             {
-                Transform arm = punchLeft ? leftArm : rightArm, elbow = punchLeft ? leftElbow : rightElbow;
-                Transform guard = punchLeft ? rightArm : leftArm, guardElbow = punchLeft ? rightElbow : leftElbow;
-                Set(arm, Mathf.Lerp(-30f, -92f, e), 0.85f);
-                Set(elbow, Mathf.Lerp(-110f, -5f, e), 0.85f);
-                Set(guard, -55f, 0.6f); Set(guardElbow, -115f, 0.6f);
+                float lunge = attackKick ? 0.25f : 0.4f;
+                float a0 = Mathf.Clamp01((prevT - w) / (h - w)), a1 = Mathf.Clamp01((t - w) / (h - w));
+                Vector3 fwd = transform.forward;
+                if (attackTarget != null)
+                {
+                    Vector3 d = attackTarget.transform.position - transform.position; d.y = 0f;
+                    if (d.magnitude < 0.9f) lunge = 0f;   // déjà au contact
+                }
+                controller.Move(fwd * lunge * (a1 - a0) + Vector3.down * 0.05f);
             }
-            // Le coup porte au moment où le bras (ou la jambe) est tendu
-            if (!attackHitDone && t >= 0.4f) { attackHitDone = true; DealHit(); }
-            if (t >= 1f) attackTime = -1f;
+
+            // Le coup porte quand le bras (ou la jambe) arrive au bout
+            if (!attackHitDone && t >= h - 0.05f) { attackHitDone = true; DealHit(); }
+            if (t >= 1f) { attackTime = -1f; ResetVisual(); }
+        }
+
+        static float Ease(float x) => x * x * (3f - 2f * x);
+        static float EaseIn(float x) => x * x;
+
+        /// <summary>Applique une pose (weight = 1 : pose entière, 0 : on laisse l'animation de marche).</summary>
+        void ApplyPose(Pose p, float weight)
+        {
+            float b = Mathf.Clamp01(weight);
+            SetFull(leftLeg, p.hipL, 0f, b); SetFull(leftKnee, p.kneeL, 0f, b);
+            SetFull(rightLeg, p.hipR, 0f, b); SetFull(rightKnee, p.kneeR, 0f, b);
+            SetFull(leftArm, p.armL, p.rollL, b); SetFull(leftElbow, p.elbL, 0f, b);
+            SetFull(rightArm, p.armR, p.rollR, b); SetFull(rightElbow, p.elbR, 0f, b);
+            if (visual != null)
+            {
+                visual.localPosition = Vector3.down * p.drop * b;
+                visual.localRotation = Quaternion.Euler(p.pitch * b, p.yaw * b, 0f);
+            }
+        }
+
+        static void SetFull(Transform t, float pitch, float roll, float blend)
+        {
+            if (t != null) t.localRotation = Quaternion.Slerp(t.localRotation, Quaternion.Euler(pitch, 0f, roll), blend);
+        }
+
+        void ResetVisual()
+        {
+            if (visual == null) return;
+            visual.localPosition = Vector3.zero;
+            visual.localRotation = Quaternion.identity;
         }
 
         void DealHit()
@@ -154,6 +291,21 @@ namespace BlockBurgsters
             Vector3 center = transform.position + Vector3.up * (attackKick ? 0.75f : 1.35f) + transform.forward * reach;
             bool touched = false, solid = false;
             var done = new System.Collections.Generic.HashSet<Object>();
+
+            // La cible visée (même à terre) est touchée si elle est à portée
+            if (attackTarget != null)
+            {
+                Vector3 d = attackTarget.transform.position - transform.position; d.y = 0f;
+                if (d.magnitude < (attackGround ? 2.1f : 1.6f))
+                {
+                    attackTarget.TakeHit(transform.forward, attackKick, transform);
+                    done.Add(attackTarget);
+                    touched = true;
+                    center = attackTarget.transform.position + Vector3.up * (attackGround ? 0.25f : 1.2f);
+                }
+            }
+            if (attackGround) center = transform.position + transform.forward * 0.9f + Vector3.up * 0.3f;
+
             foreach (var col in Physics.OverlapSphere(center, 0.55f, ~0, QueryTriggerInteraction.Collide))
             {
                 if (col.transform.IsChildOf(transform)) continue;
@@ -177,10 +329,13 @@ namespace BlockBurgsters
                     }
                     continue;
                 }
+                if (attackGround) continue;   // le sol lui-même
                 solid = true;   // mur, lampadaire, arbre…
             }
             if (touched || solid)
                 SoundBank.PlayAt(SoundBank.Thud(), center, touched ? (attackKick ? 0.9f : 0.7f) : 0.4f, Random.Range(1.3f, 1.7f));
+            // Petite secousse de caméra quand ça touche
+            if (touched && cam != null) cam.Shake(attackKick ? 0.25f : 0.15f);
         }
 
         /// <summary>On se prend un coup (un passant qui se défend) : petit recul.</summary>
@@ -202,11 +357,11 @@ namespace BlockBurgsters
             Vector3 dir = forward * input.y + right * input.x;
 
             float speed = BBInput.Run ? runSpeed : walkSpeed;
-            if (attackTime >= 0f) speed *= 0.3f;   // on ralentit pour frapper
+            if (attackTime >= 0f) speed *= 0.15f;   // on se pose pour frapper
             Vector3 horizontal = dir * speed + knockback;
             knockback = Vector3.MoveTowards(knockback, Vector3.zero, 18f * Time.deltaTime);
 
-            if (dir.sqrMagnitude > 0.01f && !ParachuteOpen)
+            if (dir.sqrMagnitude > 0.01f && !ParachuteOpen && attackTime < 0f)
             {
                 Quaternion target = Quaternion.LookRotation(dir, Vector3.up);
                 transform.rotation = Quaternion.Slerp(transform.rotation, target, turnSpeed * Time.deltaTime);
