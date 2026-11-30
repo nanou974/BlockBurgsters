@@ -184,13 +184,36 @@ namespace BlockBurgsters
         void BuildStreetFurniture(Transform parent, Vector3 corner)
         {
             float y = SidewalkHeight;
-            // Lampadaires tous les 10 m le long des 4 côtés, à 0,8 m de la bordure
-            for (float s = 5f; s < block; s += 11f)
+            // Le long des 4 côtés, en alternance tous les 4 m : lampadaire, arbre, lampadaire...
+            // (beaucoup d'objets qui défilent = meilleure sensation de vitesse)
+            int k2 = 0;
+            for (float s = 4f; s <= block - 4f; s += 4f, k2++)
             {
-                Lamp(parent, corner + new Vector3(s, y, 0.8f), 0f);
-                Lamp(parent, corner + new Vector3(s, y, block - 0.8f), 180f);
-                Lamp(parent, corner + new Vector3(0.8f, y, s), 90f);
-                Lamp(parent, corner + new Vector3(block - 0.8f, y, s), -90f);
+                if (k2 % 2 == 0)
+                {
+                    // le bras du lampadaire pointe vers la route
+                    Lamp(parent, corner + new Vector3(s, y, 0.8f), 180f);
+                    Lamp(parent, corner + new Vector3(s, y, block - 0.8f), 0f);
+                    Lamp(parent, corner + new Vector3(0.8f, y, s), -90f);
+                    Lamp(parent, corner + new Vector3(block - 0.8f, y, s), 90f);
+                }
+                else
+                {
+                    Tree(parent, corner + new Vector3(s, y, 1.4f));
+                    Tree(parent, corner + new Vector3(s, y, block - 1.4f));
+                    Tree(parent, corner + new Vector3(1.4f, y, s));
+                    Tree(parent, corner + new Vector3(block - 1.4f, y, s));
+                }
+            }
+            // Potelets aux 4 coins du pâté
+            foreach (var c in new[] { new Vector2(0, 0), new Vector2(block, 0), new Vector2(0, block), new Vector2(block, block) })
+            {
+                float sx = c.x == 0 ? 1f : -1f, sz = c.y == 0 ? 1f : -1f;
+                for (int b = 1; b <= 2; b++)
+                {
+                    Bollard(parent, corner + new Vector3(c.x + sx * 0.4f, y, c.y + sz * (0.4f + b * 1.0f)));
+                    Bollard(parent, corner + new Vector3(c.x + sx * (0.4f + b * 1.0f), y, c.y + sz * 0.4f));
+                }
             }
             // Quelques arbres en pot, bancs et bouches d'incendie
             for (int k = 0; k < 3; k++)
@@ -199,10 +222,10 @@ namespace BlockBurgsters
                 int side = Random.Range(0, 4);
                 Vector3 p = side switch
                 {
-                    0 => new Vector3(s, y, 1.8f),
-                    1 => new Vector3(s, y, block - 1.8f),
-                    2 => new Vector3(1.8f, y, s),
-                    _ => new Vector3(block - 1.8f, y, s),
+                    0 => new Vector3(s, y, 2.6f),
+                    1 => new Vector3(s, y, block - 2.6f),
+                    2 => new Vector3(2.6f, y, s),
+                    _ => new Vector3(block - 2.6f, y, s),
                 };
                 float r = Random.value;
                 if (r < 0.4f) Tree(parent, corner + p);
@@ -226,6 +249,20 @@ namespace BlockBurgsters
             VoxelKit.Cube("Bras", lamp, new Vector3(0, 4.3f, 0.5f), new Vector3(0.12f, 0.12f, 1.1f), metal, false);
             VoxelKit.Cube("Lampe", lamp, new Vector3(0, 4.2f, 1.0f), new Vector3(0.36f, 0.12f, 0.5f),
                           VoxelKit.Glow(VoxelKit.Hex("#FFF2C2"), 1.5f), false);
+        }
+
+        void Bollard(Transform parent, Vector3 p)
+        {
+            var b = new GameObject("Potelet").transform;
+            b.SetParent(parent, false);
+            b.position = p;
+            VoxelKit.Cube("Poteau", b, new Vector3(0, 0.4f, 0), new Vector3(0.18f, 0.8f, 0.18f), VoxelKit.Hex("#3C4250"));
+            VoxelKit.Cube("Bande", b, new Vector3(0, 0.65f, 0), new Vector3(0.19f, 0.08f, 0.19f), VoxelKit.Hex("#F4F4F0"), false);
+            var br = b.gameObject.AddComponent<Breakable>();
+            br.mass = 20f;
+            br.breakSpeedKmh = 10f;
+            br.carKeepsSpeed = 0.95f;
+            br.repairDistance = Pitch * 2f;
         }
 
         void Tree(Transform parent, Vector3 p)
@@ -286,6 +323,25 @@ namespace BlockBurgsters
                     VoxelKit.Cube("Ligne", marks, new Vector3(c, 0.01f, s), new Vector3(0.2f, 0.02f, 2f), white, false);
                 }
             }
+            BuildCrosswalks(marks, white);
+        }
+
+        /// <summary>Passages piétons (bandes blanches) sur les 4 côtés de chaque carrefour.</summary>
+        void BuildCrosswalks(Transform marks, Color white)
+        {
+            for (int i = 0; i <= n; i++)
+            for (int j = 0; j <= n; j++)
+            {
+                float x0 = i * Pitch, z0 = j * Pitch;          // coin du carrefour
+                for (float w = 0.75f; w < road; w += 1.25f)
+                {
+                    // devant et derrière le carrefour (bandes parallèles à la route)
+                    if (j < n) VoxelKit.Cube("Zebra", marks, new Vector3(x0 + w, 0.012f, z0 + road + 1.6f), new Vector3(0.6f, 0.02f, 2.6f), white, false);
+                    if (j > 0) VoxelKit.Cube("Zebra", marks, new Vector3(x0 + w, 0.012f, z0 - 1.6f), new Vector3(0.6f, 0.02f, 2.6f), white, false);
+                    if (i < n) VoxelKit.Cube("Zebra", marks, new Vector3(x0 + road + 1.6f, 0.012f, z0 + w), new Vector3(2.6f, 0.02f, 0.6f), white, false);
+                    if (i > 0) VoxelKit.Cube("Zebra", marks, new Vector3(x0 - 1.6f, 0.012f, z0 + w), new Vector3(2.6f, 0.02f, 0.6f), white, false);
+                }
+            }
         }
 
         bool IsIntersection(float s)
@@ -293,7 +349,7 @@ namespace BlockBurgsters
             for (int k = 0; k <= n; k++)
             {
                 float start = k * Pitch;
-                if (s > start - 1.5f && s < start + road + 1.5f) return true;
+                if (s > start - 4f && s < start + road + 4f) return true;
             }
             return false;
         }

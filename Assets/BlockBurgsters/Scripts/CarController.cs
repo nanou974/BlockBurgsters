@@ -34,8 +34,8 @@ namespace BlockBurgsters
         public float burnoutSpin = 160f;      // degrés par seconde quand on tourne sur place
 
         [Header("Caméra quand on conduit")]
-        public float cameraDistance = 8f;
-        public float cameraHeight = 1.8f;
+        public float cameraDistance = 6.5f;
+        public float cameraHeight = 1.5f;
 
         [Header("Roues (visuel)")]
         public Transform[] frontWheels;
