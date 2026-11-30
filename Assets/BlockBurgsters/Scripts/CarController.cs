@@ -54,6 +54,20 @@ namespace BlockBurgsters
         float steerVisual, wheelSpin, rearSpinExtra;
 
         public bool HasDriver => driver != null;
+
+        // ---------- Pilote automatique (voitures PNJ) ----------
+        [HideInInspector] public TrafficDriver ai;   // non nul : un PNJ conduit
+        [HideInInspector] public Vector2 aiInput;     // x = volant (-1..1), y = pédale (-1 frein .. 1 accélérateur)
+        [HideInInspector] public bool aiHold;         // le PNJ veut rester arrêté (frein de parking)
+        [HideInInspector] public bool aiHorn;
+        public bool IsAI => driver == null && ai != null;
+        /// <summary>Le moteur tourne : quelqu'un (joueur ou PNJ) est au volant.</summary>
+        public bool EngineOn => driver != null || ai != null;
+        /// <summary>Appui sur l'accélérateur (0..1), joueur ou PNJ.</summary>
+        public float Throttle => driver != null ? Mathf.Clamp01(Mathf.Abs(BBInput.Drive))
+                               : ai != null ? Mathf.Clamp01(aiInput.y) : 0f;
+        public bool HornOn => driver != null ? BBInput.Horn : ai != null && aiHorn;
+        public Vector3 Velocity => rb != null ? rb.linearVelocity : Vector3.zero;
         public bool IsBurningOut { get; private set; }
         public bool IsSkidding { get; private set; }
         float smokeTimer;
@@ -163,7 +177,7 @@ namespace BlockBurgsters
                     if (w != null && System.Array.IndexOf(frontWheels, w) < 0)
                         TireSmoke.Spawn(w.position - Vector3.up * wheelRadius * 0.7f);
             }
-            float targetSteer = driver != null ? BBInput.Move.x * 30f : 0f;
+            float targetSteer = driver != null ? BBInput.Move.x * 30f : IsAI ? aiInput.x * 30f : 0f;
             steerVisual = Mathf.Lerp(steerVisual, targetSteer, 10f * Time.deltaTime);
             if (allWheels != null)
                 foreach (var w in allWheels)
@@ -221,7 +235,7 @@ namespace BlockBurgsters
             }
             if (contacts == 0) return; // en l'air : pas de contrôle
 
-            Vector2 input = driver != null ? new Vector2(BBInput.Move.x, BBInput.Drive) : Vector2.zero;
+            Vector2 input = driver != null ? new Vector2(BBInput.Move.x, BBInput.Drive) : IsAI ? aiInput : Vector2.zero;
             bool handbrake = driver != null && BBInput.Brake;
             Vector3 v = rb.linearVelocity;
             float forwardSpeed = Vector3.Dot(v, transform.forward);
@@ -270,7 +284,8 @@ namespace BlockBurgsters
             else
             {
                 // roue libre ; sans conducteur, la voiture freine (frein de parking)
-                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, (driver == null ? brakeForce * 0.6f : 3f) * dt);
+                bool parked = driver == null && (ai == null || aiHold);
+                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, (parked ? brakeForce * 0.6f : 3f) * dt);
             }
             if (handbrake) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, brakeForce * 0.5f * dt);
 

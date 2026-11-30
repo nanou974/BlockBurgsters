@@ -87,11 +87,12 @@ namespace BlockBurgsters
             float dt = Time.deltaTime;
             float speedRatio = Mathf.Clamp01(car.SpeedKmh / (car.maxSpeed * 3.6f));
 
-            // Le moteur tourne quand quelqu'un est au volant, et s'éteint doucement sinon.
-            engineLevel = Mathf.MoveTowards(engineLevel, car.HasDriver ? 1f : 0f, dt * (car.HasDriver ? 3f : 0.7f));
-            float throttle = car.HasDriver ? Mathf.Clamp01(Mathf.Abs(BBInput.Drive)) : 0f;
+            // Le moteur tourne quand quelqu'un (joueur ou PNJ) est au volant, et s'éteint doucement sinon.
+            bool on = car.EngineOn;
+            engineLevel = Mathf.MoveTowards(engineLevel, on ? 1f : 0f, dt * (on ? 3f : 0.7f));
+            float throttle = car.Throttle;
 
-            float target = car.HasDriver ? TargetRpm(speedRatio, throttle) : idleRpm;
+            float target = on ? TargetRpm(speedRatio, throttle) : idleRpm;
             // Le régime monte vite et redescend un peu plus lentement (passages de rapports).
             rpm = Mathf.Lerp(rpm, target, dt * (target > rpm ? 5f : 8f));
 
@@ -110,7 +111,7 @@ namespace BlockBurgsters
             screech.pitch = 0.95f + speedRatio * 0.1f;
 
             // Klaxon (K au clavier, clic du stick droit à la manette)
-            horn.volume = car.HasDriver && BBInput.Horn ? 0.6f : 0f;
+            horn.volume = car.HornOn ? 0.6f : 0f;
         }
     }
 }

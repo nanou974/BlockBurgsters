@@ -27,6 +27,7 @@ namespace BlockBurgsters
 
         // Zones du trottoir occupées par une échelle ou un escalier de secours (pas de mobilier dessus)
         readonly List<Rect> reserved = new List<Rect>();
+        public List<Rect> Reserved => reserved;
         Vector2 innerMin, innerMax;   // emprise constructible du pâté en cours
 
         bool IsReserved(Vector3 p)
@@ -60,23 +61,29 @@ namespace BlockBurgsters
 
         void BuildGround()
         {
-            // Bitume de toute la zone
-            var asphalt = VoxelKit.Cube("Bitume", root, new Vector3(Total / 2, -0.25f, Total / 2),
-                                        new Vector3(Total, 0.5f, Total), VoxelKit.Hex("#4A4E57"), true, 0.3f);
-            asphalt.isStatic = true;
+            // Bitume de toute la zone : une nappe qui suit les collines
+            CityTerrain.Sheet("Bitume", root, 0f, 0f, Total, Total, 2f, 0f,
+                              VoxelKit.Solid(VoxelKit.Hex("#4A4E57"), 0.3f), true);
 
-            // Herbe tout autour, pour ne pas finir dans le vide
-            VoxelKit.Cube("Herbe", root, new Vector3(Total / 2, -0.3f, Total / 2),
-                          new Vector3(Total + 200, 0.5f, Total + 200), VoxelKit.Hex("#7DCB6A"), true);
+            // Herbe tout autour (4 bandes qui passent un peu sous la route), pour ne pas finir dans le vide
+            var grass = VoxelKit.Solid(VoxelKit.Hex("#7DCB6A"));
+            float m = 100f, o = 4f;
+            CityTerrain.Sheet("Herbe", root, -m, -m, Total + m, o, 4f, -0.03f, grass, true);
+            CityTerrain.Sheet("Herbe", root, -m, Total - o, Total + m, Total + m, 4f, -0.03f, grass, true);
+            CityTerrain.Sheet("Herbe", root, -m, o, o, Total - o, 4f, -0.03f, grass, true);
+            CityTerrain.Sheet("Herbe", root, Total - o, o, Total + m, Total - o, 4f, -0.03f, grass, true);
 
-            // Murets invisibles au bord pour ne pas tomber de la carte
-            float h = 4f, t = 1f, L = Total + 200f, off = L / 2;
-            Vector3 c = new Vector3(Total / 2, h / 2, Total / 2);
+            // Murets invisibles au bord pour ne pas tomber de la carte (assez hauts pour les collines)
+            float h = 40f, t = 1f, L = Total + 200f, off = L / 2;
+            Vector3 c = new Vector3(Total / 2, 0f, Total / 2);
             Wall(c + new Vector3(off, 0, 0), new Vector3(t, h, L));
             Wall(c + new Vector3(-off, 0, 0), new Vector3(t, h, L));
             Wall(c + new Vector3(0, 0, off), new Vector3(L, h, t));
             Wall(c + new Vector3(0, 0, -off), new Vector3(L, h, t));
         }
+
+        /// <summary>Hauteur du dessus du trottoir au point p.</summary>
+        static float Walk(Vector3 p) => CityTerrain.Height(p.x, p.z) + SidewalkHeight;
 
         void Wall(Vector3 pos, Vector3 size)
         {
@@ -91,19 +98,10 @@ namespace BlockBurgsters
             var blockRoot = new GameObject($"Pate_{i}_{j}").transform;
             blockRoot.SetParent(root, false);
 
-            // Trottoir (un peu surélevé) qui couvre tout le pâté
-            VoxelKit.Cube("Trottoir", blockRoot, corner + new Vector3(block / 2, SidewalkHeight / 2, block / 2),
-                          new Vector3(block, SidewalkHeight, block), VoxelKit.Hex("#C9CCD3"));
-            // Bordure de trottoir plus claire
-            Color curb = VoxelKit.Hex("#E8E9EE");
-            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(block / 2, SidewalkHeight / 2 + 0.01f, 0.1f),
-                          new Vector3(block, SidewalkHeight + 0.02f, 0.2f), curb, false);
-            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(block / 2, SidewalkHeight / 2 + 0.01f, block - 0.1f),
-                          new Vector3(block, SidewalkHeight + 0.02f, 0.2f), curb, false);
-            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(0.1f, SidewalkHeight / 2 + 0.01f, block / 2),
-                          new Vector3(0.2f, SidewalkHeight + 0.02f, block), curb, false);
-            VoxelKit.Cube("Bordure", blockRoot, corner + new Vector3(block - 0.1f, SidewalkHeight / 2 + 0.01f, block / 2),
-                          new Vector3(0.2f, SidewalkHeight + 0.02f, block), curb, false);
+            // Trottoir (un peu surélevé) qui couvre tout le pâté et suit la pente, avec sa bordure
+            CityTerrain.Sheet("Trottoir", blockRoot, corner.x, corner.z, corner.x + block, corner.z + block, 2f,
+                              SidewalkHeight, VoxelKit.Solid(VoxelKit.Hex("#C9CCD3")), true,
+                              SidewalkHeight + 0.3f, VoxelKit.Solid(VoxelKit.Hex("#E8E9EE")));
 
             // Le pâté central devient un petit parc
             bool park = (i == n / 2 && j == n / 2);
@@ -154,6 +152,11 @@ namespace BlockBurgsters
             var mat = VoxelKit.Facade(wall, glass, style);
 
             Vector3 basePos = lotCorner + new Vector3(lot.x / 2, 0, lot.y / 2);
+            // En pente, le bas du bâtiment s'enfonce dans le sol côté haut et touche le trottoir côté bas.
+            CityTerrain.MinMax(basePos.x - w / 2, basePos.z - d / 2, basePos.x + w / 2, basePos.z + d / 2, out float gMin, out float gMax);
+            basePos.y = gMin + SidewalkHeight - 0.4f;
+            float bury = gMax + SidewalkHeight - basePos.y;   // partie cachée côté haut
+            h = floors + bury;
             var b = VoxelKit.Block("Batiment", parent, basePos, new Vector3(w, h, d), mat);
             b.isStatic = true;
 
@@ -174,14 +177,15 @@ namespace BlockBurgsters
                               VoxelKit.Glow(VoxelKit.Hex("#FF3B6B"), 4f), false);
             }
 
-            AddClimbable(b.transform, basePos, w, d, lotCorner.y + h + 0.3f);
+            AddClimbable(b.transform, basePos, w, d, basePos.y + h + 0.3f);
 
             // Une enseigne néon criarde sur certains bâtiments
             if (Random.value < 0.5f)
             {
                 string[] neon = { "#FF4FD8", "#22E8FF", "#9B5CFF", "#FFE14F" };
                 var c = VoxelKit.Hex(neon[Random.Range(0, neon.Length)]);
-                float sy = Mathf.Min(h - 1.5f, 4f) - h / 2;
+                float front = Walk(basePos + new Vector3(0, 0, -d / 2)) - basePos.y;   // sol devant la façade
+                float sy = front + Mathf.Min(floors - 1.5f, 4f) - h / 2;
                 VoxelKit.Cube("Enseigne", b.transform, new Vector3(0, sy, -d / 2 - 0.15f),
                               new Vector3(Mathf.Min(w * 0.6f, 8f), 1f, 0.2f), VoxelKit.Glow(c, 2.5f), false);
             }
@@ -202,13 +206,14 @@ namespace BlockBurgsters
             if (faces.Count == 0) return;
             var f = faces[Random.Range(0, faces.Count)];
             Vector3 along = Quaternion.LookRotation(f.n) * Vector3.right;
-            float height = roofTop - basePos.y;
+            float height = roofTop - Walk(f.c);
 
             bool stairs = height >= 7f && height <= 31f && f.len >= FireEscape.Width + 2f && Random.value < 0.6f;
             if (stairs)
             {
                 float off = Random.Range(-(f.len - FireEscape.Width) / 2f + 1f, (f.len - FireEscape.Width) / 2f - 1f);
                 Vector3 start = f.c + along * (off + FireEscape.Width / 2f);   // l'escalier s'étend vers -along
+                start.y = Walk(start - along * FireEscape.LandingW);              // pied de la première volée
                 if (FireEscape.Create(building, start, f.n, roofTop))
                 {
                     Reserve(start, start - along * FireEscape.Width + f.n * FireEscape.Depth, 0.5f);
@@ -217,22 +222,24 @@ namespace BlockBurgsters
             }
             float lo = Random.Range(-f.len / 2f + 1.5f, f.len / 2f - 1.5f);
             Vector3 foot = f.c + along * lo;
-            Ladder.Create(building, foot, f.n, basePos.y, roofTop);
+            Ladder.Create(building, foot, f.n, Walk(foot + f.n * 0.6f), roofTop);
             Reserve(foot - along * 0.5f, foot + along * 0.5f + f.n * 1.4f, 0.4f);
         }
 
         void BuildPark(Transform parent, Vector3 corner)
         {
-            VoxelKit.Cube("Pelouse", parent, corner + new Vector3(block / 2, SidewalkHeight + 0.05f, block / 2),
-                          new Vector3(block - SidewalkWidth * 2, 0.1f, block - SidewalkWidth * 2), VoxelKit.Hex("#8EDB6F"));
+            float sw = SidewalkWidth;
+            CityTerrain.Sheet("Pelouse", parent, corner.x + sw, corner.z + sw, corner.x + block - sw, corner.z + block - sw, 2f,
+                              SidewalkHeight + 0.06f, VoxelKit.Solid(VoxelKit.Hex("#8EDB6F")), false);
             for (int k = 0; k < 9; k++)
             {
-                var p = corner + new Vector3(Random.Range(6f, block - 6f), SidewalkHeight + 0.1f, Random.Range(6f, block - 6f));
+                var p = corner + new Vector3(Random.Range(6f, block - 6f), 0f, Random.Range(6f, block - 6f));
                 Tree(parent, p);
             }
             // Fontaine
-            var f = corner + new Vector3(block / 2, SidewalkHeight + 0.1f, block / 2);
-            VoxelKit.Cube("Fontaine", parent, f + Vector3.up * 0.3f, new Vector3(4f, 0.6f, 4f), VoxelKit.Hex("#E8E9EE"));
+            var f = corner + new Vector3(block / 2, 0f, block / 2);
+            f.y = Walk(f);
+            VoxelKit.Cube("Fontaine", parent, f + Vector3.up * 0.2f, new Vector3(4f, 0.8f, 4f), VoxelKit.Hex("#E8E9EE"));
             VoxelKit.Cube("Eau", parent, f + Vector3.up * 0.62f, new Vector3(3.4f, 0.05f, 3.4f), VoxelKit.Hex("#5EC8F2"), false, 0.9f);
             VoxelKit.Cube("Jet", parent, f + Vector3.up * 1.2f, new Vector3(0.4f, 1.2f, 0.4f), VoxelKit.Hex("#BFEFFF"), false, 0.9f);
         }
@@ -293,6 +300,7 @@ namespace BlockBurgsters
         void Lamp(Transform parent, Vector3 p, float yaw)
         {
             if (IsReserved(p)) return;
+            p.y = Walk(p);
             var lamp = new GameObject("Lampadaire").transform;
             lamp.SetParent(parent, false);
             lamp.position = p;
@@ -311,6 +319,7 @@ namespace BlockBurgsters
         void Bollard(Transform parent, Vector3 p)
         {
             if (IsReserved(p)) return;
+            p.y = Walk(p);
             var b = new GameObject("Potelet").transform;
             b.SetParent(parent, false);
             b.position = p;
@@ -326,6 +335,7 @@ namespace BlockBurgsters
         void Tree(Transform parent, Vector3 p)
         {
             if (IsReserved(p)) return;
+            p.y = Walk(p);
             var t = new GameObject("Arbre").transform;
             t.SetParent(parent, false);
             t.position = p;
@@ -340,6 +350,7 @@ namespace BlockBurgsters
         void Bench(Transform parent, Vector3 p, int side)
         {
             if (IsReserved(p)) return;
+            p.y = Walk(p);
             var b = new GameObject("Banc").transform;
             b.SetParent(parent, false);
             b.position = p;
@@ -354,6 +365,7 @@ namespace BlockBurgsters
         void Hydrant(Transform parent, Vector3 p)
         {
             if (IsReserved(p)) return;
+            p.y = Walk(p);
             var h = new GameObject("BoucheIncendie").transform;
             h.SetParent(parent, false);
             h.position = p;
@@ -380,8 +392,8 @@ namespace BlockBurgsters
                 for (float s = 1f; s < Total; s += 4f)
                 {
                     if (IsIntersection(s)) continue;
-                    VoxelKit.Cube("Ligne", marks, new Vector3(s, 0.01f, c), new Vector3(2f, 0.02f, 0.2f), white, false);
-                    VoxelKit.Cube("Ligne", marks, new Vector3(c, 0.01f, s), new Vector3(0.2f, 0.02f, 2f), white, false);
+                    Mark("Ligne", marks, s, c, new Vector3(2f, 0.02f, 0.2f), white);
+                    Mark("Ligne", marks, c, s, new Vector3(0.2f, 0.02f, 2f), white);
                 }
             }
             BuildCrosswalks(marks, white);
@@ -397,12 +409,19 @@ namespace BlockBurgsters
                 for (float w = 0.75f; w < road; w += 1.25f)
                 {
                     // devant et derrière le carrefour (bandes parallèles à la route)
-                    if (j < n) VoxelKit.Cube("Zebra", marks, new Vector3(x0 + w, 0.012f, z0 + road + 1.6f), new Vector3(0.6f, 0.02f, 2.6f), white, false);
-                    if (j > 0) VoxelKit.Cube("Zebra", marks, new Vector3(x0 + w, 0.012f, z0 - 1.6f), new Vector3(0.6f, 0.02f, 2.6f), white, false);
-                    if (i < n) VoxelKit.Cube("Zebra", marks, new Vector3(x0 + road + 1.6f, 0.012f, z0 + w), new Vector3(2.6f, 0.02f, 0.6f), white, false);
-                    if (i > 0) VoxelKit.Cube("Zebra", marks, new Vector3(x0 - 1.6f, 0.012f, z0 + w), new Vector3(2.6f, 0.02f, 0.6f), white, false);
+                    if (j < n) Mark("Zebra", marks, x0 + w, z0 + road + 1.6f, new Vector3(0.6f, 0.02f, 2.6f), white);
+                    if (j > 0) Mark("Zebra", marks, x0 + w, z0 - 1.6f, new Vector3(0.6f, 0.02f, 2.6f), white);
+                    if (i < n) Mark("Zebra", marks, x0 + road + 1.6f, z0 + w, new Vector3(2.6f, 0.02f, 0.6f), white);
+                    if (i > 0) Mark("Zebra", marks, x0 - 1.6f, z0 + w, new Vector3(2.6f, 0.02f, 0.6f), white);
                 }
             }
+        }
+
+        /// <summary>Marquage peint : une plaque très fine posée à plat sur la pente.</summary>
+        static void Mark(string name, Transform parent, float x, float z, Vector3 size, Color c)
+        {
+            var m = VoxelKit.Cube(name, parent, new Vector3(x, CityTerrain.Height(x, z) + 0.02f, z), size, c, false);
+            m.transform.rotation = CityTerrain.Tilt(x, z);
         }
 
         bool IsIntersection(float s)

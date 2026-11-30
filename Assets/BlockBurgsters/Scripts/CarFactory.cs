@@ -11,12 +11,13 @@ namespace BlockBurgsters
     public static class CarFactory
     {
         /// <summary>« La Fulmina » : petite sportive rose bonbon, rapide et nerveuse.</summary>
-        public static CarController CreateSportsCar(Vector3 position, float yaw)
+        public static CarController CreateSportsCar(Vector3 position, float yaw, Color? paint = null)
         {
             const float r = 0.38f, wx = 0.86f, wz = 1.35f, len = 4.3f, wid = 1.9f;
             var car = CreateBase("Fulmina (sportive)", position, yaw, new Vector3(wid, 0.95f, len));
             Transform t = car.transform;
-            Color body = VoxelKit.Hex("#FF4F9A"), bodyDark = VoxelKit.Hex("#D93A80");
+            Color body = paint ?? VoxelKit.Hex("#FF4F9A"), bodyDark = paint.HasValue ? paint.Value * 0.85f : VoxelKit.Hex("#D93A80");
+            bodyDark.a = 1f;
             Color dark = VoxelKit.Hex("#1B1D24"), glass = VoxelKit.Hex("#1E3A5C"), chrome = VoxelKit.Hex("#D9DCE2");
             float hl = len / 2;
 
@@ -80,12 +81,14 @@ namespace BlockBurgsters
         }
 
         /// <summary>« La Pétoche » : vieille guimbarde vert pomme, lente mais attachante.</summary>
-        public static CarController CreateOldCar(Vector3 position, float yaw)
+        public static CarController CreateOldCar(Vector3 position, float yaw, Color? paint = null)
         {
             const float r = 0.4f, wx = 0.76f, wz = 1.1f, len = 3.4f, wid = 1.7f;
             var car = CreateBase("Petoche (guimbarde)", position, yaw, new Vector3(wid, 1.2f, len));
             Transform t = car.transform;
-            Color body = VoxelKit.Hex("#A6D96A"), bodyDark = VoxelKit.Hex("#8CC255"), roof = VoxelKit.Hex("#F3EFD8");
+            Color body = paint ?? VoxelKit.Hex("#A6D96A"), bodyDark = paint.HasValue ? paint.Value * 0.85f : VoxelKit.Hex("#8CC255");
+            bodyDark.a = 1f;
+            Color roof = VoxelKit.Hex("#F3EFD8");
             Color glass = VoxelKit.Hex("#5C7C8F"), rust = VoxelKit.Hex("#B5653A"), chrome = VoxelKit.Hex("#C8CCD2");
             float hl = len / 2;
 
@@ -143,6 +146,27 @@ namespace BlockBurgsters
             c.acceleration = 8f;
             c.steerAngle = 85f;
             c.grip = 5f;
+            return c;
+        }
+
+        /// <summary>
+        /// Taxi autonome de Blockburg : une guimbarde jaune avec son lumineux « TAXI » sur le toit
+        /// (conduit par un smiley, voir NpcFactory.CreateSmiley).
+        /// </summary>
+        public static CarController CreateTaxi(Vector3 position, float yaw)
+        {
+            var c = CreateOldCar(position, yaw, VoxelKit.Hex("#FFD23F"));
+            c.name = "Taxi";
+            var t = c.transform;
+            // Point le plus haut de la carrosserie, pour poser le lumineux dessus
+            float top = 0f;
+            foreach (var r in t.GetComponentsInChildren<Renderer>())
+                if (Mathf.Abs(r.bounds.center.x - t.position.x) < 0.3f && Mathf.Abs(r.bounds.center.z - t.position.z) < 0.6f)
+                    top = Mathf.Max(top, r.bounds.max.y - t.position.y);
+            VoxelKit.Cube("LumineuxTaxi", t, new Vector3(0, top + 0.13f, -0.1f), new Vector3(0.7f, 0.26f, 0.3f),
+                          VoxelKit.Glow(VoxelKit.Hex("#FFF4B0"), 1.6f), false);
+            VoxelKit.Cube("Damier", t, new Vector3(-0.86f, 0.62f, 0), new Vector3(0.02f, 0.12f, 1.2f), VoxelKit.Hex("#1B1D24"), false);
+            VoxelKit.Cube("Damier", t, new Vector3(0.86f, 0.62f, 0), new Vector3(0.02f, 0.12f, 1.2f), VoxelKit.Hex("#1B1D24"), false);
             return c;
         }
 

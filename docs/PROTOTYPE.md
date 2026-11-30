@@ -5,6 +5,10 @@
 ## Ce que contient le prototype
 
 - **Un quartier de 3 × 3 pâtés de maisons** : routes avec marquages, trottoirs, bâtiments en gros blocs texturés (1 bloc = 1 m, textures 32 × 32 « peintes à plat »), enseignes néon, un parc avec fontaine au centre.
+- **Une ville vallonnée** : routes, trottoirs et bâtiments suivent des collines douces (côtes et descentes jusqu'à environ 10°). Réglage *Hills* sur *Prototype Bootstrap* : 0 = ville plate, 2 = très vallonnée.
+- **De la circulation** : une dizaine de voitures PNJ (couleurs au hasard, et des taxis jaunes conduits par un smiley) roulent à droite, tournent au hasard aux carrefours, respectent les feux tricolores, freinent derrière les autres voitures et devant les piétons, et klaxonnent quand on leur bloque la route.
+- **On peut voler une voiture** : E (manette : Y) près d'une voiture qui circule. Elle s'arrête, Dylan ouvre la portière, le conducteur est jeté sur la chaussée… et il n'est pas content.
+- **Des passants qui ont du caractère** : ils font le tour des pâtés, traversent aux passages piétons quand leur feu le permet, regardent leur téléphone. *Calme* (se retourne au klaxon), *Pressé* (marche vite, en costume, s'énerve), *Peureux* (sweat à capuche, s'enfuit au moindre klaxon), *Râleur* (cheveux gris, moustache, montre le poing), *Influenceur* (fluo, lunettes de soleil, selfies à tout bout de champ). Tout le monde saute sur le côté quand une voiture fonce sur lui ; renversé, on vole, on se relève, et on est furieux (point d'exclamation rouge) ou terrifié.
 - **Du mobilier urbain en micro-voxels** : lampadaires et arbres en alternance tous les 4 m, potelets aux coins, bancs, bouches d'incendie, passages piétons à chaque carrefour.
 - **La sensation de vitesse** : en voiture, le champ de vision s'élargit, la caméra recule, tremble légèrement à haute vitesse, et un flou de mouvement apparaît (réglages sur *Main Camera > Third Person Camera*).
 - **Des traces de gomme** sur la route pendant un burn, un coup de frein à main à plus de 30 km/h ou un dérapage. Elles restent une vingtaine de secondes puis s'effacent.
@@ -64,7 +68,8 @@ Pendant le Play, clique sur un objet dans la fenêtre **Hierarchy** (à gauche) 
 - **Dylan (joueur)** > *Player Controller* : vitesse de marche, de course, hauteur du saut.
 - **Fulmina** ou **Petoche** > *Car Controller* : vitesse max, accélération, braquage, adhérence (*Grip*).
 - **Main Camera** > *Third Person Camera* : distance, sensibilité de la souris.
-- **Prototype** > *Prototype Bootstrap* : change le *Seed* pour générer un autre quartier (à faire hors Play).
+- **Prototype** > *Prototype Bootstrap* : change le *Seed* pour générer un autre quartier, *Hills* pour la hauteur des collines, *Npc Cars* et *Npc Pedestrians* pour le nombre de voitures et de passants (à faire hors Play).
+- Une voiture PNJ > *Traffic Driver* : vitesse de croisière, vitesse dans les virages, patience avant de klaxonner.
 
 Attention : les changements faits **pendant** le Play sont annulés quand tu l'arrêtes. Note les valeurs qui te plaisent et dis-les moi, je les fixerai dans le code.
 
@@ -91,10 +96,15 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/ThirdPersonCamera.cs` | Caméra 3e personne |
 | `Scripts/Ladder.cs` | Échelles : où s'accrocher, fabrication |
 | `Scripts/FireEscape.cs` | Escaliers de secours en zigzag |
+| `Scripts/CityTerrain.cs` | Le relief (hauteur du sol partout) et les nappes de route / trottoir / herbe |
+| `Scripts/TrafficSystem.cs` | Feux tricolores, grille des voies, chemins des piétons, apparition des PNJ |
+| `Scripts/TrafficDriver.cs` | Pilote automatique d'une voiture PNJ |
+| `Scripts/NpcFactory.cs` | Fabrique les passants (silhouettes, tenues, coiffures, caractère) et le smiley des taxis |
+| `Scripts/Pedestrian.cs` | Comportement d'un passant : marche, téléphone, fuite, colère, chute |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
 | `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |
 
 ## Prochaines idées (étape 2)
 
-Ville générée plus grande, passants et circulation, police avec étoiles de recherche, argent, cycle jour / nuit avec néons.
+Ville générée plus grande, police avec étoiles de recherche, argent, cycle jour / nuit avec néons.
