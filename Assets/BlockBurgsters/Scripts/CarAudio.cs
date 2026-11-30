@@ -82,6 +82,8 @@ namespace BlockBurgsters
 
         void Update()
         {
+            // Sécurité : si le code a été rechargé en pleine partie, on recrée les sources sonores.
+            if (idle == null || drive == null) { Start(); if (idle == null) return; }
             float dt = Time.deltaTime;
             float speedRatio = Mathf.Clamp01(car.SpeedKmh / (car.maxSpeed * 3.6f));
 

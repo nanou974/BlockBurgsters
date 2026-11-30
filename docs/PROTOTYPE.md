@@ -13,7 +13,7 @@
 - **Dylan « Glitch » Ramos** (version provisoire) : grand, maigre, chemise à carreaux, bretelles, lunettes.
 - **Deux voitures originales** : la **Fulmina** (sportive rose, ~130 km/h) et la **Pétoche** (guimbarde vert pomme, ~70 km/h).
 - **Monter et descendre « pour de vrai »** : Dylan marche jusqu'à la portière, l'ouvre, s'assoit au volant (visible à travers les vitres) et la referme. Pour descendre, la voiture s'arrête d'abord.
-- **Caméra à la 3e personne** qui tourne à la souris et évite les murs.
+- **Caméra à la 3e personne** qui tourne à la souris ou au stick droit et évite les murs. Avec la manette, elle revient toute seule derrière la voiture (ou derrière le personnage quand il marche) moins d'une seconde après avoir lâché le stick. Avec la souris, elle reste où on l'a mise.
 
 ## Les touches
 
@@ -35,7 +35,7 @@
 | Bouton | Action |
 |---|---|
 | Stick gauche | Se déplacer / diriger la voiture |
-| Stick droit | Tourner la caméra |
+| Stick droit | Tourner la caméra (elle se recentre quand on le lâche) |
 | B (rond sur PlayStation) ou clic du stick gauche | Courir |
 | A (croix) | Sauter, frein à main en voiture |
 | Y (triangle) | Monter dans une voiture / en descendre |

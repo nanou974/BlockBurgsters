@@ -5,8 +5,9 @@ using UnityEngine.Rendering.Universal;
 namespace BlockBurgsters
 {
     /// <summary>
-    /// Caméra à la 3e personne qui tourne autour de la cible avec la souris
-    /// et se rapproche quand un mur est dans le chemin.
+    /// Caméra à la 3e personne qui tourne autour de la cible avec la souris ou le joystick droit,
+    /// et se rapproche quand un mur est dans le chemin. Avec la manette, elle revient d'elle-même
+    /// derrière le joueur quand on lâche le joystick ; avec la souris, elle reste où on l'a mise.
     /// </summary>
     public class ThirdPersonCamera : MonoBehaviour
     {
@@ -27,6 +28,12 @@ namespace BlockBurgsters
         float distance, height, yaw, pitch = 15f;
         float wantedDistance;
         float speedFx;          // 0 = à l'arrêt / à pied, 1 = pleine vitesse
+        bool lookingWithStick = true;  // le joueur regarde autour de lui avec la manette (et pas la souris)
+        float stickIdle = 10f;  // temps depuis qu'il a lâché le joystick droit
+        Vector3 lastTargetPos;
+
+        [Header("Recentrage (manette)")]
+        public float recenterDelay = 0.8f;       // secondes après avoir lâché le joystick droit
         Camera cam;
         Volume blurVolume;
         MotionBlur motionBlur;
@@ -74,6 +81,14 @@ namespace BlockBurgsters
             Cursor.visible = !locked;
         }
 
+        /// <summary>Le personnage se déplace-t-il ? (pour ne recentrer que pendant la marche)</summary>
+        bool IsWalking()
+        {
+            Vector3 delta = target.position - lastTargetPos;
+            delta.y = 0f;
+            return Time.deltaTime > 0f && delta.magnitude / Time.deltaTime > 1f;
+        }
+
         void LateUpdate()
         {
             if (BBInput.EscapePressed) LockCursor(false);
@@ -82,16 +97,38 @@ namespace BlockBurgsters
 
             {
                 // Souris (seulement quand elle est capturée) + joystick droit de la manette
-                Vector2 look = BBInput.StickLook;
-                if (Cursor.lockState == CursorLockMode.Locked) look += BBInput.Look;
+                Vector2 stick = BBInput.StickLook;
+                Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? BBInput.Look : Vector2.zero;
+                Vector2 look = stick + mouse;
                 yaw += look.x * mouseSensitivity;
                 pitch = Mathf.Clamp(pitch - look.y * mouseSensitivity, minPitch, maxPitch);
                 wantedDistance = Mathf.Clamp(wantedDistance - BBInput.Scroll, 2.5f, 15f);
 
-                // En voiture : si on ne touche pas la souris, la caméra se replace doucement derrière.
-                if (look.sqrMagnitude < 0.01f && target.TryGetComponent<CarController>(out var car) && car.SpeedKmh > 15f)
-                    yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, 2f * Time.deltaTime);
+                // On retient avec quoi le joueur regarde autour de lui en dernier.
+                if (stick.sqrMagnitude > 0.0001f) { lookingWithStick = true; stickIdle = 0f; }
+                else if (mouse.sqrMagnitude > 0.01f) lookingWithStick = false;
+                else stickIdle += Time.deltaTime;
+
+                // Manette : quand on lâche le joystick droit, la caméra revient doucement derrière
+                // (derrière la voiture, ou derrière le personnage quand il marche).
+                // Souris : la caméra reste là où on l'a mise.
+                if (lookingWithStick && stick.sqrMagnitude < 0.0001f && stickIdle > recenterDelay)
+                {
+                    bool inCar = target.TryGetComponent<CarController>(out var car);
+                    bool moving = inCar ? car.SpeedKmh > 3f : target.TryGetComponent<PlayerController>(out _) && IsWalking();
+                    if (moving)
+                    {
+                        float speed = inCar ? 3f : 1.5f;
+                        // À pied, on ne suit que si le personnage s'éloigne à peu près devant la caméra
+                        // (sinon, en marchant de côté, la caméra tournerait en rond autour de lui).
+                        bool follow = inCar || Mathf.Abs(Mathf.DeltaAngle(yaw, target.eulerAngles.y)) < 60f;
+                        if (follow) yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, speed * Time.deltaTime);
+                        pitch = Mathf.LerpAngle(pitch, 12f, speed * Time.deltaTime);
+                    }
+                }
             }
+
+            lastTargetPos = target.position;
 
             // Sensation de vitesse : plus on va vite, plus le champ s'élargit, la caméra recule et tremble
             float kmh = 0f;

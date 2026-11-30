@@ -17,6 +17,11 @@ namespace BlockBurgsters.EditorTools
 
         static PrototypeSceneSetup()
         {
+            // Si le code change pendant qu'on joue (mise à jour récupérée par Claude),
+            // Unity attend la fin de la partie pour recompiler au lieu de casser le jeu en cours.
+            // 1 = « Recompile After Finished Playing » (Preferences > General > Script Changes While Playing).
+            EditorPrefs.SetInt("ScriptCompilationDuringPlay", 1);
+
             EditorApplication.delayCall += () =>
             {
                 if (!File.Exists(ScenePath) && !EditorApplication.isPlayingOrWillChangePlaymode)
