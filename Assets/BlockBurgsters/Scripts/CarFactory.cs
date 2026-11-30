@@ -65,7 +65,12 @@ namespace BlockBurgsters
             c.seatRecline = 25f;
             c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.15f);
             var snd = car.AddComponent<CarAudio>();
-            snd.engineHz = 70f; snd.engineRoughness = 0.15f; snd.maxPitch = 2.6f;
+            // Moteur 4 cylindres nerveux qui monte haut dans les tours
+            snd.idleClip = "moteur_sport_ralenti"; snd.idleClipRpm = 900f;
+            snd.driveClip = "moteur_sport_regime"; snd.driveClipRpm = 2000f;
+            snd.idleRpm = 950f; snd.maxRpm = 5400f; snd.gears = 6;
+            snd.hornPitch = 1.12f;
+            snd.engineHz = 70f; snd.engineRoughness = 0.15f;
             snd.hornLowHz = 480f; snd.hornHighHz = 600f;
             c.maxSpeed = 36f;       // ~130 km/h
             c.acceleration = 16f;
@@ -127,7 +132,12 @@ namespace BlockBurgsters
             c.seatRecline = 20f;
             c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.1f);
             var snd = car.AddComponent<CarAudio>();
-            snd.engineHz = 42f; snd.engineRoughness = 0.6f; snd.maxPitch = 1.9f; snd.idlePitch = 0.75f;
+            // Vieux diesel poussif qui ne monte pas haut
+            snd.idleClip = "moteur_vieux_ralenti"; snd.idleClipRpm = 780f;
+            snd.driveClip = "moteur_vieux_regime"; snd.driveClipRpm = 1560f;
+            snd.idleRpm = 750f; snd.maxRpm = 2900f; snd.gears = 4;
+            snd.hornPitch = 0.85f;
+            snd.engineHz = 42f; snd.engineRoughness = 0.6f;
             snd.hornLowHz = 330f; snd.hornHighHz = 415f;
             c.maxSpeed = 20f;       // ~70 km/h
             c.acceleration = 8f;

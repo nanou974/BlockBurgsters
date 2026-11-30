@@ -9,7 +9,7 @@
 - **La sensation de vitesse** : en voiture, le champ de vision s'élargit, la caméra recule, tremble légèrement à haute vitesse, et un flou de mouvement apparaît (réglages sur *Main Camera > Third Person Camera*).
 - **Des traces de gomme** sur la route pendant un burn, un coup de frein à main à plus de 30 km/h ou un dérapage. Elles restent une vingtaine de secondes puis s'effacent.
 - **Des objets cassables** : une voiture lancée à plus de 15 km/h renverse les lampadaires (20 km/h pour les bouches d'incendie) sans s'arrêter. Une bouche d'incendie cassée crache un geyser qui arrose les alentours. Tout est réparé quand on s'éloigne d'environ deux pâtés de maisons. Les arbres et les bâtiments restent solides.
-- **Du son**, fabriqué par programme en attendant de vrais enregistrements : moteur qui monte en régime, roulement et crissement des pneus, klaxon, portières, pas, chocs, métal des lampadaires, jet d'eau, et ambiance de ville (rumeur de circulation, klaxons lointains, voitures qui passent, oiseaux).
+- **Du son à partir de vrais enregistrements libres de droits (CC0)** : moteur à deux couches avec boîte de vitesses simulée, roulement et crissement des pneus, klaxon, portières, pas sur le bitume, ambiance de ville (voir [SONS.md](SONS.md)). Les chocs, le métal des lampadaires et le jet d'eau sont encore fabriqués par programme.
 - **Dylan « Glitch » Ramos** (version provisoire) : grand, maigre, chemise à carreaux, bretelles, lunettes.
 - **Deux voitures originales** : la **Fulmina** (sportive rose, ~130 km/h) et la **Pétoche** (guimbarde vert pomme, ~70 km/h).
 - **Monter et descendre « pour de vrai »** : Dylan marche jusqu'à la portière, l'ouvre, s'assoit au volant (visible à travers les vitres) et la referme. Pour descendre, la voiture s'arrête d'abord.
@@ -77,8 +77,8 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/CharacterFactory.cs` | Fabrique Dylan en micro-voxels |
 | `Scripts/CarFactory.cs` | Fabrique les deux voitures |
 | `Scripts/PlayerController.cs` | Marche, course, saut, monter / descendre de voiture |
-| `Scripts/SoundBank.cs` | Tous les sons, fabriqués par programme |
-| `Scripts/CarAudio.cs` | Moteur, pneus, klaxon d'une voiture |
+| `Scripts/SoundBank.cs` | Chargement des enregistrements (`Resources/Sons`) et sons de secours fabriqués par programme |
+| `Scripts/CarAudio.cs` | Moteur (régime, rapports), pneus, klaxon d'une voiture |
 | `Scripts/CityAmbience.cs` | Ambiance sonore de la ville |
 | `Scripts/WaterJet.cs` | Geyser des bouches d'incendie cassées |
 | `Scripts/SkidMarks.cs` | Traces de gomme qui s'effacent après 20 s |
