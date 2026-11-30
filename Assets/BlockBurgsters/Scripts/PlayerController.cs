@@ -31,8 +31,11 @@ namespace BlockBurgsters
 
         [Header("Échelles et parachute")]
         public float climbSpeed = 2.5f, climbRunSpeed = 4f;
-        public float parachuteFallSpeed = 3f;   // vitesse de descente sous la voile (m/s)
-        public float parachuteGlide = 6f;       // vitesse de vol plané (m/s)
+        public float parachuteFallSpeed = 1.8f; // vitesse de descente sous la voile, stick au neutre (m/s)
+        public float parachuteDiveFall = 4.5f;  // stick en avant : on pique
+        public float parachuteFlareFall = 0.9f; // stick en arrière : on freine
+        public float parachuteGlide = 5f;       // vitesse de vol plané (m/s)
+        float chuteSpeed;
 
         public CarController CurrentCar { get; private set; }
         public CarController NearbyCar { get; private set; }
@@ -79,7 +82,8 @@ namespace BlockBurgsters
                 StartCoroutine(EnterRoutine(NearbyCar));
                 return;
             }
-            if (BBInput.InteractPressed && NearbyLadder != null)
+            // On prend l'échelle en marchant vers elle (ou avec E / Y)
+            if (NearbyLadder != null && (BBInput.InteractPressed || WalkingInto(NearbyLadder, nearbyLadderFromTop)))
             {
                 StartCoroutine(GrabLadder(NearbyLadder, nearbyLadderFromTop));
                 return;
@@ -102,7 +106,7 @@ namespace BlockBurgsters
             float speed = BBInput.Run ? runSpeed : walkSpeed;
             Vector3 horizontal = dir * speed;
 
-            if (dir.sqrMagnitude > 0.01f)
+            if (dir.sqrMagnitude > 0.01f && !ParachuteOpen)
             {
                 Quaternion target = Quaternion.LookRotation(dir, Vector3.up);
                 transform.rotation = Quaternion.Slerp(transform.rotation, target, turnSpeed * Time.deltaTime);
@@ -121,10 +125,18 @@ namespace BlockBurgsters
 
             if (ParachuteOpen)
             {
-                // Sous la voile : on descend doucement et on plane vers l'avant
-                velocity.y = Mathf.MoveTowards(velocity.y, -parachuteFallSpeed, 40f * Time.deltaTime);
-                horizontal = dir * parachuteGlide + transform.forward * 2f;
-                parachute.transform.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.3f) * 4f, 0, -input.x * 15f);
+                // Sous la voile, on pilote comme un parapente :
+                // stick à gauche / à droite = tourner, en avant = piquer (plus vite), en arrière = freiner (plus lent).
+                float pitchIn = input.y;   // -1 .. 1
+                float fall = pitchIn >= 0f ? Mathf.Lerp(parachuteFallSpeed, parachuteDiveFall, pitchIn)
+                                           : Mathf.Lerp(parachuteFallSpeed, parachuteFlareFall, -pitchIn);
+                float glide = pitchIn >= 0f ? Mathf.Lerp(parachuteGlide, parachuteGlide * 1.6f, pitchIn)
+                                            : Mathf.Lerp(parachuteGlide, parachuteGlide * 0.4f, -pitchIn);
+                transform.Rotate(0f, input.x * 70f * Time.deltaTime, 0f);
+                velocity.y = Mathf.MoveTowards(velocity.y, -fall, 25f * Time.deltaTime);
+                chuteSpeed = Mathf.MoveTowards(chuteSpeed, glide, 6f * Time.deltaTime);
+                horizontal = transform.forward * chuteSpeed;
+                parachute.transform.localRotation = Quaternion.Euler(pitchIn * 12f + Mathf.Sin(Time.time * 1.3f) * 3f, 0, -input.x * 18f);
             }
             else velocity.y += gravity * Time.deltaTime;
 
@@ -207,6 +219,28 @@ namespace BlockBurgsters
         }
 
         // ---------------- Échelles ----------------
+
+        /// <summary>
+        /// Le joueur pousse-t-il vers l'échelle ? En bas : vers le mur. En haut, sur le toit : vers le vide.
+        /// </summary>
+        bool WalkingInto(Ladder ladder, bool fromTop)
+        {
+            Vector2 input = BBInput.Move;
+            if (input.sqrMagnitude < 0.25f) return false;
+            Transform camT = cam != null ? cam.transform : transform;
+            Vector3 f = Vector3.ProjectOnPlane(camT.forward, Vector3.up).normalized;
+            Vector3 r = Vector3.ProjectOnPlane(camT.right, Vector3.up).normalized;
+            Vector3 dir = (f * input.y + r * input.x).normalized;
+            Vector3 towards = fromTop ? ladder.outward : -ladder.outward;
+            if (Vector3.Dot(dir, towards) < 0.7f) return false;
+            // et il faut être bien en face, pas à côté
+            Vector3 p = transform.position;
+            Vector3 along = Vector3.Cross(Vector3.up, ladder.outward);
+            float side = Vector3.Dot(p - ladder.wallBase, along);
+            if (Mathf.Abs(side) > 0.6f) return false;
+            float dist = Vector3.Dot(p - ladder.wallBase, ladder.outward);
+            return fromTop ? dist > -0.9f : dist < 1.0f;
+        }
 
         /// <summary>S'accrocher à l'échelle (par le bas, ou par le haut depuis le toit).</summary>
         IEnumerator GrabLadder(Ladder ladder, bool fromTop)
@@ -313,7 +347,8 @@ namespace BlockBurgsters
             if (parachute != null) parachute.SetActive(open);
             if (open)
             {
-                velocity.y = Mathf.Max(velocity.y, -8f);   // la voile freine d'un coup
+                velocity.y = Mathf.Max(velocity.y, -6f);   // la voile freine d'un coup
+                chuteSpeed = 2f;
                 SoundBank.PlayAt(SoundBank.Door(true), transform.position + Vector3.up * 3f, 0.5f, 0.6f);
             }
         }
