@@ -57,6 +57,18 @@ namespace BlockBurgsters
             }
 
             if (player == null) return;
+
+            // Argent du joueur, en haut à droite, avec le dernier gain qui clignote
+            var money = new GUIStyle(big) { alignment = TextAnchor.MiddleRight, fontSize = 26 };
+            money.normal.textColor = new Color(0.55f, 1f, 0.5f);
+            GUI.Label(new Rect(Screen.width - 276, 12, 260, 40), "$ " + Wallet.Money.ToString("N0"), money);
+            float since = Time.time - Wallet.LastGainTime;
+            if (since < 2f)
+            {
+                var gain = new GUIStyle(money) { fontSize = 20 };
+                gain.normal.textColor = new Color(0.55f, 1f, 0.5f, 1f - since / 2f);
+                GUI.Label(new Rect(Screen.width - 276, 46 - since * 8f, 260, 30), "+$" + Wallet.LastGain, gain);
+            }
             if (player.CurrentCar != null)
             {
                 GUI.Label(new Rect(Screen.width - 260, Screen.height - 70, 240, 50),

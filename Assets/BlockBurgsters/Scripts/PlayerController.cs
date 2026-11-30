@@ -18,7 +18,8 @@ namespace BlockBurgsters
         public float turnSpeed = 12f;
 
         [Header("Voitures")]
-        public float enterDistance = 3.5f;
+        [Tooltip("Distance maxi (m) entre le personnage et la carrosserie pour monter en voiture.")]
+        public float enterDistance = 3f;
 
         [HideInInspector] public Transform leftLeg, rightLeg, leftArm, rightArm;
         [HideInInspector] public Transform leftKnee, rightKnee, leftElbow, rightElbow;
@@ -309,9 +310,15 @@ namespace BlockBurgsters
         {
             CarController best = null;
             float bestDist = enterDistance;
+            Vector3 me = transform.position + Vector3.up * 0.9f;
             foreach (var car in CarController.All)
             {
-                float d = Vector3.Distance(transform.position, car.transform.position);
+                // Distance jusqu'à la carrosserie (pas jusqu'au centre) : on peut monter depuis 2 ou 3 m
+                var col = car.GetComponent<Collider>();
+                Vector3 closest = col != null && col.enabled ? col.ClosestPoint(me) : car.transform.position;
+                closest.y = me.y = 0f;
+                float d = Vector3.Distance(me, closest);
+                me.y = transform.position.y + 0.9f;
                 if (d < bestDist) { bestDist = d; best = car; }
             }
             return best;
@@ -492,7 +499,7 @@ namespace BlockBurgsters
             if (ai != null) ai.StopForCarjack();
 
             // 1. Marcher jusqu'à la portière (2 secondes maximum)
-            for (float time = 0f; time < 2f; time += Time.deltaTime)
+            for (float time = 0f; time < 3f; time += Time.deltaTime)
             {
                 Vector3 to = car.DoorStandWorld - transform.position;
                 to.y = 0f;

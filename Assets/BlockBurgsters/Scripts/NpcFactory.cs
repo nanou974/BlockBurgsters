@@ -180,6 +180,17 @@ namespace BlockBurgsters
             bang.gameObject.SetActive(false);
             ped.angryMark = bang.gameObject;
 
+            // Pastille « LIVE » quand il diffuse en direct sur BlockTok (cachée au départ)
+            var live = new GameObject("Live").transform;
+            live.SetParent(root.transform, false);
+            live.localPosition = new Vector3(0, 2.3f * shape[1], 0);
+            VoxelKit.Cube("Pastille", live, Vector3.zero, new Vector3(0.42f, 0.16f, 0.04f), VoxelKit.Glow(Hex("#FF1744"), 2.2f), false);
+            VoxelKit.Cube("Point", live, new Vector3(-0.14f, 0, 0.025f), new Vector3(0.06f, 0.06f, 0.01f), Color.white, false);
+            foreach (float x in new[] { -0.04f, 0.03f, 0.1f, 0.16f })
+                VoxelKit.Cube("Lettre", live, new Vector3(x, 0, 0.025f), new Vector3(0.025f, 0.09f, 0.01f), Color.white, false);
+            live.gameObject.SetActive(false);
+            ped.liveMark = live.gameObject;
+
             // Collision : une capsule « détecteur » (les voitures passent à travers mais le PNJ le sent)
             var capsule = root.AddComponent<CapsuleCollider>();
             capsule.isTrigger = true;
