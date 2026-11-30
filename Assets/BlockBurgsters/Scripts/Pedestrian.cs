@@ -98,8 +98,8 @@ namespace BlockBurgsters
             transform.localPosition = car.seatHip - seatRot * new Vector3(0f, hip, 0f);
             transform.localRotation = seatRot;
             state = State.Seated;
-            Set(leftLeg, -85f, 1f); Set(rightLeg, -85f, 1f);
-            Set(leftKnee, 85f, 1f); Set(rightKnee, 85f, 1f);
+            Set(leftLeg, -100f + car.seatRecline, 1f); Set(rightLeg, -100f + car.seatRecline, 1f);
+            Set(leftKnee, 15f, 1f); Set(rightKnee, 15f, 1f);
             Set(leftArm, -55f, 1f); Set(rightArm, -55f, 1f);
             Set(leftElbow, -35f, 1f); Set(rightElbow, -35f, 1f);
         }

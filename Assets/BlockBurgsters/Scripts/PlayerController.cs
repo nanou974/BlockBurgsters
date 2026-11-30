@@ -455,8 +455,9 @@ namespace BlockBurgsters
         void PoseSitting(float blend)
         {
             float lean = CurrentCar != null ? CurrentCar.seatRecline : 15f;
-            Set(leftLeg, -93f + lean, blend); Set(rightLeg, -93f + lean, blend);
-            Set(leftKnee, 80f, blend); Set(rightKnee, 80f, blend);
+            // Jambes allongées vers le pédalier, pour que les pieds restent dans l'habitacle
+            Set(leftLeg, -100f + lean, blend); Set(rightLeg, -100f + lean, blend);
+            Set(leftKnee, 15f, blend); Set(rightKnee, 15f, blend);
             Set(leftArm, -55f, blend); Set(rightArm, -55f, blend);
             Set(leftElbow, -35f, blend); Set(rightElbow, -35f, blend);
         }
