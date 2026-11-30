@@ -34,6 +34,7 @@ namespace BlockBurgsters
         Vector3 fleeDir;
         Transform threat;
         Vector3 flyVelocity;
+        float fallYaw;            // direction du corps au moment de la chute
         float nextPhone, nextScan;
         bool hornHeard;
         static PlayerController player;
@@ -54,6 +55,7 @@ namespace BlockBurgsters
 
         void SetState(State s, float duration = 0f)
         {
+            if (s == State.Knocked) fallYaw = transform.eulerAngles.y;
             state = s; stateTime = 0f; stateEnd = duration;
             if (phone != null) phone.SetActive(s == State.Phone || (s == State.WaitLight && mood == Mood.Influenceur));
             if (angryMark != null) angryMark.SetActive(s == State.Angry);
@@ -138,8 +140,8 @@ namespace BlockBurgsters
                     break;
                 case State.GetUp:
                     {
-                        float yaw = transform.eulerAngles.y;
-                        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0, yaw, 0), stateTime / stateEnd);
+                        float yaw = fallYaw;
+                        transform.rotation = Quaternion.Slerp(Quaternion.Euler(-88f, yaw, 0), Quaternion.Euler(0, yaw, 0), stateTime / stateEnd);
                         if (stateTime >= stateEnd)
                         {
                             transform.rotation = Quaternion.Euler(0, yaw, 0);
@@ -322,7 +324,7 @@ namespace BlockBurgsters
             flyVelocity.y -= 20f * dt;
             transform.position += flyVelocity * dt;
             // On bascule en arrière pendant le vol
-            float yaw = transform.eulerAngles.y;
+            float yaw = fallYaw;
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(-88f, yaw, 0), dt * 6f);
             float ground = ts.FootHeight(transform.position.x, transform.position.z);
             if (transform.position.y <= ground + 0.12f && flyVelocity.y < 0f)
