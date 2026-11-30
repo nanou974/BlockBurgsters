@@ -68,6 +68,11 @@ namespace BlockBurgsters
             blurVolume.weight = 0f;
         }
 
+        float hitShake;
+
+        /// <summary>Secousse brève (un coup qui porte, un choc).</summary>
+        public void Shake(float amount) { hitShake = Mathf.Max(hitShake, amount); }
+
         public void SetTarget(Transform t, float dist, float h)
         {
             target = t;
@@ -158,7 +163,8 @@ namespace BlockBurgsters
             transform.rotation = Quaternion.LookRotation(pivot - transform.position, Vector3.up);
 
             // Léger tremblement au-delà de la moitié de la vitesse max
-            float shake = Mathf.Clamp01((speedFx - 0.5f) * 2f) * shakeAmount;
+            float shake = Mathf.Clamp01((speedFx - 0.5f) * 2f) * shakeAmount + hitShake;
+            hitShake = Mathf.MoveTowards(hitShake, 0f, Time.deltaTime * 1.2f);
             if (shake > 0f)
             {
                 float t = Time.time * 18f;

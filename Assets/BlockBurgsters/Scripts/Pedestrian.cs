@@ -20,6 +20,8 @@ namespace BlockBurgsters
         enum State { Walk, WaitLight, Phone, Look, Flee, Angry, Knocked, Lying, GetUp, Seated, Hurt, Fight, Film, Dead }
 
         public static readonly List<Pedestrian> All = new List<Pedestrian>();
+        public static readonly List<Pedestrian> Bodies = new List<Pedestrian>();   // passants morts, encore au sol
+        void OnDestroy() { Bodies.Remove(this); }
         void OnEnable() { All.Add(this); }
         void OnDisable() { All.Remove(this); }
 
@@ -49,6 +51,11 @@ namespace BlockBurgsters
         bool dying;                   // mort en plein vol : il ne se relèvera pas
         float ghostUntil, blockedTime;
         public bool IsDead => state == State.Dead;
+        /// <summary>Au sol (renversé, allongé, en train de se relever, ou mort).</summary>
+        public bool IsDown => state == State.Knocked || state == State.Lying || state == State.GetUp || state == State.Dead;
+        float reactAt = -1f;          // réflexe : on ne réagit pas instantanément à une voiture
+        Vector3 dodgeDir;
+        float bodyBounce;             // le corps tressaute quand on le frappe
         float punchT = -1f;           // animation du coup de poing d'un passant qui se défend
         bool punchLanded;
         Collider trigger;
@@ -59,7 +66,7 @@ namespace BlockBurgsters
         {
             ts = system;
             fromNode = node; edge = e; pointIdx = 0;
-            walkSpeed = mood == Mood.Presse ? Random.Range(1.8f, 2.1f) : Random.Range(1.15f, 1.5f);
+            walkSpeed = mood == Mood.Presse ? Random.Range(1.5f, 1.7f) : Random.Range(1.0f, 1.3f);
             nextPhone = Time.time + Random.Range(5f, 25f);
             SetState(State.Walk);
         }
@@ -162,9 +169,11 @@ namespace BlockBurgsters
                 case State.Flee: FleeUpdate(dt); break;
                 case State.Knocked: FlyUpdate(dt); break;
                 case State.Lying:
+                    ApplyBounce(dt);
                     if (stateTime > stateEnd) SetState(State.GetUp, 0.7f);
                     break;
                 case State.Dead:
+                    ApplyBounce(dt);
                     // Le corps disparaît au bout d'un moment, quand le joueur ne regarde plus ; un autre passant le remplace
                     if (stateTime > 30f && (player == null || (player.transform.position - transform.position).sqrMagnitude > 30f * 30f))
                     {
@@ -252,6 +261,12 @@ namespace BlockBurgsters
         /// <summary>Regarde autour : voiture qui fonce, klaxon, joueur qui bouscule.</summary>
         void Senses()
         {
+            if (reactAt >= 0f && Time.time >= reactAt)
+            {
+                reactAt = -1f;
+                if (!IsDown) Flee(transform.position + dodgeDir, mood == Mood.Raleur ? 0.8f : 1.1f, true);
+                return;
+            }
             Vector3 me = transform.position;
             bool anyHorn = false;
             foreach (var car in CarController.All)
@@ -267,13 +282,18 @@ namespace BlockBurgsters
                     Vector3 vdir = vel / speed;
                     float ahead = Vector3.Dot(rel, vdir);
                     float side = (rel - vdir * ahead).magnitude;
-                    if (ahead > 0f && ahead < 2.5f + speed * 1.3f && side < 2f)
+                    if (ahead > 0f && ahead < 2f + speed * 0.6f && side < 2f && reactAt < 0f)
                     {
                         threat = car.transform;
-                        // On saute sur le côté, loin de la trajectoire
+                        // On saute sur le côté, loin de la trajectoire… après un temps de réaction humain
                         Vector3 away = rel - vdir * ahead;
                         if (away.sqrMagnitude < 0.01f) away = Vector3.Cross(Vector3.up, vdir);
-                        Flee(me + away.normalized, mood == Mood.Raleur ? 1.5f : 2.5f, true);
+                        dodgeDir = away.normalized;
+                        // Les rêveurs (téléphone en main) et les peureux paralysés réagissent plus tard
+                        float delay = Random.Range(0.35f, 0.6f);
+                        if (state == State.Phone || state == State.Film) delay += 0.4f;
+                        if (mood == Mood.Peureux && Random.value < 0.4f) delay += 1f;   // tétanisé
+                        reactAt = Time.time + delay;
                         return;
                     }
                 }
@@ -321,7 +341,7 @@ namespace BlockBurgsters
             Vector3 eye = transform.position + Vector3.up * 0.8f;
             if (Physics.Raycast(eye, fleeDir, out RaycastHit hit, 1f, ~0, QueryTriggerInteraction.Ignore) && hit.normal.y < 0.5f)
                 fleeDir = Vector3.Reflect(fleeDir, Flat(hit.normal).normalized);
-            float speed = 4.5f;
+            float speed = stateTime < 1.2f ? 3f : 3.6f;   // un saut de côté, puis on court
             if (!MoveSafe(fleeDir * speed * dt))
                 fleeDir = Quaternion.Euler(0, Random.value < 0.5f ? 90f : -90f, 0) * fleeDir;   // coincé : on part sur le côté
             FaceTowards(transform.position + fleeDir, dt * 12f);
@@ -341,13 +361,22 @@ namespace BlockBurgsters
         /// <summary>Frappé par le joueur. Un coup de pied (strong) ou trois coups de poing : au tapis.</summary>
         public void TakeHit(Vector3 dir, bool strong, Transform attacker)
         {
-            if (state == State.Seated || state == State.Dead) return;
-            threat = attacker;
+            if (state == State.Seated) return;
             dir = Flat(dir).normalized;
+            if (state == State.Dead) { bodyBounce = strong ? 0.25f : 0.15f; MoveSafe(dir * (strong ? 0.3f : 0.12f)); return; }
+            threat = attacker;
             // Frappé à terre : ça fait mal, mais il ne revole pas
             if (state == State.Knocked || state == State.Lying || state == State.GetUp)
             {
-                if (Damage(strong ? 35f : 20f) && state != State.Knocked) Die();
+                bool killed = Damage(strong ? 35f : 20f);
+                if (state == State.Lying)
+                {
+                    // Le corps tressaute sous le coup et reste au sol plus longtemps
+                    bodyBounce = strong ? 0.25f : 0.15f;
+                    MoveSafe(dir * (strong ? 0.3f : 0.12f));
+                    stateEnd = Mathf.Max(stateEnd, stateTime + 1.5f);
+                }
+                if (killed && state != State.Knocked) Die();
                 return;
             }
             if (Damage(strong ? 35f : 20f))
@@ -530,6 +559,7 @@ namespace BlockBurgsters
             transform.rotation = Quaternion.Euler(-88f, fallYaw, 0);
             if (trigger != null) trigger.enabled = false;   // les voitures ne s'arrêtent plus pour lui
             All.Remove(this);
+            Bodies.Add(this);
             Spectacle(transform.position, 20f);
             int cash = mood == Mood.Presse ? Random.Range(40, 151) : mood == Mood.Influenceur ? Random.Range(20, 121) : Random.Range(5, 61);
             int bundles = cash > 60 ? 3 : cash > 20 ? 2 : 1;
@@ -611,6 +641,16 @@ namespace BlockBurgsters
                 bd = d; best = k;
             }
             return best >= 0 ? best : ts.NearestWalkNode(me);
+        }
+
+        /// <summary>Tressautement du corps au sol quand on le frappe.</summary>
+        void ApplyBounce(float dt)
+        {
+            if (bodyBounce <= 0f) return;
+            bodyBounce = Mathf.MoveTowards(bodyBounce, 0f, dt * 1.2f);
+            Vector3 p = transform.position;
+            p.y = ts.FootHeight(p.x, p.z) + 0.12f + Mathf.Abs(Mathf.Sin(bodyBounce * 40f)) * bodyBounce * 0.6f;
+            transform.position = p;
         }
 
         // ---------------- Outils ----------------
