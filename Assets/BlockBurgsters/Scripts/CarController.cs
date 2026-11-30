@@ -55,6 +55,7 @@ namespace BlockBurgsters
 
         public bool HasDriver => driver != null;
         public bool IsBurningOut { get; private set; }
+        public bool IsSkidding { get; private set; }
         float smokeTimer;
         public float SpeedKmh => rb != null ? rb.linearVelocity.magnitude * 3.6f : 0f;
 
@@ -88,6 +89,7 @@ namespace BlockBurgsters
             bool skidding = IsBurningOut
                             || (driver != null && BBInput.Brake && SpeedKmh > 30f)
                             || sideSlip > 4f;
+            IsSkidding = skidding;
             foreach (var w in allWheels)
             {
                 if (w == null || System.Array.IndexOf(frontWheels, w) >= 0) continue;
@@ -120,6 +122,7 @@ namespace BlockBurgsters
         public System.Collections.IEnumerator SwingDoor(bool open, float duration = 0.3f)
         {
             if (door == null) yield break;
+            if (open) SoundBank.PlayAt(SoundBank.Door(true), door.position, 0.6f);
             Quaternion from = door.localRotation;
             Quaternion to = Quaternion.Euler(0, open ? doorOpenAngle : 0f, 0);
             for (float t = 0; t < 1f; t += Time.deltaTime / duration)
@@ -128,6 +131,7 @@ namespace BlockBurgsters
                 yield return null;
             }
             door.localRotation = to;
+            if (!open) SoundBank.PlayAt(SoundBank.Door(false), door.position, 0.8f);
         }
 
         public Vector3 DoorStandWorld
@@ -178,7 +182,17 @@ namespace BlockBurgsters
         void OnCollisionEnter(Collision collision)
         {
             var breakable = collision.collider.GetComponentInParent<Breakable>();
-            if (breakable == null) return;
+            if (breakable == null)
+            {
+                // Choc contre un mur, un arbre, une autre voiture : bruit sourd selon la violence
+                float impact = collision.relativeVelocity.magnitude;
+                if (impact > 3f)
+                {
+                    Vector3 at = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
+                    SoundBank.PlayAt(SoundBank.Thud(), at, Mathf.Clamp01(impact / 15f), Random.Range(0.85f, 1.1f));
+                }
+                return;
+            }
             Vector3 point = collision.contactCount > 0 ? collision.GetContact(0).point : collision.transform.position;
             breakable.TryBreak(rb, lastVelocity, point);
         }

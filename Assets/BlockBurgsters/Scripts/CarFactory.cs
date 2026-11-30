@@ -64,6 +64,9 @@ namespace BlockBurgsters
             c.seatHip = new Vector3(-0.4f, 0.38f, -0.3f);
             c.seatRecline = 25f;
             c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.15f);
+            var snd = car.AddComponent<CarAudio>();
+            snd.engineHz = 70f; snd.engineRoughness = 0.15f; snd.maxPitch = 2.6f;
+            snd.hornLowHz = 480f; snd.hornHighHz = 600f;
             c.maxSpeed = 36f;       // ~130 km/h
             c.acceleration = 16f;
             c.steerAngle = 100f;
@@ -123,6 +126,9 @@ namespace BlockBurgsters
             c.seatHip = new Vector3(-0.38f, 0.44f, -0.3f);
             c.seatRecline = 20f;
             c.doorStand = new Vector3(-wid / 2 - 0.75f, 0f, -0.1f);
+            var snd = car.AddComponent<CarAudio>();
+            snd.engineHz = 42f; snd.engineRoughness = 0.6f; snd.maxPitch = 1.9f; snd.idlePitch = 0.75f;
+            snd.hornLowHz = 330f; snd.hornHighHz = 415f;
             c.maxSpeed = 20f;       // ~70 km/h
             c.acceleration = 8f;
             c.steerAngle = 85f;

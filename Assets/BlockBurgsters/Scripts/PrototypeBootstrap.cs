@@ -33,6 +33,7 @@ namespace BlockBurgsters
 
             SetupCamera(player.transform);
             gameObject.AddComponent<PrototypeHUD>();
+            gameObject.AddComponent<CityAmbience>();
         }
 
         void SetupLighting()
