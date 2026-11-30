@@ -35,6 +35,10 @@ namespace BlockBurgsters
         Transform ignoreCar; float ignoreUntil;
 
         public bool Honking => car != null && car.aiHorn;
+        float annoyedUntil;
+
+        /// <summary>On a frappé sa voiture : il klaxonne de colère.</summary>
+        public void Annoy() { annoyedUntil = Time.time + 1.5f; }
 
         public void Init(TrafficSystem system, Pedestrian driver)
         {
@@ -208,6 +212,7 @@ namespace BlockBurgsters
                 }
             }
             else car.aiHorn = false;
+            if (Time.time < annoyedUntil) car.aiHorn = Mathf.Repeat(Time.time * 3f, 1f) < 0.6f;
 
             // Coincé contre un trottoir ou un mur sans raison : on recalcule
             if (v < 0.3f && desired > 3f) { if ((stuckTime += dt) > 5f) { stuckTime = 0f; Replan(); } }

@@ -42,6 +42,7 @@ namespace BlockBurgsters
                     "Souris : tourner la caméra, molette : zoom\n" +
                     "E : monter dans une voiture / en descendre ; marcher vers une échelle pour la prendre\n" +
                     "E près d'une voiture qui circule : la voler (le conducteur n'est pas content !)\n" +
+                    "Bagarre : clic gauche = coup de poing, clic droit = coup de pied (manette : X et RT)\n" +
                     "En pleine chute : Espace = parachute (avant = piquer, arrière = freiner, côtés = tourner)\n" +
                     "En voiture : Espace = frein à main, R = remettre sur ses roues, K = klaxon\n" +
                     "Avancer + reculer ensemble (RT + LT) : burn, tourner = pivoter sur place\n" +
@@ -51,7 +52,7 @@ namespace BlockBurgsters
                     "A sauter / parachute / frein à main, Y voiture ou échelle, RT/LT accélérer/freiner\n" +
                     "(plus on appuie, plus ça accélère ou freine fort),\n" +
                     "X remettre sur ses roues, clic stick droit klaxon, croix haut/bas zoom, Select : aide";
-                GUI.Box(new Rect(16, 16, 560, 320), help, box);
+                GUI.Box(new Rect(16, 16, 580, 370), help, box);
             }
 
             if (player == null) return;
