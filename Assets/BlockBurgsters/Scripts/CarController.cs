@@ -301,6 +301,17 @@ namespace BlockBurgsters
 
             rb.linearVelocity = transform.forward * forwardSpeed + sideways + transform.up * vertical;
 
+            // En pente, les pneus tiennent : la gravité ne fait pas glisser la voiture sur le côté…
+            rb.AddForce(-Vector3.Project(Physics.gravity, transform.right), ForceMode.Acceleration);
+            // …et une voiture garée (ou arrêtée par un PNJ) reste immobile, même dans une côte.
+            bool parkedNow = driver == null && (ai == null || aiHold);
+            if (parkedNow && Mathf.Abs(forwardSpeed) < 1.5f)
+            {
+                rb.AddForce(-Vector3.Project(Physics.gravity, transform.forward), ForceMode.Acceleration);
+                rb.linearVelocity = Vector3.MoveTowards(rb.linearVelocity, transform.up * vertical, 6f * dt);
+                rb.angularVelocity -= transform.up * Vector3.Dot(rb.angularVelocity, transform.up);
+            }
+
             // Direction : on tourne plus quand on roule (et à l'envers en marche arrière).
             float speedFactor = Mathf.Clamp(forwardSpeed / 8f, -1f, 1f);
             float turn = input.x * steerAngle * speedFactor * dt;
