@@ -248,12 +248,17 @@ namespace BlockBurgsters
             return best;
         }
 
-        public void SpawnPedestrians(int count)
+        public void SpawnPedestrians(int count) => SpawnPedestrians(count, Vector3.zero, 0f);
+
+        /// <summary>Fait apparaître des passants, à plus de minDist mètres du point avoid (hors de la vue du joueur).</summary>
+        public void SpawnPedestrians(int count, Vector3 avoid, float minDist)
         {
             if (walkNodes.Count == 0) BuildWalkGraph();
             for (int k = 0; k < count; k++)
             {
                 int a = Random.Range(0, walkNodes.Count);
+                for (int t = 0; t < 20 && minDist > 0f && (walkNodes[a] - new Vector3(avoid.x, 0, avoid.z)).sqrMagnitude < minDist * minDist; t++)
+                    a = Random.Range(0, walkNodes.Count);
                 var edges = walkEdges[a];
                 var e = edges[Random.Range(0, edges.Count)];
                 if (e.crossing) e = edges[0];

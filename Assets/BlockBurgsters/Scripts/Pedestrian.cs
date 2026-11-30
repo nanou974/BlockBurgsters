@@ -17,7 +17,7 @@ namespace BlockBurgsters
     public class Pedestrian : MonoBehaviour
     {
         public enum Mood { Calme, Presse, Peureux, Raleur, Influenceur }
-        enum State { Walk, WaitLight, Phone, Look, Flee, Angry, Knocked, Lying, GetUp, Seated, Hurt, Fight, Film }
+        enum State { Walk, WaitLight, Phone, Look, Flee, Angry, Knocked, Lying, GetUp, Seated, Hurt, Fight, Film, Dead }
 
         public static readonly List<Pedestrian> All = new List<Pedestrian>();
         void OnEnable() { All.Add(this); }
@@ -43,6 +43,10 @@ namespace BlockBurgsters
         bool hornHeard;
         static PlayerController player;
         int hitsTaken;                // coups encaissés d'affilée
+        public float health = 100f;   // à 0, le passant meurt et lâche son argent
+        bool dying;                   // mort en plein vol : il ne se relèvera pas
+        float ghostUntil, blockedTime;
+        public bool IsDead => state == State.Dead;
         float punchT = -1f;           // animation du coup de poing d'un passant qui se défend
         bool punchLanded;
         Collider trigger;
@@ -114,7 +118,7 @@ namespace BlockBurgsters
             stateTime += dt;
             if (player == null) player = FindFirstObjectByType<PlayerController>();
 
-            if (state != State.Knocked && state != State.Lying && state != State.GetUp && Time.time >= nextScan)
+            if (state != State.Knocked && state != State.Lying && state != State.GetUp && state != State.Dead && Time.time >= nextScan)
             {
                 nextScan = Time.time + 0.12f;
                 Senses();
@@ -152,6 +156,14 @@ namespace BlockBurgsters
                 case State.Lying:
                     if (stateTime > stateEnd) SetState(State.GetUp, 0.7f);
                     break;
+                case State.Dead:
+                    // Le corps disparaît au bout d'un moment, quand le joueur ne regarde plus ; un autre passant le remplace
+                    if (stateTime > 30f && (player == null || (player.transform.position - transform.position).sqrMagnitude > 30f * 30f))
+                    {
+                        ts.SpawnPedestrians(1, player != null ? player.transform.position : transform.position, 45f);
+                        Destroy(gameObject);
+                    }
+                    break;
                 case State.GetUp:
                     {
                         float yaw = fallYaw;
@@ -186,8 +198,9 @@ namespace BlockBurgsters
                 return;
             }
             Vector3 step = to.normalized * Mathf.Min(speed * dt, to.magnitude);
-            transform.position += step;
-            StickToGround();
+            // Bloqué (voiture garée sur le trottoir…) : au bout de 2 s on se faufile quand même
+            if (!MoveSafe(step)) { if ((blockedTime += dt) > 2f) { ghostUntil = Time.time + 1.5f; blockedTime = 0f; } }
+            else blockedTime = 0f;
             FaceTowards(transform.position + to, dt * 8f);
             speedNow = speed;
 
@@ -220,7 +233,7 @@ namespace BlockBurgsters
         /// <summary>Reprendre sa promenade : retourner au coin de trottoir le plus proche.</summary>
         void Resume()
         {
-            int k = ts.NearestWalkNode(transform.position);
+            int k = NearestReachableNode();
             edge = new TrafficSystem.WalkEdge { to = k, points = { ts.walkNodes[k] } };
             pointIdx = 0;
             SetState(State.Walk);
@@ -277,7 +290,7 @@ namespace BlockBurgsters
                 if (rel.magnitude < 0.75f && Mathf.Abs(me.y - player.transform.position.y) < 1.5f)
                 {
                     threat = player.transform;
-                    transform.position += rel.normalized * 0.25f;   // petit recul
+                    MoveSafe(rel.normalized * 0.25f);   // petit recul
                     if (mood == Mood.Raleur || mood == Mood.Presse) SetState(State.Angry, 2.5f);
                     else if (mood == Mood.Peureux) Flee(player.transform.position, 1.5f);
                     else SetState(State.Look, 1f);
@@ -301,8 +314,8 @@ namespace BlockBurgsters
             if (Physics.Raycast(eye, fleeDir, out RaycastHit hit, 1f, ~0, QueryTriggerInteraction.Ignore) && hit.normal.y < 0.5f)
                 fleeDir = Vector3.Reflect(fleeDir, Flat(hit.normal).normalized);
             float speed = 4.5f;
-            transform.position += fleeDir * speed * dt;
-            StickToGround();
+            if (!MoveSafe(fleeDir * speed * dt))
+                fleeDir = Quaternion.Euler(0, Random.value < 0.5f ? 90f : -90f, 0) * fleeDir;   // coincé : on part sur le côté
             FaceTowards(transform.position + fleeDir, dt * 12f);
             speedNow = speed;
             if (stateTime > stateEnd)
@@ -320,9 +333,21 @@ namespace BlockBurgsters
         /// <summary>Frappé par le joueur. Un coup de pied (strong) ou trois coups de poing : au tapis.</summary>
         public void TakeHit(Vector3 dir, bool strong, Transform attacker)
         {
-            if (state == State.Seated || state == State.Knocked || state == State.Lying || state == State.GetUp) return;
+            if (state == State.Seated || state == State.Dead) return;
             threat = attacker;
             dir = Flat(dir).normalized;
+            // Frappé à terre : ça fait mal, mais il ne revole pas
+            if (state == State.Knocked || state == State.Lying || state == State.GetUp)
+            {
+                if (Damage(strong ? 35f : 20f) && state != State.Knocked) Die();
+                return;
+            }
+            if (Damage(strong ? 35f : 20f))
+            {
+                flyVelocity = dir * 4f + Vector3.up * 2.5f;
+                SetState(State.Knocked);
+                return;
+            }
             hitsTaken++;
             Witnessed(attacker);
             if (strong || hitsTaken >= 3)
@@ -332,8 +357,7 @@ namespace BlockBurgsters
                 SetState(State.Knocked);
                 return;
             }
-            transform.position += dir * 0.35f;
-            StickToGround();
+            MoveSafe(dir * 0.35f);
             FaceTowards(attacker.position, 1f);
             SetState(State.Hurt, 0.45f);
         }
@@ -388,8 +412,7 @@ namespace BlockBurgsters
             if (dist > 0.9f)
             {
                 float speed = 3f;
-                transform.position += to.normalized * Mathf.Min(speed * dt, dist - 0.85f);
-                StickToGround();
+                MoveSafe(to.normalized * Mathf.Min(speed * dt, dist - 0.85f));
                 speedNow = speed;
                 if (dist > 15f) SetState(State.Angry, 2f);   // il a fui : on abandonne
             }
@@ -402,11 +425,13 @@ namespace BlockBurgsters
 
         void OnTriggerEnter(Collider other)
         {
-            if (state == State.Seated || state == State.Knocked || state == State.Lying) return;
+            if (state == State.Seated || state == State.Knocked || state == State.Dead) return;
             var car = other.GetComponentInParent<CarController>();
             if (car == null) return;
             Vector3 v = car.Velocity;
             if (v.magnitude < 3f) return;
+            Damage(v.magnitude * 6f);   // ~60 km/h : mortel
+            if (state == State.Lying) { if (dying) Die(); return; }   // écrasé au sol
             threat = car.transform;
             Vector3 horiz = Vector3.ClampMagnitude(Flat(v) * 0.6f, 7f);
             flyVelocity = horiz + Vector3.up * Mathf.Clamp(v.magnitude * 0.25f, 2f, 5f);
@@ -431,9 +456,111 @@ namespace BlockBurgsters
             {
                 transform.position = new Vector3(transform.position.x, ground + 0.12f, transform.position.z);
                 transform.rotation = Quaternion.Euler(-88f, yaw, 0);
-                SetState(State.Lying, Random.Range(1.8f, 3f));
+                if (dying) Die();
+                else SetState(State.Lying, Random.Range(1.8f, 3f));
             }
             speedNow = 0f;
+        }
+
+        // ---------------- Santé, mort et argent ----------------
+
+        /// <summary>Retire de la santé. Renvoie true si le passant n'a plus de vie (il mourra en touchant le sol).</summary>
+        bool Damage(float amount)
+        {
+            health -= amount;
+            if (health > 0f) return false;
+            dying = true;
+            return true;
+        }
+
+        /// <summary>Mort : il reste au sol et sème son argent, que le joueur peut ramasser.</summary>
+        void Die()
+        {
+            if (state == State.Dead) return;
+            SetState(State.Dead);
+            transform.rotation = Quaternion.Euler(-88f, fallYaw, 0);
+            if (trigger != null) trigger.enabled = false;   // les voitures ne s'arrêtent plus pour lui
+            All.Remove(this);
+            int cash = mood == Mood.Presse ? Random.Range(40, 151) : mood == Mood.Influenceur ? Random.Range(20, 121) : Random.Range(5, 61);
+            int bundles = cash > 60 ? 3 : cash > 20 ? 2 : 1;
+            Vector3 body = transform.position + Vector3.up * 0.3f;
+            for (int b = 0; b < bundles; b++)
+            {
+                int part = b == bundles - 1 ? cash : cash / bundles;
+                cash -= part;
+                Vector3 off = Quaternion.Euler(0, Random.Range(0f, 360f), 0) * Vector3.forward * Random.Range(0.6f, 1.4f);
+                // Pas de billets dans un mur
+                if (Physics.Raycast(body, off.normalized, off.magnitude + 0.3f, ~0, QueryTriggerInteraction.Ignore)) off = Vector3.zero;
+                Vector3 p = transform.position + off;
+                p.y = ts.FootHeight(p.x, p.z);
+                MoneyPickup.Spawn(p, part);
+            }
+        }
+
+        // ---------------- Déplacements (sans traverser les murs) ----------------
+
+        /// <summary>
+        /// Avance de delta en glissant le long des murs, voitures, bancs… Renvoie false si on n'a pas pu avancer tout droit.
+        /// </summary>
+        bool MoveSafe(Vector3 delta)
+        {
+            delta.y = 0f;
+            float len = delta.magnitude;
+            if (len < 1e-5f) return true;
+            if (Time.time < ghostUntil) { transform.position += delta; StickToGround(); return true; }
+            Vector3 dir = delta / len;
+            for (int i = 0; i < 2; i++)
+            {
+                if (!Blocked(dir, len, out RaycastHit hit))
+                {
+                    transform.position += dir * len;
+                    StickToGround();
+                    return i == 0;
+                }
+                // On glisse le long de l'obstacle
+                Vector3 slide = Vector3.ProjectOnPlane(dir * len, Flat(hit.normal).normalized);
+                slide.y = 0f;
+                len = slide.magnitude;
+                if (len < 1e-4f) return false;
+                dir = slide / len;
+            }
+            return false;
+        }
+
+        bool Blocked(Vector3 dir, float len, out RaycastHit best)
+        {
+            best = default;
+            bool found = false;
+            Vector3 p = transform.position;
+            var hits = Physics.CapsuleCastAll(p + Vector3.up * 0.55f, p + Vector3.up * 1.5f, 0.25f, dir, len + 0.05f, ~0,
+                                              QueryTriggerInteraction.Ignore);
+            foreach (var h in hits)
+            {
+                if (h.collider.transform.IsChildOf(transform)) continue;
+                if (h.normal.y > 0.5f) continue;      // sol, rampe, pente
+                if (h.distance <= 0f) continue;       // déjà dedans : on le laisse sortir
+                if (!found || h.distance < best.distance) { best = h; found = true; }
+            }
+            return found;
+        }
+
+        /// <summary>Coin de trottoir le plus proche qu'on peut rejoindre sans traverser un bâtiment.</summary>
+        int NearestReachableNode()
+        {
+            Vector3 me = transform.position;
+            Vector3 eye = me + Vector3.up * 1f;
+            int best = -1; float bd = float.MaxValue;
+            for (int k = 0; k < ts.walkNodes.Count; k++)
+            {
+                Vector3 n = ts.walkNodes[k];
+                float d = (Flat(n) - Flat(me)).sqrMagnitude;
+                if (d >= bd || d > 60f * 60f) continue;
+                Vector3 target = new Vector3(n.x, ts.FootHeight(n.x, n.z) + 1f, n.z);
+                if (Physics.Linecast(eye, target, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore)
+                    && hit.normal.y < 0.5f && hit.collider.GetComponentInParent<CarController>() == null) continue;
+                bd = d; best = k;
+            }
+            return best >= 0 ? best : ts.NearestWalkNode(me);
         }
 
         // ---------------- Outils ----------------
@@ -459,7 +586,7 @@ namespace BlockBurgsters
         void Animate(float dt)
         {
             float blend = Mathf.Clamp01(dt * 12f);
-            if (state == State.Knocked || state == State.Lying)
+            if (state == State.Knocked || state == State.Lying || state == State.Dead)
             {
                 // Bras et jambes écartés, à plat
                 Set(leftLeg, -10f, blend, 12f); Set(rightLeg, 10f, blend, -12f);
