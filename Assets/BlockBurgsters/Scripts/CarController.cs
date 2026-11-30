@@ -247,15 +247,17 @@ namespace BlockBurgsters
             }
 
             // Accélération / freinage / marche arrière
-            if (input.y > 0.1f)
+            // Tout est proportionnel à l'appui sur la gâchette (le clavier donne toujours 100 %).
+            float pedal = Mathf.Abs(input.y);
+            if (input.y > 0.05f)
             {
-                if (forwardSpeed < -0.5f) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, brakeForce * dt);
-                else forwardSpeed = Mathf.MoveTowards(forwardSpeed, maxSpeed, acceleration * input.y * dt);
+                if (forwardSpeed < -0.5f) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, brakeForce * pedal * dt);
+                else forwardSpeed = Mathf.MoveTowards(forwardSpeed, maxSpeed, acceleration * pedal * dt);
             }
-            else if (input.y < -0.1f)
+            else if (input.y < -0.05f)
             {
-                if (forwardSpeed > 0.5f) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, brakeForce * dt);
-                else forwardSpeed = Mathf.MoveTowards(forwardSpeed, -reverseSpeed, acceleration * 0.6f * dt);
+                if (forwardSpeed > 0.5f) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, Mathf.Max(3f, brakeForce * pedal) * dt);
+                else forwardSpeed = Mathf.MoveTowards(forwardSpeed, -reverseSpeed * pedal, acceleration * 0.6f * pedal * dt);
             }
             else
             {

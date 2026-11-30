@@ -4,8 +4,8 @@ using UnityEngine;
 namespace BlockBurgsters
 {
     /// <summary>
-    /// Personnage à la 3e personne : marche, course, saut,
-    /// et monte dans une voiture avec la touche E.
+    /// Personnage à la 3e personne : marche, course, saut, monte dans une voiture avec la touche E,
+    /// grimpe aux échelles (E) et ouvre un parachute pendant une chute (saut).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController : MonoBehaviour
@@ -29,8 +29,23 @@ namespace BlockBurgsters
         Vector3 velocity;
         float walkCycle;
 
+        [Header("Échelles et parachute")]
+        public float climbSpeed = 2.5f, climbRunSpeed = 4f;
+        public float parachuteFallSpeed = 3f;   // vitesse de descente sous la voile (m/s)
+        public float parachuteGlide = 6f;       // vitesse de vol plané (m/s)
+
         public CarController CurrentCar { get; private set; }
         public CarController NearbyCar { get; private set; }
+        public Ladder NearbyLadder { get; private set; }
+        public bool IsClimbing => climbing != null;
+        public bool ParachuteOpen { get; private set; }
+        /// <summary>En chute libre, assez vite pour ouvrir le parachute.</summary>
+        public bool CanOpenParachute => !ParachuteOpen && climbing == null && !controller.isGrounded && velocity.y < -6f;
+
+        Ladder climbing;
+        bool nearbyLadderFromTop;
+        float climbCycle;
+        GameObject parachute;
 
         void Awake()
         {
@@ -54,10 +69,19 @@ namespace BlockBurgsters
                 return;
             }
 
+            if (climbing != null) { ClimbUpdate(); return; }
+
             NearbyCar = FindNearestCar();
+            NearbyLadder = NearbyCar == null && controller.isGrounded
+                ? Ladder.FindGrabbable(transform.position, out nearbyLadderFromTop) : null;
             if (BBInput.InteractPressed && NearbyCar != null)
             {
                 StartCoroutine(EnterRoutine(NearbyCar));
+                return;
+            }
+            if (BBInput.InteractPressed && NearbyLadder != null)
+            {
+                StartCoroutine(GrabLadder(NearbyLadder, nearbyLadderFromTop));
                 return;
             }
 
@@ -87,9 +111,22 @@ namespace BlockBurgsters
             if (controller.isGrounded)
             {
                 if (velocity.y < 0f) velocity.y = -2f; // reste collé au sol
+                if (ParachuteOpen) SetParachute(false);
                 if (BBInput.JumpPressed) velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
             }
-            velocity.y += gravity * Time.deltaTime;
+            else if (BBInput.JumpPressed && CanOpenParachute)
+            {
+                SetParachute(true);
+            }
+
+            if (ParachuteOpen)
+            {
+                // Sous la voile : on descend doucement et on plane vers l'avant
+                velocity.y = Mathf.MoveTowards(velocity.y, -parachuteFallSpeed, 40f * Time.deltaTime);
+                horizontal = dir * parachuteGlide + transform.forward * 2f;
+                parachute.transform.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.3f) * 4f, 0, -input.x * 15f);
+            }
+            else velocity.y += gravity * Time.deltaTime;
 
             controller.Move((horizontal + Vector3.up * velocity.y) * Time.deltaTime);
             float before = walkCycle;
@@ -126,6 +163,15 @@ namespace BlockBurgsters
                 hipL = -35f; hipR = 10f; kneeL = 60f; kneeR = 30f; elbow = -70f;
                 swing = 60f;
             }
+            if (ParachuteOpen)
+            {
+                // Pendu sous la voile, les mains sur les suspentes, les jambes qui pendent
+                Set(leftArm, -165f); Set(rightArm, -165f);
+                Set(leftElbow, -20f); Set(rightElbow, -20f);
+                Set(leftLeg, -10f + Mathf.Sin(Time.time * 2f) * 8f); Set(rightLeg, -10f - Mathf.Sin(Time.time * 2f) * 8f);
+                Set(leftKnee, 15f); Set(rightKnee, 15f);
+                return;
+            }
 
             Set(leftLeg, hipL); Set(rightLeg, hipR);
             Set(leftKnee, kneeL); Set(rightKnee, kneeR);
@@ -158,6 +204,142 @@ namespace BlockBurgsters
                 if (d < bestDist) { bestDist = d; best = car; }
             }
             return best;
+        }
+
+        // ---------------- Échelles ----------------
+
+        /// <summary>S'accrocher à l'échelle (par le bas, ou par le haut depuis le toit).</summary>
+        IEnumerator GrabLadder(Ladder ladder, bool fromTop)
+        {
+            busy = true;
+            NearbyLadder = null;
+            controller.enabled = false;
+            velocity = Vector3.zero;
+            Quaternion face = Quaternion.LookRotation(-ladder.outward);
+            if (fromTop)
+            {
+                // Se retourner au bord du toit, puis enjamber et descendre sur les barreaux
+                yield return Glide(ladder.ClimbPoint(ladder.topY + 0.05f), face, 0.35f);
+                yield return Glide(ladder.ClimbPoint(ladder.topY - 1.9f), face, 0.45f);
+            }
+            else
+            {
+                float y = Mathf.Clamp(transform.position.y, ladder.bottomY, ladder.topY - 2f);
+                yield return Glide(ladder.ClimbPoint(y), face, 0.25f);
+            }
+            climbing = ladder;
+            busy = false;
+        }
+
+        void ClimbUpdate()
+        {
+            float dt = Time.deltaTime;
+            if (BBInput.JumpPressed || BBInput.InteractPressed) { ReleaseLadder(); return; }   // on lâche
+
+            float v = Mathf.Clamp(BBInput.Move.y, -1f, 1f) * (BBInput.Run ? climbRunSpeed : climbSpeed);
+            float y = transform.position.y + v * dt;
+            if (y <= climbing.bottomY && v < 0f)
+            {
+                transform.position = climbing.ClimbPoint(climbing.bottomY);
+                ReleaseLadder();
+                return;
+            }
+            if (y >= climbing.topY - 0.9f && v > 0f) { StartCoroutine(ClimbOver()); return; }
+
+            transform.position = climbing.ClimbPoint(Mathf.Max(y, climbing.bottomY));
+            transform.rotation = Quaternion.LookRotation(-climbing.outward);
+            climbCycle += v * dt * 2.6f;
+            PoseClimbing(climbCycle);
+
+            // un petit bruit métallique de temps en temps
+            float before = climbCycle - v * dt * 2.6f;
+            if (Mathf.Floor(climbCycle / Mathf.PI) != Mathf.Floor(before / Mathf.PI))
+                SoundBank.PlayAt(SoundBank.RandomStep(), transform.position, 0.25f, 1.25f, 0.6f);
+        }
+
+        /// <summary>Arrivé en haut : on passe par-dessus le rebord et on pose les pieds sur le toit.</summary>
+        IEnumerator ClimbOver()
+        {
+            busy = true;
+            var l = climbing;
+            Quaternion face = Quaternion.LookRotation(-l.outward);
+            yield return Glide(l.ClimbPoint(l.topY + 0.1f), face, 0.3f);
+            yield return Glide(l.RoofPoint + Vector3.up * 0.05f, face, 0.35f);
+            ReleaseLadder();
+            busy = false;
+        }
+
+        void ReleaseLadder()
+        {
+            climbing = null;
+            controller.enabled = true;
+            velocity = Vector3.zero;
+        }
+
+        /// <summary>Déplace le personnage en douceur (sans physique) vers une position.</summary>
+        IEnumerator Glide(Vector3 to, Quaternion rot, float duration)
+        {
+            Vector3 from = transform.position;
+            Quaternion r0 = transform.rotation;
+            for (float t = 0f; t < 1f; t += Time.deltaTime / duration)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t);
+                transform.position = Vector3.Lerp(from, to, k);
+                transform.rotation = Quaternion.Slerp(r0, rot, k);
+                climbCycle += Time.deltaTime * 6f;
+                PoseClimbing(climbCycle);
+                yield return null;
+            }
+            transform.position = to;
+            transform.rotation = rot;
+        }
+
+        /// <summary>Bras levés vers les barreaux, jambes qui montent l'une après l'autre.</summary>
+        void PoseClimbing(float cycle)
+        {
+            float s = Mathf.Sin(cycle);
+            Set(leftArm, -150f + s * 20f); Set(rightArm, -150f - s * 20f);
+            Set(leftElbow, -30f); Set(rightElbow, -30f);
+            Set(leftLeg, -35f - s * 25f); Set(rightLeg, -35f + s * 25f);
+            Set(leftKnee, 55f + s * 20f); Set(rightKnee, 55f - s * 20f);
+        }
+
+        // ---------------- Parachute ----------------
+
+        void SetParachute(bool open)
+        {
+            ParachuteOpen = open;
+            if (open && parachute == null) parachute = BuildParachute();
+            if (parachute != null) parachute.SetActive(open);
+            if (open)
+            {
+                velocity.y = Mathf.Max(velocity.y, -8f);   // la voile freine d'un coup
+                SoundBank.PlayAt(SoundBank.Door(true), transform.position + Vector3.up * 3f, 0.5f, 0.6f);
+            }
+        }
+
+        /// <summary>Voile voxel aux couleurs acidulées, avec ses suspentes.</summary>
+        GameObject BuildParachute()
+        {
+            var root = new GameObject("Parachute").transform;
+            root.SetParent(transform, false);
+            root.localPosition = Vector3.zero;
+            string[] colors = { "#FF4FD8", "#FFE14F", "#22E8FF", "#FFE14F", "#FF4FD8" };
+            for (int i = 0; i < 5; i++)
+            {
+                float x = (i - 2) * 0.9f;
+                float y = 4.3f - Mathf.Abs(i - 2) * Mathf.Abs(i - 2) * 0.22f;    // voile bombée
+                var cell = VoxelKit.Cube("Voile", root, new Vector3(x, y, 0.2f), new Vector3(0.92f, 0.25f, 2.2f),
+                                         VoxelKit.Hex(colors[i]), false);
+                cell.transform.localRotation = Quaternion.Euler(0, 0, (i - 2) * -9f);
+            }
+            Color line = VoxelKit.Hex("#E8E8E8");
+            foreach (float x in new[] { -1.8f, -0.6f, 0.6f, 1.8f })
+            {
+                var l = VoxelKit.Cube("Suspente", root, new Vector3(x / 2f, 2.9f, 0.2f), new Vector3(0.03f, 2.6f, 0.03f), line, false);
+                l.transform.localRotation = Quaternion.Euler(0, 0, -x * 12f);
+            }
+            return root.gameObject;
         }
 
         bool busy;
