@@ -51,7 +51,8 @@ namespace BlockBurgsters
                     "<b>Manette</b> : stick gauche bouger, stick droit caméra, B courir,\n" +
                     "A sauter / parachute / frein à main, Y voiture ou échelle, RT/LT accélérer/freiner\n" +
                     "(plus on appuie, plus ça accélère ou freine fort),\n" +
-                    "X remettre sur ses roues, clic stick droit klaxon, croix haut/bas zoom, Select : aide";
+                    "X : coup de poing à pied / remettre sur ses roues en voiture, RT à pied : coup de pied,\n" +
+                    "clic stick droit klaxon, croix haut/bas zoom, Select : aide";
                 GUI.Box(new Rect(16, 16, 580, 370), help, box);
             }
 
