@@ -18,6 +18,14 @@ namespace BlockBurgsters
         public float leftTurnSpeed = 6f;
         public float patience = 2.5f;         // secondes bloqué avant de klaxonner
 
+        // Réglages pour les bus (lignes fixes, véhicule long, arrêts)
+        /// <summary>Itinéraire imposé : au carrefour « nœud », en arrivant dans la direction « dir », où aller (null = au hasard).</summary>
+        public System.Func<Vector2Int, Vector2Int, Vector2Int?> route;
+        public float noseOffset = 1.2f;       // où commence le regard vers l'avant (le nez du véhicule)
+        public float stopExtra = 0f;          // recule la ligne d'arrêt aux feux (véhicule long)
+        /// <summary>Distance jusqu'à un point où il faut s'arrêter (arrêt de bus), 999 = aucun.</summary>
+        [System.NonSerialized] public float extraStop = 999f;
+
         CarController car;
         TrafficSystem ts;
         Pedestrian seated;                    // le PNJ assis au volant
@@ -105,7 +113,7 @@ namespace BlockBurgsters
             Vector3 c = ts.Node(nextNode), f = TrafficSystem.Dir3(dir);
             Vector2Int rightDir = TrafficSystem.Right(dir);
             Vector3 r = TrafficSystem.Dir3(rightDir);
-            float stop = road / 2f + 5.5f;   // le centre de la voiture s'arrête ici : l'avant reste avant le passage piéton
+            float stop = road / 2f + 5.5f + stopExtra;   // le centre de la voiture s'arrête ici : l'avant reste avant le passage piéton
             float enter = road / 2f + 3f;
 
             Add(c - f * stop + r * lane, cruiseSpeed, dir.x != 0 ? 1 : 0);
@@ -116,6 +124,11 @@ namespace BlockBurgsters
             if (ts.InGrid(nextNode + rightDir)) options.Add(rightDir);
             if (ts.InGrid(nextNode - rightDir)) options.Add(-rightDir);
             Vector2Int d2 = options.Count > 0 ? options[Random.Range(0, options.Count)] : -dir;
+            if (route != null)
+            {
+                var want = route(nextNode, dir);
+                if (want.HasValue && want.Value != -dir && ts.InGrid(nextNode + want.Value)) d2 = want.Value;
+            }
 
             if (d2 == dir)
             {
@@ -204,6 +217,8 @@ namespace BlockBurgsters
             if ((scanTimer -= dt) <= 0f) { scanTimer = 0.1f; obstacleDist = ScanAhead(pos, proj, Mathf.Abs(v), out obstacle); }
             if (obstacleDist < 999f)
                 desired = Mathf.Min(desired, obstacleDist < 4f ? 0f : Mathf.Sqrt(2f * 4f * (obstacleDist - 4f)));
+            if (extraStop < 999f)
+                desired = Mathf.Min(desired, extraStop < 0.4f ? 0f : Mathf.Sqrt(2f * 2.2f * (extraStop - 0.4f)));
 
             // Pédale
             float pedal; bool hold = false;
@@ -282,7 +297,7 @@ namespace BlockBurgsters
         {
             hitThing = null;
             float range = 7f + speed * 1.6f;
-            Vector3 from = transform.position + Vector3.up * 1f + transform.forward * 1.2f;
+            Vector3 from = transform.position + Vector3.up * 1f + transform.forward * noseOffset;
             float travelled = 0f, step = 4f;
             for (float s = step; s <= range + 0.01f; s += step)
             {

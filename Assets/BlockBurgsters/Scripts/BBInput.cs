@@ -285,6 +285,90 @@ namespace BlockBurgsters
             }
         }
 
+        // ---------------- Avion (façon GTA V) ----------------
+
+        /// <summary>Avion, roulis et tangage : stick gauche, ou Q/D (A/D en QWERTY) et Z/S (W/S). y > 0 = piquer.</summary>
+        public static Vector2 PlaneStick
+        {
+            get
+            {
+                if (Blocked) return default;
+                float x = 0f, y = 0f;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var g = Gamepad.current;
+                if (k != null)
+                {
+                    if (k.wKey.isPressed) y += 1f;
+                    if (k.sKey.isPressed) y -= 1f;
+                    if (k.dKey.isPressed) x += 1f;
+                    if (k.aKey.isPressed) x -= 1f;
+                }
+                if (g != null) { Vector2 st = g.leftStick.ReadValue(); if (st.magnitude > 0.12f) { x += st.x; y += st.y; } }
+#else
+                if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.Z)) y += 1f;
+                if (Input.GetKey(KeyCode.S)) y -= 1f;
+                if (Input.GetKey(KeyCode.D)) x += 1f;
+                if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.Q)) x -= 1f;
+#endif
+                return new Vector2(Mathf.Clamp(x, -1f, 1f), Mathf.Clamp(y, -1f, 1f));
+            }
+        }
+
+        /// <summary>Gouverne de direction : LB / RB, ou flèches gauche / droite.</summary>
+        public static float Rudder
+        {
+            get
+            {
+                if (Blocked) return default;
+                float v = 0f;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var g = Gamepad.current;
+                if (k != null) { if (k.rightArrowKey.isPressed) v += 1f; if (k.leftArrowKey.isPressed) v -= 1f; }
+                if (g != null) { if (g.rightShoulder.isPressed) v += 1f; if (g.leftShoulder.isPressed) v -= 1f; }
+#else
+                if (Input.GetKey(KeyCode.RightArrow)) v += 1f;
+                if (Input.GetKey(KeyCode.LeftArrow)) v -= 1f;
+#endif
+                return Mathf.Clamp(v, -1f, 1f);
+            }
+        }
+
+        /// <summary>Gaz (0..1) : RT, ou Espace / flèche haut.</summary>
+        public static float PlaneThrottle
+        {
+            get
+            {
+                if (Blocked) return default;
+                float v = 0f;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var g = Gamepad.current;
+                if (k != null && (k.spaceKey.isPressed || k.upArrowKey.isPressed)) v = 1f;
+                if (g != null) v = Mathf.Max(v, g.rightTrigger.ReadValue());
+#else
+                if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.UpArrow)) v = 1f;
+#endif
+                return v;
+            }
+        }
+
+        /// <summary>Freins / réduire les gaz (0..1) : LT, ou Ctrl / flèche bas.</summary>
+        public static float PlaneBrake
+        {
+            get
+            {
+                if (Blocked) return default;
+                float v = 0f;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var g = Gamepad.current;
+                if (k != null && (k.leftCtrlKey.isPressed || k.cKey.isPressed || k.downArrowKey.isPressed)) v = 1f;
+                if (g != null) v = Mathf.Max(v, g.leftTrigger.ReadValue());
+#else
+                if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.C) || Input.GetKey(KeyCode.DownArrow)) v = 1f;
+#endif
+                return v;
+            }
+        }
+
         /// <summary>F9 : effacer la sauvegarde.</summary>
         public static bool ErasePressed
         {
