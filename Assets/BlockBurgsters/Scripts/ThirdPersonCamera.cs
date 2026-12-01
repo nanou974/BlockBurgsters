@@ -30,6 +30,7 @@ namespace BlockBurgsters
         float speedFx;          // 0 = à l'arrêt / à pied, 1 = pleine vitesse
         bool lookingWithStick = true;  // le joueur regarde autour de lui avec la manette (et pas la souris)
         float stickIdle = 10f;  // temps depuis qu'il a lâché le joystick droit
+        float lookIdle = 10f;   // temps depuis la dernière action sur la caméra (souris ou stick)
         Vector3 lastTargetPos;
 
         [Header("Recentrage (manette)")]
@@ -123,8 +124,17 @@ namespace BlockBurgsters
 
                 // On retient avec quoi le joueur regarde autour de lui en dernier.
                 if (stick.sqrMagnitude > 0.0001f) { lookingWithStick = true; stickIdle = 0f; }
-                else if (mouse.sqrMagnitude > 0.01f) lookingWithStick = false;
+                else if (mouse.sqrMagnitude > 0.01f) { lookingWithStick = false; lookIdle = 0f; }
                 else stickIdle += Time.deltaTime;
+                if (stick.sqrMagnitude > 0.0001f || mouse.sqrMagnitude > 0.01f) lookIdle = 0f; else lookIdle += Time.deltaTime;
+
+                // En avion ou en hélico, la caméra se replace toujours derrière l'appareil (souris comprise)
+                if (target.TryGetComponent<CarController>(out var flyer) && flyer.IsAircraft && !Aiming && lookIdle > recenterDelay)
+                {
+                    yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, 3.5f * Time.deltaTime);
+                    float nose = -Mathf.Asin(Mathf.Clamp(target.forward.y, -1f, 1f)) * Mathf.Rad2Deg;   // le nez qui monte fait monter la caméra
+                    pitch = Mathf.LerpAngle(pitch, Mathf.Clamp(12f + nose * 0.6f, minPitch, maxPitch), 2.5f * Time.deltaTime);
+                }
 
                 // Manette : quand on lâche le joystick droit, la caméra revient doucement derrière
                 // (derrière la voiture, ou derrière le personnage quand il marche).

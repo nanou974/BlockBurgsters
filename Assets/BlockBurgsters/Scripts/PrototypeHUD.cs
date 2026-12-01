@@ -72,7 +72,7 @@ namespace BlockBurgsters
                     "En pleine chute : Espace = parachute (avant = piquer, arrière = freiner, côtés = tourner)\n" +
                     "En voiture : Espace = frein à main, R = remettre sur ses roues, K = klaxon\n" +
                     "Hélico : Espace / Ctrl monter / descendre, Z / S avancer, Q / D tourner\n" +
-                    "Avion : Espace / Ctrl gaz +/-, Z piquer, S cabrer, Q / D s'incliner (au sol : rouler)\n" +
+                    "Avion : Espace gaz, Ctrl freins, Z piquer, S cabrer, Q / D s'incliner, flèches gauche / droite direction\n" +
                     "Avancer + reculer ensemble (RT + LT) : burn, tourner = pivoter sur place\n" +
                     "Échap : libérer la souris, clic : la reprendre\n" +
                     "H : cacher cette aide\n" +
@@ -81,7 +81,7 @@ namespace BlockBurgsters
                     "(plus on appuie, plus ça accélère ou freine fort),\n" +
                     "X : coup de poing à pied / remettre sur ses roues en voiture, RT à pied : coup de pied,\n" +
                     "LB maintenu + stick droit : roue des armes, LT viser, RT tirer (arme à feu en main),\n" +
-                    "Hélico : RT/LT monter/descendre, stick gauche avancer/tourner ; avion : RT/LT gaz, stick gauche manche\n" +
+                    "Hélico : RT/LT monter/descendre, stick gauche avancer/tourner ; avion : RT gaz, LT freins, stick gauche manche, LB/RB direction\n" +
                     "clic stick droit klaxon, croix haut/bas zoom, Select : aide      F9 : effacer la sauvegarde\n" +
                     "M / Start : carte de la ville      F6 : avancer de 3 heures      F7 : changer la météo\n" +
                     "<b>P / croix droite : téléphone</b> (missions, BlockTok, banque, mécano, passer à Victor)\n" +

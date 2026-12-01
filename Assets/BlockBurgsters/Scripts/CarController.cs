@@ -293,12 +293,27 @@ namespace BlockBurgsters
 
         Vector3 lastVelocity;
 
+        /// <summary>
+        /// Violence d'un choc pour un engin volant : contre le sol (surface plate), seule la vitesse de descente compte
+        /// (on peut se poser vite sur une piste) ; contre un mur ou un véhicule, toute la vitesse compte.
+        /// </summary>
+        float AircraftImpact(Collision collision)
+        {
+            Vector3 rv = collision.relativeVelocity;
+            if (collision.contactCount > 0)
+            {
+                Vector3 n = collision.GetContact(0).normal;
+                if (Mathf.Abs(n.y) > 0.75f) return Mathf.Abs(Vector3.Dot(rv, n)) * 1.4f;
+            }
+            return rv.magnitude;
+        }
+
         // Quand on percute un objet cassable (lampadaire...), on le renverse
         // au lieu de s'arrêter net. Les arbres et les murs, eux, arrêtent la voiture.
         void OnCollisionEnter(Collision collision)
         {
             // Avion ou hélicoptère : un choc un peu violent, et c'est l'explosion
-            if (IsAircraft && !Wrecked && collision.relativeVelocity.magnitude > (kind == VehicleKind.Plane ? 14f : 10f)
+            if (IsAircraft && !Wrecked && AircraftImpact(collision) > (kind == VehicleKind.Plane ? 12f : 10f)
                 && collision.collider.GetComponentInParent<Pedestrian>() == null)
             {
                 Explode();
@@ -538,56 +553,78 @@ namespace BlockBurgsters
         // ---------------- Avion ----------------
 
         /// <summary>
-        /// Pilotage arcade : RT / Espace remettent des gaz, LT / Ctrl en retirent (au sol, à gaz coupés : frein).
-        /// Stick gauche : avant = piquer, arrière = cabrer, gauche / droite = s'incliner et virer.
-        /// Au sol, gauche / droite font rouler l'avion. Il décolle tout seul au-delà de ~95 km/h en tirant le stick.
+        /// Pilotage arcade façon GTA V :
+        /// RT (Espace) = gaz, LT (Ctrl) = freins / réduire ; stick gauche (Z/S, Q/D) : avant = piquer,
+        /// arrière = cabrer, côtés = s'incliner (l'avion vire tout seul quand il est incliné) ;
+        /// LB / RB (flèches) = gouverne de direction. Stick lâché : l'avion se remet à plat tout seul.
+        /// Décollage : gaz à fond sur la piste, puis tirer le stick vers soi au-delà de ~95 km/h.
+        /// Atterrissage : arriver doucement, nez à plat, puis LT pour freiner.
         /// </summary>
         void PlanePhysics()
         {
             float dt = Time.fixedDeltaTime;
             bool on = driver != null;
-            float lever = BBInput.Lift;
-            if (on) ThrottleLever = Mathf.Clamp01(ThrottleLever + lever * 0.6f * dt);
-            else ThrottleLever = Mathf.MoveTowards(ThrottleLever, 0f, 0.5f * dt);
-            EnginePower = Mathf.MoveTowards(EnginePower, on ? 0.25f + 0.75f * ThrottleLever : 0f, dt * 0.8f);
+            Vector2 mv = on ? BBInput.PlaneStick : Vector2.zero;
+            float gas = on ? BBInput.PlaneThrottle : 0f, brake = on ? BBInput.PlaneBrake : 0f;
+            float rudder = on ? BBInput.Rudder : 0f;
             int contacts = Suspension();
             grounded = contacts > 0;
-            Vector2 mv = on ? Vector2.ClampMagnitude(BBInput.Move, 1f) : Vector2.zero;
+
+            // Gaz : RT pousse la manette ; lâché en vol, l'avion garde une vitesse de croisière (pas de décrochage surprise)
+            float wantLever = gas > 0.05f ? gas : brake > 0.05f ? 0f : (grounded ? 0f : 0.55f);
+            if (!on) wantLever = 0f;
+            ThrottleLever = Mathf.MoveTowards(ThrottleLever, wantLever, (wantLever > ThrottleLever ? 0.7f : 0.45f) * dt);
+            EnginePower = Mathf.MoveTowards(EnginePower, on ? 0.25f + 0.75f * ThrottleLever : 0f, dt * 0.8f);
 
             Vector3 v = rb.linearVelocity;
             float speed = Vector3.Dot(v, transform.forward);
-            float target = ThrottleLever * maxSpeed * (on ? 1f : 0f);
-            speed = Mathf.MoveTowards(speed, target, (speed < target ? acceleration : 2.5f) * dt);
-            speed += Vector3.Dot(Physics.gravity, transform.forward) * 0.5f * dt;   // en montée on perd de la vitesse
+            float target = ThrottleLever * maxSpeed;
+            float accel = speed < target ? acceleration : 2f + brake * (grounded ? 10f : 4f);
+            speed = Mathf.MoveTowards(speed, target, accel * dt);
+            speed += Vector3.Dot(Physics.gravity, transform.forward) * 0.4f * dt;   // en montée on perd de la vitesse
             float liftF = Mathf.Clamp01((speed - stallSpeed) / (takeoffSpeed - stallSpeed));
             rb.AddForce(-Physics.gravity * liftF, ForceMode.Acceleration);
 
-            if (grounded && (liftF < 0.95f || mv.y >= -0.1f) && transform.forward.y < 0.15f)
+            float pitchAngle = Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;   // > 0 : nez en haut
+            bool pullingUp = mv.y < -0.15f;
+            if (grounded && !(liftF > 0.85f && pullingUp) && pitchAngle < 8f)
             {
-                // Au sol : comme une voiture
-                if (on && ThrottleLever <= 0.01f && lever < -0.2f) speed = Mathf.MoveTowards(speed, 0f, 10f * dt);
+                // Au sol : il roule comme une voiture (stick ou gouverne pour tourner, LT pour freiner)
                 if (!on) speed = Mathf.MoveTowards(speed, 0f, 6f * dt);
+                if (brake > 0.05f) speed = Mathf.MoveTowards(speed, 0f, 12f * brake * dt);
                 Vector3 side = Vector3.Project(v, transform.right) * (1f - 6f * dt);
                 float vertical = Vector3.Dot(v, transform.up);
                 rb.linearVelocity = transform.forward * speed + side + transform.up * vertical;
                 rb.AddForce(-Vector3.Project(Physics.gravity, transform.right), ForceMode.Acceleration);
-                float turn = mv.x * 45f * Mathf.Clamp01(Mathf.Abs(speed) / 3f) * dt;
-                // Tirer sur le stick lance la rotation pour décoller
-                float rotate = liftF > 0.8f && mv.y < -0.1f ? mv.y * 30f * dt : 0f;
-                rb.MoveRotation(rb.rotation * Quaternion.Euler(rotate, turn, 0f));
+                float steer = Mathf.Clamp(mv.x + rudder, -1f, 1f);
+                float turn = steer * 40f * Mathf.Clamp01(Mathf.Abs(speed) / 3f) * dt;
+                // On remet les ailes à plat et le nez à l'horizontale (atterrissage un peu de travers)
+                Quaternion level = Quaternion.LookRotation(Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized, Vector3.up);
+                rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, level, 40f * dt) * Quaternion.Euler(0f, turn, 0f));
                 rb.angularVelocity = Vector3.zero;
             }
             else
             {
-                // En vol : la vitesse suit le nez de l'avion (sauf s'il décroche)
+                // En vol : la vitesse suit le nez (sauf en décrochage, où l'avion s'enfonce)
                 Vector3 aligned = transform.forward * speed;
                 Vector3 slip = Vector3.Project(v - aligned, Vector3.up) * (1f - liftF);
                 rb.linearVelocity = Vector3.Lerp(v, aligned + slip, 3f * dt);
-                float pitchD = mv.y * 55f * dt;
-                float rollD = -mv.x * 110f * dt;
-                float bank = transform.right.y;   // > 0 : incliné à gauche
-                if (Mathf.Abs(mv.x) < 0.1f) rollD -= bank * 50f * dt;   // il revient à plat tout seul
-                rb.MoveRotation(Quaternion.Euler(0f, -bank * 55f * dt, 0f) * rb.rotation * Quaternion.Euler(pitchD, 0f, rollD));
+
+                float bank = Mathf.Asin(Mathf.Clamp(transform.right.y, -1f, 1f)) * Mathf.Rad2Deg;   // > 0 : incliné à gauche
+                // Roulis : le stick incline l'avion (60° maximum) ; lâché, il revient à plat
+                float wantBank = -mv.x * 60f;
+                float rollD = Mathf.Clamp((wantBank - bank) * 2.2f, -90f, 90f) * dt;
+                // Tangage : 50°/s ; stick lâché, le nez revient doucement vers l'horizon (pas au-delà de ±70°)
+                float pitchD = mv.y * 50f * dt;
+                if (Mathf.Abs(mv.y) < 0.1f) pitchD += Mathf.Clamp(pitchAngle * 0.6f, -12f, 12f) * dt;
+                if (pitchAngle > 70f && pitchD < 0f) pitchD = 0f;
+                if (pitchAngle < -70f && pitchD > 0f) pitchD = 0f;
+                if (grounded && pullingUp) pitchD = Mathf.Min(pitchD, -12f * dt);   // rotation au décollage
+                // Décrochage : le nez retombe tout seul
+                if (liftF < 0.5f) pitchD += (1f - liftF) * 25f * dt;
+                // Virage : l'avion incliné tourne (virage coordonné), et la gouverne ajoute un peu de lacet
+                float yawD = (-bank * 1.1f + rudder * 30f) * dt;
+                rb.MoveRotation(Quaternion.Euler(0f, yawD, 0f) * rb.rotation * Quaternion.Euler(pitchD, 0f, rollD));
                 rb.angularVelocity = Vector3.zero;
             }
             KeepInsideWorld();
