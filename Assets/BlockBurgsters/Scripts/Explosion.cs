@@ -24,7 +24,10 @@ namespace BlockBurgsters
             var hitCars = new System.Collections.Generic.HashSet<CarController>();
             foreach (var col in Physics.OverlapSphere(pos, radius, ~0, QueryTriggerInteraction.Collide))
             {
-                float d = Vector3.Distance(col.ClosestPoint(pos), pos);
+                // (ClosestPoint ne marche pas sur le sol en maillage : on prend sa boîte englobante)
+                var mc = col as MeshCollider;
+                Vector3 cp = mc != null && !mc.convex ? col.bounds.ClosestPoint(pos) : col.ClosestPoint(pos);
+                float d = Vector3.Distance(cp, pos);
                 float k = 1f - Mathf.Clamp01(d / radius);
                 var ped = col.GetComponentInParent<Pedestrian>();
                 if (ped != null) { ped.TakeShot(40f + 160f * k * power, ped.transform.position - pos, source); continue; }

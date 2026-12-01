@@ -4,124 +4,265 @@ using UnityEngine;
 namespace BlockBurgsters
 {
     /// <summary>
-    /// Blockburg est une île : une plage de sable tout autour, l'océan jusqu'à l'horizon,
-    /// et quelques îlots au loin (palmiers, phare). Tomber à l'eau ramène sur la plage.
+    /// Blockburg est une île, façon La Réunion : un contour découpé (criques, caps), des plages tout autour,
+    /// un massif au centre (le « Piton des Blocs ») et des collines, la ville sur la côte nord.
+    /// Rien n'est carré : le relief et la côte sont calculés ici et CityTerrain.Height s'en sert partout.
     /// </summary>
     public static class Island
     {
-        public const float Margin = 100f;      // l'herbe s'arrête à 100 m de la ville
-        public const float BeachWidth = 46f;   // largeur de la plage (jusqu'au fond de la mer)
+        public const float Beach = 30f;          // largeur de la plage (du bord de l'herbe à l'eau)
         public static float SeaLevel { get; private set; } = -10f;
         public static float Total { get; private set; }
-        public static Vector3 Center => new Vector3(Total / 2f, 0f, Total / 2f);
+        public static Vector2 C { get; private set; }          // centre de l'île (le Piton est un peu à côté)
+        public static Vector3 Center => new Vector3(C.x, 0f, C.y);
+        public static float MaxR { get; private set; } = 600f;
+        public static bool Planned { get; private set; }
+
+        const int Rays = 720;
+        static float[] radius = new float[Rays];
+        static Rect[] keep = new Rect[0];      // la ville, l'aérodrome, le métro aérien : plats, pas de montagne
+        static Vector2 peak, peak2;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { SeaLevel = -10f; }
+        static void ResetOnPlay() { SeaLevel = -10f; Planned = false; }
+
+        /// <summary>Dessine l'île (contour, mer, montagnes) avant que quoi que ce soit ne soit construit.</summary>
+        public static void Plan(float total, float amplitude)
+        {
+            Total = total;
+            SeaLevel = -(2.6f + 2.2f + 1.1f) * amplitude - 1.6f;     // sous le point le plus bas des collines de la ville
+            var air = Airfield.FlatZone(total);
+            keep = new[]
+            {
+                Rect.MinMaxRect(-8f, -30f, total + 8f, total + 8f),      // la ville et son métro aérien
+                Rect.MinMaxRect(air.xMin - 10f, air.yMin - 10f, air.xMax + 10f, air.yMax + 10f),
+            };
+            // La ville est sur la côte nord : le centre de l'île est au sud-est
+            C = new Vector2(total * 0.75f, -total * 0.55f);
+            peak = C + new Vector2(-30f, -70f);
+            peak2 = C + new Vector2(230f, -130f);
+            // Rayon de la côte dans chaque direction : un ovale découpé, mais toujours 80 m au-delà de la ville
+            float max = 0f;
+            for (int i = 0; i < Rays; i++)
+            {
+                float t = i / (float)Rays * Mathf.PI * 2f;
+                float baseR = 450f + 75f * Mathf.Cos(2f * (t - 0.5f)) + 30f * Mathf.Sin(3f * t + 1f) + 18f * Mathf.Sin(5f * t + 2f)
+                            + 11f * Mathf.Sin(7f * t + 0.5f) + 7f * Mathf.Sin(11f * t + 3f) + 4f * Mathf.Sin(17f * t + 1.3f) + 2.5f * Mathf.Sin(29f * t);
+                radius[i] = Mathf.Max(baseR, Need(t) + 85f + 12f * Mathf.Sin(9f * t));
+            }
+            // On adoucit les cassures (pas de pointe bizarre)
+            for (int pass = 0; pass < 6; pass++)
+            {
+                var b = new float[Rays];
+                for (int i = 0; i < Rays; i++)
+                    b[i] = (radius[(i + Rays - 2) % Rays] + radius[(i + Rays - 1) % Rays] * 2f + radius[i] * 3f + radius[(i + 1) % Rays] * 2f + radius[(i + 2) % Rays]) / 9f;
+                radius = b;
+            }
+            for (int i = 0; i < Rays; i++) max = Mathf.Max(max, radius[i]);
+            MaxR = max;
+            Planned = true;
+        }
+
+        /// <summary>Jusqu'où, dans la direction t, s'étendent la ville et l'aérodrome (vus du centre de l'île).</summary>
+        static float Need(float t)
+        {
+            Vector2 d = new Vector2(Mathf.Cos(t), Mathf.Sin(t));
+            float far = 0f;
+            for (float r = 0f; r < 1600f; r += 2f)
+            {
+                Vector2 p = C + d * r;
+                foreach (var k in keep) if (k.Contains(p)) { far = r; break; }
+            }
+            return far;
+        }
+
+        public static float Angle(float x, float z) { float a = Mathf.Atan2(z - C.y, x - C.x); return a < 0f ? a + Mathf.PI * 2f : a; }
+
+        /// <summary>Distance du centre de l'île à la côte, dans la direction de (x, z).</summary>
+        public static float CoastR(float x, float z) => RadiusAt(Angle(x, z));
+        public static float RadiusAt(float angle)
+        {
+            float f = angle / (Mathf.PI * 2f) * Rays;
+            int i = Mathf.FloorToInt(f);
+            float u = f - i;
+            return Mathf.Lerp(radius[((i % Rays) + Rays) % Rays], radius[(((i + 1) % Rays) + Rays) % Rays], u);
+        }
+        public static Vector2 Dir(float angle) => new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        /// <summary>Le point à « inland » mètres à l'intérieur de la côte, dans la direction angle.</summary>
+        public static Vector2 CoastPoint(float angle, float inland) => C + Dir(angle) * (RadiusAt(angle) - inland);
+
+        /// <summary>De combien de mètres on est à l'intérieur des terres (négatif : en mer).</summary>
+        public static float Inland(float x, float z)
+        {
+            if (!Planned) return 9999f;
+            float dx = x - C.x, dz = z - C.y;
+            return CoastR(x, z) - Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        static float DistToKeep(float x, float z)
+        {
+            float best = 9999f;
+            foreach (var k in keep)
+            {
+                float dx = Mathf.Max(k.xMin - x, 0f, x - k.xMax), dz = Mathf.Max(k.yMin - z, 0f, z - k.yMax);
+                best = Mathf.Min(best, Mathf.Sqrt(dx * dx + dz * dz));
+            }
+            return best;
+        }
+
+        /// <summary>Le massif : le Piton des Blocs, un second sommet, des crêtes et des ravines.</summary>
+        public static float Mountain(float x, float z)
+        {
+            if (!Planned) return 0f;
+            float mask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(35f, 170f, DistToKeep(x, z)));
+            if (mask <= 0f) return 0f;
+            Vector2 p = new Vector2(x, z);
+            float h = 105f * Mathf.Exp(-(p - peak).sqrMagnitude / (240f * 240f))
+                    + 60f * Mathf.Exp(-(p - peak2).sqrMagnitude / (150f * 150f))
+                    + 9f * Mathf.Sin(x * 0.021f + 0.4f) * Mathf.Sin(z * 0.017f + 1.1f)
+                    + 5f * Mathf.Sin((x - z) * 0.036f + 2f) + 2.5f * Mathf.Sin((x + 2f * z) * 0.07f);
+            float coast = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Beach, 150f, Inland(x, z)));
+            return Mathf.Max(0f, h) * mask * coast;
+        }
+
+        /// <summary>Applique la côte : la plage descend vers la mer, puis le fond marin.</summary>
+        public static float Coast(float x, float z, float h)
+        {
+            if (!Planned) return h;
+            float s = Inland(x, z);
+            if (s >= Beach) return h;
+            if (s > 0f) return Mathf.Lerp(SeaLevel + 0.5f, h, Mathf.SmoothStep(0f, 1f, s / Beach));
+            return Mathf.Max(SeaLevel + 0.5f + s * 0.14f, SeaLevel - 9f);
+        }
+
+        // ---------------- Construction ----------------
 
         public static void Build(Transform parent, float total)
         {
-            Total = total;
-            // Le niveau de la mer : juste sous le point le plus bas de l'île (rien n'est inondé)
-            float min = 999f;
-            for (float x = -Margin; x <= total + Margin; x += 5f)
-            for (float z = -Margin; z <= total + Margin; z += 5f)
-                min = Mathf.Min(min, CityTerrain.Height(x, z));
-            SeaLevel = min - 0.8f;
-
             var root = new GameObject("Ile et ocean").transform;
             root.SetParent(parent, false);
-            BuildBeach(root, total);
+            BuildLand(root);
             BuildOcean(root);
             BuildIslets(root);
             root.gameObject.AddComponent<Ocean>();
         }
 
-        /// <summary>Distance du bord de l'herbe au large, irrégulière (criques et pointes).</summary>
-        static float CoastWidth(float angle) =>
-            BeachWidth + 9f * Mathf.Sin(angle * 3f + 0.8f) + 5f * Mathf.Sin(angle * 7f + 2.1f) + 3f * Mathf.Sin(angle * 13f);
+        static bool InCity(float x, float z) => x > -1f && z > -1f && x < Total + 1f && z < Total + 1f;
 
-        static void BuildBeach(Transform root, float total)
+        /// <summary>Le sol de l'île : herbe (et roche sur les sommets) puis la plage, en anneaux qui suivent la côte.</summary>
+        static void BuildLand(Transform root)
         {
-            // Le bord de l'herbe, parcouru tout autour, tous les 3 m
-            float a = -Margin, b = total + Margin;
-            var edge = new List<Vector2>();
-            void Side(Vector2 from, Vector2 to)
+            const int Ang = 540, Rings = 90, SandRings = 14;
+            var grassV = new List<Vector3>(); var grassUV = new List<Vector2>(); var grassT = new List<int>();
+            var sandV = new List<Vector3>(); var sandUV = new List<Vector2>(); var sandT = new List<int>();
+            // Herbe : du centre jusqu'au haut de la plage
+            grassV.Add(V(C.x, C.y)); grassUV.Add(C);
+            for (int a = 0; a < Ang; a++)
             {
-                int n = Mathf.CeilToInt((to - from).magnitude / 3f);
-                for (int s = 0; s < n; s++) edge.Add(Vector2.Lerp(from, to, (float)s / n));
-            }
-            Side(new Vector2(a, a), new Vector2(b, a));
-            Side(new Vector2(b, a), new Vector2(b, b));
-            Side(new Vector2(b, b), new Vector2(a, b));
-            Side(new Vector2(a, b), new Vector2(a, a));
-
-            const int Rows = 10;
-            Vector2 c = new Vector2(total / 2f, total / 2f);
-            var v = new List<Vector3>();
-            var uv = new List<Vector2>();
-            foreach (var p in edge)
-            {
-                Vector2 dir = (p - c).normalized;
-                float w = CoastWidth(Mathf.Atan2(dir.y, dir.x));
-                float hIn = CityTerrain.Height(p.x, p.y) - 0.06f;
-                for (int k = 0; k <= Rows; k++)
+                float t = a / (float)Ang * Mathf.PI * 2f;
+                float r = RadiusAt(t) - Beach + 2f;
+                for (int k = 1; k <= Rings; k++)
                 {
-                    float t = (float)k / Rows;
-                    Vector2 q = p + dir * (w * t);
-                    float h;
-                    if (t < 0.62f) h = Mathf.Lerp(hIn, SeaLevel + 0.35f, Mathf.SmoothStep(0f, 1f, t / 0.62f));
-                    else h = Mathf.Lerp(SeaLevel + 0.35f, SeaLevel - 4f, (t - 0.62f) / 0.38f);
-                    v.Add(new Vector3(q.x, h, q.y));
-                    uv.Add(q);
+                    Vector2 p = C + Dir(t) * (r * k / Rings);
+                    grassV.Add(V(p.x, p.y)); grassUV.Add(p);
                 }
             }
-            var tris = new List<int>();
-            int count = edge.Count;
-            for (int i = 0; i < count; i++)
-            {
-                int i2 = (i + 1) % count;
-                for (int k = 0; k < Rows; k++)
+            int G(int a, int k) => k == 0 ? 0 : 1 + (a % Ang) * Rings + (k - 1);
+            for (int a = 0; a < Ang; a++)
+                for (int k = 0; k < Rings; k++)
                 {
-                    int p0 = i * (Rows + 1) + k, p1 = p0 + 1, q0 = i2 * (Rows + 1) + k, q1 = q0 + 1;
-                    Tri(v, tris, p0, p1, q0);
-                    Tri(v, tris, p1, q1, q0);
+                    if (k == 0) { Tri(grassV, grassT, 0, G(a, 1), G(a + 1, 1)); continue; }
+                    Tri(grassV, grassT, G(a, k), G(a, k + 1), G(a + 1, k));
+                    Tri(grassV, grassT, G(a, k + 1), G(a + 1, k + 1), G(a + 1, k));
+                }
+            // Plage : du haut de la plage jusque sous l'eau
+            for (int a = 0; a < Ang; a++)
+            {
+                float t = a / (float)Ang * Mathf.PI * 2f;
+                float r0 = RadiusAt(t) - Beach - 1f, r1 = RadiusAt(t) + 40f;
+                for (int k = 0; k <= SandRings; k++)
+                {
+                    Vector2 p = C + Dir(t) * Mathf.Lerp(r0, r1, k / (float)SandRings);
+                    sandV.Add(V(p.x, p.y) + Vector3.down * 0.02f); sandUV.Add(p);
                 }
             }
-            var mesh = new Mesh { name = "Plage", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.SetVertices(v);
-            mesh.SetUVs(0, uv);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            var go = new GameObject("Plage");
-            go.transform.SetParent(root, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = VoxelKit.Solid(VoxelKit.Hex("#F2DA94"), 0.1f);
-            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            int S(int a, int k) => (a % Ang) * (SandRings + 1) + k;
+            for (int a = 0; a < Ang; a++)
+                for (int k = 0; k < SandRings; k++)
+                {
+                    Tri(sandV, sandT, S(a, k), S(a, k + 1), S(a + 1, k));
+                    Tri(sandV, sandT, S(a, k + 1), S(a + 1, k + 1), S(a + 1, k));
+                }
+            Mesh(root, "Herbe et collines", grassV, grassUV, grassT, VoxelKit.Solid(VoxelKit.Hex("#7DCB6A")));
+            Mesh(root, "Plage", sandV, sandUV, sandT, VoxelKit.Solid(VoxelKit.Hex("#F2DA94"), 0.1f));
 
-            // Des transats, des parasols et des palmiers sur le sable
+            // Rochers sur les hauteurs, palmiers et parasols sur la plage
             var rnd = new System.Random(7);
-            for (int i = 0; i < count; i += 9)
+            Color rock = VoxelKit.Hex("#9A9286"), rockDark = VoxelKit.Hex("#7A746C");
+            for (int i = 0; i < 260; i++)
             {
-                if (rnd.NextDouble() < 0.35) continue;
-                Vector2 p = edge[i];
-                Vector2 dir = (p - c).normalized;
-                float w = CoastWidth(Mathf.Atan2(dir.y, dir.x));
-                Vector2 q = p + dir * (w * (0.18f + 0.25f * (float)rnd.NextDouble()));
-                float y = BeachHeight(q, p, dir, w);
-                if (y < SeaLevel + 0.6f) continue;
-                Vector3 at = new Vector3(q.x, y, q.y);
-                if (rnd.NextDouble() < 0.55) Palm(root, at, (float)rnd.NextDouble() * 360f, 5f + (float)rnd.NextDouble() * 3f);
+                float t = (float)rnd.NextDouble() * Mathf.PI * 2f;
+                Vector2 p = C + Dir(t) * (RadiusAt(t) * Mathf.Sqrt((float)rnd.NextDouble()));
+                float h = CityTerrain.Height(p.x, p.y);
+                if (Mountain(p.x, p.y) < 25f || NearRoad(p)) continue;
+                float sz = 2f + (float)rnd.NextDouble() * 5f;
+                var r = VoxelKit.Cube("Rocher", root, new Vector3(p.x, h + sz * 0.3f, p.y), new Vector3(sz, sz * 0.8f, sz * 0.9f), rnd.NextDouble() < 0.5 ? rock : rockDark);
+                r.transform.rotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 90f, 0f);
+                r.isStatic = true;
+            }
+            for (int i = 0; i < 220; i++)
+            {
+                float t = (float)rnd.NextDouble() * Mathf.PI * 2f;
+                Vector2 p = C + Dir(t) * (RadiusAt(t) * Mathf.Sqrt((float)rnd.NextDouble()));
+                float m = Mountain(p.x, p.y);
+                if (m < 4f || NearRoad(p)) continue;
+                Palm(root, new Vector3(p.x, CityTerrain.Height(p.x, p.y), p.y), (float)rnd.NextDouble() * 360f, 5f + (float)rnd.NextDouble() * 4f);
+            }
+            for (int i = 0; i < 140; i++)
+            {
+                float t = (float)rnd.NextDouble() * Mathf.PI * 2f;
+                Vector2 p = CoastPoint(t, Beach * (0.25f + 0.45f * (float)rnd.NextDouble()));
+                if (InCity(p.x, p.y) || NearRoad(p)) continue;
+                Vector3 at = new Vector3(p.x, CityTerrain.Height(p.x, p.y), p.y);
+                if (at.y < SeaLevel + 0.7f) continue;
+                if (rnd.NextDouble() < 0.6) Palm(root, at, (float)rnd.NextDouble() * 360f, 5f + (float)rnd.NextDouble() * 3f);
                 else Parasol(root, at, (float)rnd.NextDouble() * 360f, rnd.Next(4));
             }
         }
 
-        static float BeachHeight(Vector2 q, Vector2 edge, Vector2 dir, float w)
+        /// <summary>Près d'une route ou d'un bâtiment (pour ne pas planter un palmier au milieu) ?</summary>
+        static bool NearRoad(Vector2 p)
         {
-            float t = Mathf.Clamp01(Vector2.Dot(q - edge, dir) / w);
-            float hIn = CityTerrain.Height(edge.x, edge.y);
-            return t < 0.62f ? Mathf.Lerp(hIn, SeaLevel + 0.35f, Mathf.SmoothStep(0f, 1f, t / 0.62f))
-                             : Mathf.Lerp(SeaLevel + 0.35f, SeaLevel - 4f, (t - 0.62f) / 0.38f);
+            if (DistToKeep(p.x, p.y) < 6f) return true;
+            if (CityGrid.AvenueDistance(p.x, p.y) < 9f) return true;
+            foreach (var (pts, half) in CoastRoads.Roads)
+                for (int k = 0; k < pts.Length - 1; k++)
+                {
+                    Vector2 a = pts[k], ab = pts[k + 1] - a;
+                    float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.01f, ab.sqrMagnitude));
+                    if ((a + ab * u - p).magnitude < half + 4f) return true;
+                }
+            return false;
+        }
+
+        static Vector3 V(float x, float z)
+        {
+            float y = CityTerrain.Height(x, z) - 0.08f;
+            if (InCity(x, z)) y -= 0.35f;   // sous le bitume de la ville
+            return new Vector3(x, y, z);
+        }
+
+        static void Mesh(Transform root, string name, List<Vector3> v, List<Vector2> uv, List<int> tri, Material mat)
+        {
+            var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            var go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            go.isStatic = true;
         }
 
         /// <summary>Ajoute un triangle dont la face regarde vers le haut.</summary>
@@ -154,7 +295,7 @@ namespace BlockBurgsters
         static void BuildOcean(Transform root)
         {
             // Le fond (sable mouillé, plus sombre) puis la surface turquoise, légèrement transparente près des plages
-            var floor = Quad(root, "Fond marin", SeaLevel - 4.05f, 9000f, VoxelKit.Solid(VoxelKit.Hex("#2C7F8E"), 0.1f));
+            var floor = Quad(root, "Fond marin", SeaLevel - 9.05f, 9000f, VoxelKit.Solid(VoxelKit.Hex("#2C7F8E"), 0.1f));
             floor.AddComponent<MeshCollider>().sharedMesh = floor.GetComponent<MeshFilter>().sharedMesh;   // un avion qui s'abîme en mer touche le fond
             var sea = Quad(root, "Ocean", SeaLevel, 9000f, VoxelKit.Glass(VoxelKit.Hex("#1EA6C8"), 0.82f));
             sea.GetComponent<MeshRenderer>().receiveShadows = true;
@@ -164,19 +305,18 @@ namespace BlockBurgsters
 
         static void BuildIslets(Transform root)
         {
-            Vector3 c = Center;
-            // (angle en degrés, distance au centre, rayon, phare ?)
-            var islets = new (float ang, float dist, float r, bool lighthouse)[]
+            // (angle en degrés, distance au large de la côte, rayon, phare ?)
+            var islets = new (float ang, float off, float r, bool lighthouse)[]
             {
-                (25f, 520f, 34f, true), (100f, 640f, 22f, false), (160f, 470f, 18f, false),
-                (215f, 700f, 40f, false), (290f, 560f, 26f, false), (330f, 820f, 30f, false),
+                (60f, 260f, 34f, true), (120f, 380f, 22f, false), (170f, 240f, 18f, false),
+                (230f, 420f, 40f, false), (300f, 300f, 26f, false), (345f, 520f, 30f, false),
             };
             int seed = 11;
             foreach (var isl in islets)
             {
                 float a = isl.ang * Mathf.Deg2Rad;
-                Vector3 p = c + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * isl.dist;
-                Islet(root, p, isl.r, isl.lighthouse, seed++);
+                Vector2 p = C + Dir(a) * (RadiusAt(a) + isl.off);
+                Islet(root, new Vector3(p.x, 0f, p.y), isl.r, isl.lighthouse, seed++);
             }
         }
 
@@ -294,9 +434,8 @@ namespace BlockBurgsters
             if (car != null) pc.EjectFromVehicle(false);
             // Le point de la plage le plus proche, sur le sable au sec
             Vector3 p = pc.transform.position;
-            float a = -Island.Margin + 2f, b = Island.Total + Island.Margin - 2f;
-            Vector3 shore = new Vector3(Mathf.Clamp(p.x, a, b), 0f, Mathf.Clamp(p.z, a, b));
-            pc.Respawn(CityTerrain.OnGround(shore, 0.2f));
+            Vector2 sh = Island.CoastPoint(Island.Angle(p.x, p.z), Island.Beach * 0.6f);
+            pc.Respawn(CityTerrain.OnGround(new Vector3(sh.x, 0f, sh.y), 0.2f));
             msgTime = Time.time;
         }
 

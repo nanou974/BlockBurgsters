@@ -51,12 +51,29 @@ namespace BlockBurgsters
             var ts = TrafficSystem.I;
             int n = ts != null ? ts.n : 3;
             float road = ts != null ? ts.road : 10f, total = CityGrid.Total;
-            // Toute l'île : la mer, la plage, l'herbe, puis la ville
-            xMin = -150f; zMin = -150f;
-            width = total + 300f; height = total + 300f;
+            // Toute l'île : la mer, la plage, l'herbe et les montagnes (plus foncées en altitude), puis la ville
+            float ext = Island.MaxR + 80f;
+            xMin = Island.C.x - ext; zMin = Island.C.y - ext;
+            width = ext * 2f; height = ext * 2f;
             int W = Mathf.CeilToInt(width), H = Mathf.CeilToInt(height);
             var px = new Color[W * H];
-            for (int i = 0; i < px.Length; i++) px[i] = Sea;
+            Color high = VoxelKit.Hex("#3E7A44"), rocky = VoxelKit.Hex("#8C8A80");
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float wx = xMin + x + 0.5f, wz = zMin + y + 0.5f;
+                float s = Island.Inland(wx, wz);
+                Color c;
+                if (s < 0f) c = Color.Lerp(Sea, Sea * 0.75f, Mathf.Clamp01(-s / 80f));
+                else if (s < Island.Beach * 0.75f) c = Sand;
+                else
+                {
+                    float m = Island.Mountain(wx, wz);
+                    c = m > 70f ? Color.Lerp(high, rocky, (m - 70f) / 40f) : Color.Lerp(Grass, high, m / 70f);
+                }
+                c.a = 1f;
+                px[y * W + x] = c;
+            }
 
             void Fill(float x0, float z0, float x1, float z1, Color c)
             {
@@ -66,9 +83,6 @@ namespace BlockBurgsters
                 for (int x = a0; x < a1; x++) px[y * W + x] = c;
             }
 
-            float m = Island.Margin;
-            Fill(-m - 22f, -m - 22f, total + m + 22f, total + m + 22f, Sand);
-            Fill(-m, -m, total + m, total + m, Grass);
             // La ville : bitume, puis les pâtés (trottoir + bâtiments, ou parc), de tailles variées
             Fill(0f, 0f, total, total, Road);
             for (int i = 0; i < n; i++)
@@ -94,6 +108,9 @@ namespace BlockBurgsters
                         Fill(q.x - half * 0.8f, q.y - half * 0.8f, q.x + half * 0.8f, q.y + half * 0.8f, Road);
                     }
                 }
+            var vi = CoastRoads.Viaduct;
+            for (int k = 0; k < vi.Length - 1; k++)
+                Fill(vi[k].x - 3f, vi[k].y - 3f, vi[k].x + 3f, vi[k].y + 3f, VoxelKit.Hex("#C9C4BA"));
             foreach (var (cc, rr) in CoastRoads.Circles)
                 for (float x = -rr; x <= rr; x += 1f)
                 for (float z = -rr; z <= rr; z += 1f)
@@ -165,7 +182,8 @@ namespace BlockBurgsters
             Vector3 me = player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
             float speed = player.CurrentCar != null ? player.CurrentCar.SpeedKmh : 0f;
             float scale = Mathf.Lerp(1.7f, 0.9f, Mathf.Clamp01(speed / 120f));   // pixels par mètre (on dézoome en roulant vite)
-            if (player.CurrentCar != null && player.CurrentCar.IsAircraft) scale = 0.6f;
+            if (player.CurrentCar != null && player.CurrentCar.IsAircraft)
+                scale = Mathf.Lerp(0.6f, 0.2f, Mathf.Clamp01(player.CurrentCar.Altitude / 250f));   // en vol on voit loin
 
             // Cadre
             GUI.color = new Color(0f, 0f, 0f, 0.6f);
