@@ -83,6 +83,21 @@ namespace BlockBurgsters
                 Color b = park ? Park : Color.Lerp(Build, VoxelKit.Hex("#B7A6CC"), center);
                 Fill(x0 + 3f, z0 + 3f, x0 + bw - 3f, z0 + bd - 3f, b);
             }
+            // La Corniche, les routes vers la côte, le rond-point et les impasses
+            foreach (var (pts, half) in CoastRoads.Roads)
+                for (int k = 0; k < pts.Length - 1; k++)
+                {
+                    float len = (pts[k + 1] - pts[k]).magnitude;
+                    for (float t = 0f; t <= len; t += 1f)
+                    {
+                        Vector2 q = Vector2.Lerp(pts[k], pts[k + 1], t / Mathf.Max(0.01f, len));
+                        Fill(q.x - half * 0.8f, q.y - half * 0.8f, q.x + half * 0.8f, q.y + half * 0.8f, Road);
+                    }
+                }
+            foreach (var (cc, rr) in CoastRoads.Circles)
+                for (float x = -rr; x <= rr; x += 1f)
+                for (float z = -rr; z <= rr; z += 1f)
+                    if (x * x + z * z <= rr * rr) Fill(cc.x + x, cc.y + z, cc.x + x + 1f, cc.y + z + 1f, Road);
             // L'avenue en diagonale (Bloc-Broadway)
             var av = CityGrid.Avenue;
             for (int k = 0; k < av.Length - 1; k++)

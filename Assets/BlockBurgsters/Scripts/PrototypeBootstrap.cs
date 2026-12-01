@@ -54,6 +54,7 @@ namespace BlockBurgsters
 
             // L'aérodrome, à l'est de la ville : avions et hélicoptère
             Airfield.Build(city, total, roadWidth, pitch);
+            CoastRoads.Build(city);   // la Corniche autour de l'île, le rond-point, les impasses
 
             // La vie de la ville : feux, voitures PNJ, passants
             var traffic = gameObject.AddComponent<TrafficSystem>();
