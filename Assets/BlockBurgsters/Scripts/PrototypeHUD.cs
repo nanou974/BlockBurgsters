@@ -169,6 +169,11 @@ namespace BlockBurgsters
                 GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
                           "Avance vers l'échelle (ou E / Y) pour la prendre", big);
             }
+            else if (player.IsHanging)
+            {
+                GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
+                          "Agrippé : avant ou Espace pour te hisser, gauche / droite pour te décaler, arrière pour lâcher", big);
+            }
             else if (player.IsClimbing)
             {
                 GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),

@@ -55,10 +55,11 @@ namespace BlockBurgsters
         public CarController CurrentCar { get; private set; }
         public CarController NearbyCar { get; private set; }
         public Ladder NearbyLadder { get; private set; }
-        public bool IsClimbing => climbing != null;
+        public bool IsClimbing => climbing != null || hanging;
+        public bool IsHanging => hanging;
         public bool ParachuteOpen { get; private set; }
         /// <summary>En chute libre, assez vite pour ouvrir le parachute.</summary>
-        public bool CanOpenParachute => !ParachuteOpen && climbing == null && !controller.isGrounded && velocity.y < -6f;
+        public bool CanOpenParachute => !ParachuteOpen && climbing == null && !hanging && !controller.isGrounded && velocity.y < -6f;
 
         Ladder climbing;
         bool nearbyLadderFromTop;
@@ -110,6 +111,7 @@ namespace BlockBurgsters
             NearbyGarage = null;
 
             if (climbing != null) { ClimbUpdate(); return; }
+            if (hanging) { HangUpdate(); return; }
 
             // Pendant un coup, on finit le geste avant tout le reste
             if (attackTime >= 0f) { Move(); UpdateAttack(); return; }
@@ -408,6 +410,7 @@ namespace BlockBurgsters
             Vector3 dir = forward * input.y + right * input.x;
 
             float speed = BBInput.Run ? runSpeed : walkSpeed;
+            if (runJump && !controller.isGrounded && dir.sqrMagnitude > 0.01f) speed = Mathf.Max(speed, runSpeed * 1.1f);
             if (PlayerCombat.AimSlow) speed = walkSpeed * 0.75f;   // en visée, on avance au pas
             if (attackTime >= 0f) speed *= 0.15f;   // on se pose pour frapper
             Vector3 horizontal = dir * speed + knockback;
@@ -430,7 +433,13 @@ namespace BlockBurgsters
                 }
                 if (velocity.y < 0f) velocity.y = -2f; // reste collé au sol
                 if (ParachuteOpen) SetParachute(false);
-                if (BBInput.JumpPressed) velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
+                runJump = false;
+                if (BBInput.JumpPressed)
+                {
+                    // Saut d'élan : en courant, on saute plus haut et on garde sa vitesse en l'air (de toit en toit)
+                    runJump = BBInput.Run && currentSpeed > walkSpeed + 1f;
+                    velocity.y = Mathf.Sqrt(jumpHeight * (runJump ? 1.4f : 1f) * -2f * gravity);
+                }
             }
             else if (BBInput.JumpPressed && CanOpenParachute)
             {
@@ -455,6 +464,8 @@ namespace BlockBurgsters
             else velocity.y += gravity * Time.deltaTime;
 
             controller.Move((horizontal + Vector3.up * velocity.y) * Time.deltaTime);
+            // En l'air, face à un mur : on s'agrippe au rebord s'il est à portée de mains
+            if (!controller.isGrounded && !ParachuteOpen && attackTime < 0f && velocity.y < 4f && Time.time > regrabTime && TryGrabLedge()) return;
             float before = walkCycle;
             walkCycle += horizontal.magnitude * Time.deltaTime * 2.2f;
             currentSpeed = horizontal.magnitude;
@@ -624,6 +635,111 @@ namespace BlockBurgsters
             float before = climbCycle - v * dt * 2.6f;
             if (Mathf.Floor(climbCycle / Mathf.PI) != Mathf.Floor(before / Mathf.PI))
                 SoundBank.PlayAt(SoundBank.RandomStep(), transform.position, 0.25f, 1.25f, 0.6f);
+        }
+
+        // ---------------- Parkour : s'agripper aux rebords ----------------
+
+        bool hanging, runJump;
+        Vector3 hangNormal;      // normale du mur (vers nous)
+        float hangLedgeY;        // hauteur du rebord
+        float regrabTime;
+
+        /// <summary>
+        /// Cherche un rebord devant nous : un mur à moins de 0,8 m à hauteur de poitrine, dont le dessus
+        /// est plat, entre 1 m et 2,6 m au-dessus de nos pieds, avec la place de se tenir debout.
+        /// </summary>
+        bool FindLedge(Vector3 feet, Vector3 fwd, out Vector3 edge, out Vector3 normal, out float ledgeY)
+        {
+            edge = normal = Vector3.zero; ledgeY = 0f;
+            if (!Physics.Raycast(feet + Vector3.up * 1.3f, fwd, out var wall, 0.8f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            if (wall.collider.attachedRigidbody != null) return false;   // pas sur les voitures
+            Vector3 n = wall.normal; n.y = 0f;
+            if (n.sqrMagnitude < 0.5f) return false;
+            n.Normalize();
+            if (Vector3.Dot(n, -fwd) < 0.5f) return false;
+            Vector3 probe = new Vector3(wall.point.x, feet.y + 2.9f, wall.point.z) - n * 0.3f;
+            if (!Physics.Raycast(probe, Vector3.down, out var top, 2.0f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            if (top.normal.y < 0.7f) return false;
+            float y = top.point.y;
+            if (y < feet.y + 1.0f || y > feet.y + 2.6f) return false;
+            // Il faut de la place pour se hisser et se tenir debout là-haut
+            Vector3 stand = new Vector3(wall.point.x, y, wall.point.z) - n * 0.55f;
+            if (Physics.CheckCapsule(stand + Vector3.up * 0.4f, stand + Vector3.up * 1.7f, 0.28f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            edge = new Vector3(wall.point.x, y, wall.point.z);
+            normal = n; ledgeY = y;
+            return true;
+        }
+
+        bool TryGrabLedge()
+        {
+            Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            if (!FindLedge(transform.position, fwd, out Vector3 edge, out Vector3 n, out float y)) return false;
+            hanging = true;
+            runJump = false;
+            hangNormal = n; hangLedgeY = y;
+            controller.enabled = false;
+            velocity = Vector3.zero;
+            transform.position = edge + n * 0.38f + Vector3.down * 1.95f;
+            transform.rotation = Quaternion.LookRotation(-n);
+            SoundBank.PlayAt(SoundBank.RandomStep(), edge, 0.5f, 0.8f, 0.6f);
+            return true;
+        }
+
+        /// <summary>Suspendu au rebord : avant / saut = se hisser, arrière / E = lâcher, gauche / droite = se décaler.</summary>
+        void HangUpdate()
+        {
+            PoseHanging(0f);
+            if (BBInput.JumpPressed || BBInput.Move.y > 0.5f) { StartCoroutine(PullUp()); return; }
+            if (BBInput.InteractPressed || BBInput.Move.y < -0.5f) { DropFromLedge(); return; }
+            float side = BBInput.Move.x;
+            if (Mathf.Abs(side) > 0.2f)
+            {
+                // On se décale le long du rebord, tant qu'il continue
+                Vector3 along = Vector3.Cross(Vector3.up, hangNormal).normalized;   // vers la droite quand on fait face au mur
+                Vector3 step = -along * side * 1.4f * Time.deltaTime;
+                Vector3 feet = transform.position + step;
+                if (FindLedge(feet + hangNormal * 0.05f + Vector3.up * (1.95f - 1.8f), -hangNormal, out Vector3 edge, out Vector3 n, out float y)
+                    && Mathf.Abs(y - hangLedgeY) < 0.3f)
+                {
+                    hangNormal = n; hangLedgeY = y;
+                    transform.position = edge + n * 0.38f + Vector3.down * 1.95f;
+                    transform.rotation = Quaternion.LookRotation(-n);
+                    PoseHanging(Time.time * 8f);
+                }
+            }
+        }
+
+        void DropFromLedge()
+        {
+            hanging = false;
+            transform.position += hangNormal * 0.25f;
+            controller.enabled = true;
+            velocity = Vector3.zero;
+            regrabTime = Time.time + 0.6f;
+        }
+
+        /// <summary>On se hisse sur le toit : les bras tirent, une jambe passe par-dessus, on se relève.</summary>
+        IEnumerator PullUp()
+        {
+            busy = true;
+            Quaternion face = Quaternion.LookRotation(-hangNormal);
+            Vector3 edge = transform.position - hangNormal * 0.38f + Vector3.up * 1.95f;
+            yield return Glide(edge + hangNormal * 0.3f + Vector3.down * 0.9f, face, 0.3f);
+            yield return Glide(edge - hangNormal * 0.55f + Vector3.up * 0.05f, face, 0.35f);
+            hanging = false;
+            controller.enabled = true;
+            velocity = Vector3.zero;
+            regrabTime = Time.time + 0.4f;
+            busy = false;
+        }
+
+        void PoseHanging(float cycle)
+        {
+            float s = Mathf.Sin(cycle) * 10f;
+            Set(leftArm, -170f + s); Set(rightArm, -170f - s);
+            Set(leftElbow, -10f); Set(rightElbow, -10f);
+            Set(leftLeg, -8f - s); Set(rightLeg, 4f + s);
+            Set(leftKnee, 15f); Set(rightKnee, 10f);
         }
 
         /// <summary>Arrivé en haut : on passe par-dessus le rebord et on pose les pieds sur le toit.</summary>
@@ -887,6 +1003,7 @@ namespace BlockBurgsters
             transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
             seatTarget = null;
             climbing = null;
+            hanging = false;
             busy = false;
             attackTime = -1f;
             if (ParachuteOpen) SetParachute(false);
