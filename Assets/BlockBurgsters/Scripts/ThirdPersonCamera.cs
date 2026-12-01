@@ -145,7 +145,7 @@ namespace BlockBurgsters
 
             // Sensation de vitesse : plus on va vite, plus le champ s'élargit, la caméra recule et tremble
             float kmh = 0f;
-            if (target.TryGetComponent<CarController>(out var driven)) kmh = driven.SpeedKmh;
+            if (target.TryGetComponent<CarController>(out var driven)) kmh = driven.IsAircraft ? driven.SpeedKmh * 0.35f : driven.SpeedKmh;
             speedFx = Mathf.Lerp(speedFx, Mathf.Clamp01(kmh / speedForFullEffect), 3f * Time.deltaTime);
             float fx = speedFx * speedFx;   // l'effet monte surtout dans les hautes vitesses
             bool onFoot = target.TryGetComponent<PlayerController>(out _);

@@ -86,7 +86,7 @@ namespace BlockBurgsters
                 // Au volant : la voiture gère tout, on attend juste la touche E pour sortir
                 // (devant son garage, E range la voiture).
                 PoseSitting(0.5f);
-                NearbyGarage = CurrentCar.SpeedKmh < 25f ? ShopZone.GarageNear(CurrentCar.transform.position) : null;
+                NearbyGarage = CurrentCar.SpeedKmh < 25f && !CurrentCar.IsAircraft ? ShopZone.GarageNear(CurrentCar.transform.position) : null;
                 if (BBInput.InteractPressed)
                 {
                     if (NearbyGarage != null && Inventory.Garage.Count < Inventory.GarageSlots) StartCoroutine(StoreCarRoutine());
@@ -488,6 +488,19 @@ namespace BlockBurgsters
         /// <summary>Position assise : cuisses à l'horizontale, mains sur le volant.</summary>
         void PoseSitting(float blend)
         {
+            var v = CurrentCar != null ? CurrentCar : seatTarget;
+            if (v != null && v.IsTwoWheeler)
+            {
+                // À califourchon, penché vers le guidon ; à vélo, on pédale
+                float c = v.kind == VehicleKind.Bicycle ? v.WheelSpinAngle * 0.5f * Mathf.Deg2Rad : 0f;
+                float pl = v.kind == VehicleKind.Bicycle ? Mathf.Sin(c) * 22f : 0f;
+                float kl = v.kind == VehicleKind.Bicycle ? Mathf.Cos(c) * 25f : 0f;
+                Set(leftLeg, -62f + pl, blend); Set(rightLeg, -62f - pl, blend);
+                Set(leftKnee, 78f + kl, blend); Set(rightKnee, 78f - kl, blend);
+                Set(leftArm, -62f, blend); Set(rightArm, -62f, blend);
+                Set(leftElbow, -15f, blend); Set(rightElbow, -15f, blend);
+                return;
+            }
             float lean = CurrentCar != null ? CurrentCar.seatRecline : 15f;
             // Jambes allongées vers le pédalier, pour que les pieds restent dans l'habitacle
             Set(leftLeg, -100f + lean, blend); Set(rightLeg, -100f + lean, blend);
@@ -503,6 +516,7 @@ namespace BlockBurgsters
             Vector3 me = transform.position + Vector3.up * 0.9f;
             foreach (var car in CarController.All)
             {
+                if (car.Wrecked) continue;
                 // Distance jusqu'à la carrosserie (pas jusqu'au centre) : on peut monter depuis 2 ou 3 m
                 var col = car.GetComponent<Collider>();
                 Vector3 closest = col != null && col.enabled ? col.ClosestPoint(me) : car.transform.position;
@@ -680,9 +694,38 @@ namespace BlockBurgsters
         /// Monter en voiture : marcher jusqu'à la portière, l'ouvrir,
         /// s'asseoir au volant, refermer.
         /// </summary>
+        CarController seatTarget;   // véhicule où l'on est en train de monter
+
+        /// <summary>
+        /// Sortie immédiate : on saute d'un avion / hélicoptère en vol (parachute !) ou on est éjecté par une explosion.
+        /// </summary>
+        public void EjectFromVehicle(bool blast)
+        {
+            var car = CurrentCar;
+            if (car == null) return;
+            StopAllCoroutines();
+            car.SetDriver(null);
+            CurrentCar = null;
+            seatTarget = null;
+            transform.SetParent(null, true);
+            Vector3 side = -car.transform.right * (car.kind == VehicleKind.Plane ? 3.5f : 2.2f);
+            Vector3 p = car.transform.position + side + Vector3.up * 0.3f;
+            if (car.Altitude < 2f) p = CityTerrain.OnGround(p, 0.1f) + Vector3.up * Mathf.Max(0f, car.transform.position.y - CityTerrain.Height(p));
+            transform.position = p;
+            transform.rotation = Quaternion.Euler(0f, car.transform.eulerAngles.y, 0f);
+            velocity = Vector3.zero;
+            if (blast) knockback = (side.normalized + Vector3.up * 0.2f) * 7f;
+            controller.enabled = true;
+            if (cam != null) cam.SetTarget(transform, cam.defaultDistance, cam.defaultHeight);
+            ResetVisual();
+            AnimateLimbsStanding(1f);
+            busy = false;
+        }
+
         IEnumerator EnterRoutine(CarController car)
         {
             busy = true;
+            seatTarget = car;
             NearbyCar = null;
             // Voiture conduite par un PNJ : on la vole ! Il freine, puis on le sort de là.
             var ai = car.GetComponent<TrafficDriver>();
@@ -719,7 +762,7 @@ namespace BlockBurgsters
 
             // 4. Se glisser sur le siège
             controller.enabled = false;
-            transform.SetParent(car.transform, true);
+            transform.SetParent(car.SeatParent, true);
             Quaternion seatRot = Quaternion.Euler(-car.seatRecline, 0f, 0f);
             Vector3 seatPos = car.seatHip - seatRot * new Vector3(0f, HipHeight, 0f);
             Vector3 startPos = transform.localPosition;
@@ -737,6 +780,7 @@ namespace BlockBurgsters
 
             // 5. Prendre le volant et refermer
             CurrentCar = car;
+            seatTarget = null;
             car.SetDriver(this);
             if (cam != null) cam.SetTarget(car.transform, car.cameraDistance, car.cameraHeight);
             yield return StartCoroutine(car.SwingDoor(false));
@@ -746,6 +790,8 @@ namespace BlockBurgsters
         /// <summary>Descendre : la voiture s'arrête, on ouvre, on sort, on referme.</summary>
         IEnumerator ExitRoutine()
         {
+            // En plein vol : on saute (et on ouvre le parachute pendant la chute)
+            if (CurrentCar.IsAircraft && CurrentCar.Altitude > 3f) { EjectFromVehicle(false); yield break; }
             busy = true;
             var car = CurrentCar;
             car.SetDriver(null);   // sans conducteur, la voiture freine toute seule

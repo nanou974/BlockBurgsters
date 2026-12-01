@@ -231,6 +231,30 @@ namespace BlockBurgsters
             }
         }
 
+        /// <summary>
+        /// Monter / descendre (hélicoptère) ou gaz (avion) : RT - LT à la manette, Espace / Ctrl (ou C) au clavier.
+        /// </summary>
+        public static float Lift
+        {
+            get
+            {
+                float v = 0f;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                if (k != null)
+                {
+                    if (k.spaceKey.isPressed) v += 1f;
+                    if (k.leftCtrlKey.isPressed || k.cKey.isPressed) v -= 1f;
+                }
+                if (gp != null) v += gp.rightTrigger.ReadValue() - gp.leftTrigger.ReadValue();
+#else
+                if (Input.GetKey(KeyCode.Space)) v += 1f;
+                if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.C)) v -= 1f;
+#endif
+                return Mathf.Clamp(v, -1f, 1f);
+            }
+        }
+
         /// <summary>F9 : effacer la sauvegarde.</summary>
         public static bool ErasePressed
         {

@@ -15,11 +15,42 @@ namespace BlockBurgsters
         /// <summary>Hauteur du sol (route) au point (x, z), en mètres.</summary>
         public static float Height(float x, float z)
         {
+            float h = Raw(x, z);
+            if (flatZone.width > 0f)
+            {
+                // Zone aplanie (l'aérodrome) : le sol rejoint en douceur une hauteur constante
+                float dx = Mathf.Max(flatZone.xMin - x, 0f, x - flatZone.xMax);
+                float dz = Mathf.Max(flatZone.yMin - z, 0f, z - flatZone.yMax);
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                float w = 1f - Mathf.Clamp01(d / FlatBlend);
+                w = w * w * (3f - 2f * w);
+                h = Mathf.Lerp(h, flatHeight, w);
+            }
+            return h;
+        }
+
+        static float Raw(float x, float z)
+        {
             float h = 2.6f * Mathf.Sin(x * 0.046f + 0.7f)
                     + 2.2f * Mathf.Sin(z * 0.052f + 1.9f)
                     + 1.1f * Mathf.Sin((x + z) * 0.031f + 0.3f);
             return h * Amplitude;
         }
+
+        static Rect flatZone;
+        static float flatHeight;
+        const float FlatBlend = 25f;
+
+        /// <summary>Aplanit le sol sur un rectangle (x, z) : pour la piste de l'aérodrome.</summary>
+        public static void SetFlatZone(Rect zone)
+        {
+            flatZone = new Rect();
+            flatHeight = Raw(zone.center.x, zone.center.y);
+            flatZone = zone;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay() { flatZone = new Rect(); }
 
         public static float Height(Vector3 p) => Height(p.x, p.z);
 

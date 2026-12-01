@@ -47,6 +47,8 @@ namespace BlockBurgsters
                     "Boutiques : E devant la porte (armurerie, garage) ; en voiture devant le garage : E = la ranger\n" +
                     "En pleine chute : Espace = parachute (avant = piquer, arrière = freiner, côtés = tourner)\n" +
                     "En voiture : Espace = frein à main, R = remettre sur ses roues, K = klaxon\n" +
+                    "Hélico : Espace / Ctrl monter / descendre, Z / S avancer, Q / D tourner\n" +
+                    "Avion : Espace / Ctrl gaz +/-, Z piquer, S cabrer, Q / D s'incliner (au sol : rouler)\n" +
                     "Avancer + reculer ensemble (RT + LT) : burn, tourner = pivoter sur place\n" +
                     "Échap : libérer la souris, clic : la reprendre\n" +
                     "H : cacher cette aide\n" +
@@ -55,8 +57,9 @@ namespace BlockBurgsters
                     "(plus on appuie, plus ça accélère ou freine fort),\n" +
                     "X : coup de poing à pied / remettre sur ses roues en voiture, RT à pied : coup de pied,\n" +
                     "LB maintenu + stick droit : roue des armes, LT viser, RT tirer (arme à feu en main),\n" +
+                    "Hélico : RT/LT monter/descendre, stick gauche avancer/tourner ; avion : RT/LT gaz, stick gauche manche\n" +
                     "clic stick droit klaxon, croix haut/bas zoom, Select : aide      F9 : effacer la sauvegarde";
-                GUI.Box(new Rect(16, 16, 640, 430), help, box);
+                GUI.Box(new Rect(16, 16, 680, 500), help, box);
             }
 
             if (player == null) return;
@@ -89,8 +92,24 @@ namespace BlockBurgsters
             }
             if (player.CurrentCar != null)
             {
+                var v = player.CurrentCar;
                 GUI.Label(new Rect(Screen.width - 260, Screen.height - 70, 240, 50),
-                          Mathf.RoundToInt(player.CurrentCar.SpeedKmh) + " km/h", big);
+                          Mathf.RoundToInt(v.SpeedKmh) + " km/h", big);
+                if (v.IsAircraft)
+                {
+                    var info = new GUIStyle(big) { fontSize = 18, alignment = TextAnchor.MiddleRight };
+                    string extra = v.kind == VehicleKind.Plane
+                        ? $"Gaz {Mathf.RoundToInt(v.ThrottleLever * 100)} %"
+                        : (v.EnginePower < 0.85f ? "Les pales accélèrent…" : "Prêt à décoller");
+                    GUI.Label(new Rect(Screen.width - 420, Screen.height - 110, 400, 30),
+                              $"Altitude {Mathf.RoundToInt(v.Altitude)} m    {extra}", info);
+                    if (v.kind == VehicleKind.Plane && !v.Grounded && v.SpeedKmh < v.stallSpeed * 3.6f * 1.15f)
+                    {
+                        var warn = new GUIStyle(big);
+                        warn.normal.textColor = new Color(1f, 0.35f, 0.35f);
+                        GUI.Label(new Rect(0, 80, Screen.width, 40), "DÉCROCHAGE ! Pique et remets les gaz", warn);
+                    }
+                }
             }
             else if (player.NearbyShop != null)
             {
