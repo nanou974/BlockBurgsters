@@ -449,6 +449,49 @@ namespace BlockBurgsters
             }
         }
 
+        /// <summary>F6 : avancer l'heure de 3 heures.</summary>
+        public static bool TimeSkipPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.f6Key.wasPressedThisFrame;
+#else
+                return Input.GetKeyDown(KeyCode.F6);
+#endif
+            }
+        }
+
+        /// <summary>F7 : changer la météo.</summary>
+        public static bool WeatherPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                return k != null && k.f7Key.wasPressedThisFrame;
+#else
+                return Input.GetKeyDown(KeyCode.F7);
+#endif
+            }
+        }
+
+        /// <summary>Carte de la ville : M, ou bouton Start / Options de la manette.</summary>
+        public static bool MapPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                var gp = Gamepad.current;
+                return (k != null && k.mKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame);
+#else
+                return Input.GetKeyDown(KeyCode.M);
+#endif
+            }
+        }
+
         public static bool HelpPressed
         {
             get

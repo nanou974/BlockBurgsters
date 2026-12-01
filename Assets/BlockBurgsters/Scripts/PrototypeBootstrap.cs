@@ -13,16 +13,17 @@ namespace BlockBurgsters
         [Header("Quartier")]
         [Tooltip("Change ce nombre pour obtenir un autre quartier.")]
         public int seed = 2026;
-        [Tooltip("Nombre de pâtés de maisons de chaque côté (3 = 3x3).")]
-        public int blocksPerSide = 3;
+        [Tooltip("Nombre de pâtés de maisons de chaque côté (5 = 5x5). Centre-ville en tours, quartiers plus bas autour.")]
+        public int citySize = 5;
+        int blocksPerSide => Mathf.Max(3, citySize);
         public float blockSize = 32f;
         public float roadWidth = 10f;
         [Tooltip("Hauteur des collines (0 = ville plate, 1 = normal, 2 = très vallonné).")]
         [Range(0f, 2f)] public float hills = 1f;
 
         [Header("Habitants")]
-        public int npcCars = 10;
-        public int npcPedestrians = 30;
+        public int npcCars = 22;
+        public int npcPedestrians = 55;
 
         void Awake()
         {
@@ -63,6 +64,8 @@ namespace BlockBurgsters
             gameObject.AddComponent<ShopMenu>();
             gameObject.AddComponent<PoliceManager>();
             gameObject.AddComponent<CityAmbience>();
+            gameObject.AddComponent<DayNight>();
+            gameObject.AddComponent<MiniMap>();
         }
 
         float nextSave;
@@ -121,7 +124,7 @@ namespace BlockBurgsters
             }
             camera.clearFlags = CameraClearFlags.Skybox;
             camera.nearClipPlane = 0.1f;
-            camera.farClipPlane = 400f;
+            camera.farClipPlane = 500f;
             camera.fieldOfView = 65f;
             var tpc = camera.GetComponent<ThirdPersonCamera>();
             if (tpc == null) tpc = camera.gameObject.AddComponent<ThirdPersonCamera>();

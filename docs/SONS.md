@@ -53,6 +53,8 @@ Chaque voiture a deux boucles enregistrées : une au ralenti et une en charge. L
 la Pétoche. À chaque passage de rapport, le régime retombe. Les deux boucles sont accélérées ou ralenties
 selon ce régime et se mélangent en fondu. On règle tout ça dans le composant **CarAudio** de chaque voiture
 (`idleRpm`, `maxRpm`, `gears`...).
+| `pluie` | Pluie et orage (boucle) | [Raining In the City Ambience](https://freesound.org/s/607228/) | RyanKingArt |
+| `tonnerre`, `tonnerre_2` | Coups de tonnerre pendant l'orage | [Loud Thunder sounds.](https://freesound.org/s/620529/) | Rvgerxini |
 
 ## Préparation
 
