@@ -73,6 +73,11 @@
   - Dylan : *Le Glitch fait le buzz* (vitesse), *Données sensibles* (piratage puis semer la police), *La Fulmina de Kev Kubik* (voler une voiture et la ramener au garage), *Les Cubards* (fusillade contre un gang), *Live dans les nuages* (avion ou hélico, 120 m d'altitude, passage au-dessus de la banque).
   - Victor : *Tournée d'inspection*, *Expulsion musclée* (squatteurs armés), *L'enveloppe* (75 s pour atteindre le commissariat), *Le casse de la Banque Cubique*, *Magnat de Blockburg* (acheter la Tour Prestige Cubique, 150 000 $).
 - **Le gang des Cubards** : des voyous à bandana rouge qui gardent leur coin de rue et tirent dès qu'ils te repèrent (le chef a un bandana jaune et un pistolet doré).
+- **Les transports en commun** :
+  - **Bus Cubobus** : 2 lignes (ligne 1 *Centre*, bande turquoise, boucle autour du centre ; ligne 2 *Périphérique*, bande orange, tour de la ville), 2 bus par ligne conduits par des PNJ. Ils suivent leur boucle et marquent l'arrêt 5 secondes à chaque abribus (4 arrêts par ligne, repère **Bu** sur la carte).
+  - **BlocMétro** : 4 bouches de métro en ville (grand **M** néon jaune, repère **M**) et un **métro aérien** au sud de la ville, de la Porte Sud-Ouest à l'aérodrome, où une rame de 3 voitures fait l'aller-retour.
+  - **Voyager** : devant un abribus ou une bouche de métro, Y / E ouvre la liste des destinations. Ticket 5 $ (bus) ou 8 $ (métro), fondu au noir, et le temps passe un peu. Impossible avec la police aux trousses.
+  - On peut aussi voler un bus (comme une voiture) : lent, lourd, mais il pousse tout.
 - **Deux voitures originales** : la **Fulmina** (sportive rose, ~130 km/h) et la **Pétoche** (guimbarde vert pomme, ~70 km/h).
 - **Monter et descendre « pour de vrai »** : Dylan marche jusqu'à la portière, l'ouvre, s'assoit au volant (visible à travers les vitres) et la referme. Pour descendre, la voiture s'arrête d'abord.
 - **Caméra à la 3e personne** qui tourne à la souris ou au stick droit et évite les murs. Avec la manette, elle revient toute seule derrière la voiture (ou derrière le personnage quand il marche) moins d'une seconde après avoir lâché le stick. Avec la souris, elle reste où on l'a mise.
@@ -182,6 +187,7 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/Business.cs` | Propriétés (achat, recettes à minuit) et braquages |
 | `Scripts/Career.cs` | Missions de Dylan et Victor, repères de mission, changement de personnage |
 | `Scripts/Phone.cs` | Le téléphone et ses applications |
+| `Scripts/Transit.cs` | Bus Cubobus, lignes et abribus, BlocMétro (bouches, métro aérien, rame), voyages |
 | `Scripts/PedestrianThug.cs` | Les voyous armés des missions (gang des Cubards) |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
