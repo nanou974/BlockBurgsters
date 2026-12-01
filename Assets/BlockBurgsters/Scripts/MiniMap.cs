@@ -248,6 +248,8 @@ namespace BlockBurgsters
             Line(ShopColor(ShopKind.Banque), "B", "Banque Cubique");
             Line(ShopColor(ShopKind.Propriete), "$", "Propriété à vendre (verte : à toi)");
             Line(VoxelKit.Hex("#22E8FF"), "Av", "Aérodrome");
+            Line(ShopColor(ShopKind.ArretBus), "Bu", "Arrêt de bus Cubobus");
+            Line(ShopColor(ShopKind.Metro), "M", "Station BlocMétro");
             Line(Career.HeroColor(CharacterFactory.Hero.Dylan), "D", "Mission de Dylan");
             Line(Career.HeroColor(CharacterFactory.Hero.Victor), "V", "Mission de Victor");
             Line(new Color(1f, 0.85f, 0.2f), "", "Objectif de mission");
@@ -279,13 +281,16 @@ namespace BlockBurgsters
             ShopKind.Superette => VoxelKit.Hex("#2FB050"),
             ShopKind.Banque => VoxelKit.Hex("#E8B020"),
             ShopKind.Propriete => VoxelKit.Hex("#FF5CD6"),
+            ShopKind.ArretBus => VoxelKit.Hex("#1FB5A8"),
+            ShopKind.Metro => VoxelKit.Hex("#FFD23A"),
             _ => VoxelKit.Hex("#3F6FFF"),
         };
 
         static string ShopLetter(ShopKind k) => k switch
         {
             ShopKind.Garage => "G", ShopKind.Armurerie => "A", ShopKind.Hopital => "H", ShopKind.Planque => "Q",
-            ShopKind.Superette => "S", ShopKind.Banque => "B", ShopKind.Propriete => "$", _ => "P",
+            ShopKind.Superette => "S", ShopKind.Banque => "B", ShopKind.Propriete => "$",
+            ShopKind.ArretBus => "Bu", ShopKind.Metro => "M", _ => "P",
         };
 
         static Color ZoneColor(ShopZone z) => z.kind == ShopKind.Propriete && Properties.Owned.Contains(z.propId) ? VoxelKit.Hex("#4CFF7A") : ShopColor(z.kind);

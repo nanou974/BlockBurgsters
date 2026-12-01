@@ -59,6 +59,7 @@ namespace BlockBurgsters
             traffic.BuildLights(city);
             traffic.BuildWalkGraph();
             traffic.SpawnCars(npcCars);
+            gameObject.AddComponent<Transit>().Build(city, traffic);   // bus, abribus, métro
             traffic.SpawnPedestrians(npcPedestrians);
 
             SetupCamera(player.transform);

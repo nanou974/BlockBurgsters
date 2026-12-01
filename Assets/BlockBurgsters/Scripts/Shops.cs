@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BlockBurgsters
 {
-    public enum ShopKind { Armurerie, Garage, Hopital, Police, Planque, Superette, Banque, Propriete }
+    public enum ShopKind { Armurerie, Garage, Hopital, Police, Planque, Superette, Banque, Propriete, ArretBus, Metro }
 
     /// <summary>Devant la porte d'une boutique : le joueur peut entrer (Y / E).</summary>
     public class ShopZone : MonoBehaviour
@@ -151,6 +151,20 @@ namespace BlockBurgsters
                         items.Add(new Item { label = $"Acheter {p.name} (rapporte ${p.income} / jour)", right = "$" + p.price, enabled = true, act = () => BuyProperty(p) });
                 }
             }
+            else if (zone.kind == ShopKind.ArretBus || zone.kind == ShopKind.Metro)
+            {
+                bool metro = zone.kind == ShopKind.Metro;
+                int price = metro ? Transit.MetroPrice : Transit.BusPrice;
+                bool wanted = Wanted.Stars > 0;
+                foreach (var z in ShopZone.All)
+                {
+                    if (z == zone || z.kind != zone.kind) continue;
+                    var dest = z;
+                    string name = z.title.Replace("BlocMétro · ", "").Replace("Arrêt ", "");
+                    items.Add(new Item { label = (wanted ? "(police à tes trousses) " : "Aller à : ") + name, right = "$" + price, enabled = !wanted,
+                                         act = () => Travel(dest, metro, price) });
+                }
+            }
             else
             {
                 for (int k = 0; k < Inventory.Garage.Count; k++)
@@ -197,6 +211,15 @@ namespace BlockBurgsters
             if (PlayerHealth.I != null) PlayerHealth.I.Heal(heal);
             PlayCash();
             Say("Miam. Ça va mieux !", false);
+        }
+
+        void Travel(ShopZone dest, bool metro, int price)
+        {
+            if (Wanted.Stars > 0) { Say("Les contrôleurs t'attendent avec la police… Sème-la d'abord !", true); return; }
+            if (!Wallet.Spend(price)) { Say("Pas assez d'argent pour le ticket !", true); return; }
+            PlayCash();
+            Close();
+            Transit.TravelTo(dest, metro);
         }
 
         void BuyProperty(PropertyDef p)
@@ -270,6 +293,7 @@ namespace BlockBurgsters
             "moto" => "Zigzag (moto)",
             "velo" => "Pédalo (vélo)",
             "police" => "Intercepteur (police)",
+            "bus" => "Cubobus (bus)",
             _ => "Fulmina (sportive)",
         };
 
@@ -282,6 +306,7 @@ namespace BlockBurgsters
                 case "moto": return CarFactory.CreateMoto(pos, yaw, paint);
                 case "velo": return CarFactory.CreateBicycle(pos, yaw, paint);
                 case "police": return CarFactory.CreatePoliceCar(pos, yaw);
+                case "bus": return CarFactory.CreateBus(pos, yaw, paint);
                 default: return CarFactory.CreateSportsCar(pos, yaw, paint);
             }
         }
@@ -327,6 +352,8 @@ namespace BlockBurgsters
                 ShopKind.Superette => new Color(0.3f, 0.9f, 0.4f),
                 ShopKind.Banque => new Color(1f, 0.82f, 0.3f),
                 ShopKind.Propriete => new Color(1f, 0.55f, 0.9f),
+                ShopKind.ArretBus => new Color(0.12f, 0.71f, 0.66f),
+                ShopKind.Metro => new Color(1f, 0.82f, 0.23f),
                 _ => new Color(1f, 0.31f, 0.37f),
             };
             GUI.DrawTexture(new Rect(r.x, r.y, w, 5f), Texture2D.whiteTexture);
@@ -344,6 +371,8 @@ namespace BlockBurgsters
                 ShopKind.Superette => "Ouvert 24 h / 24. Le caissier a un bouton d'alarme sous le comptoir…",
                 ShopKind.Banque => "Le coffre est plein. Braquer la banque, c'est le gros coup… et 4 étoiles à la sortie.",
                 ShopKind.Propriete => Properties.Get(zone.propId)?.desc ?? "",
+                ShopKind.ArretBus => $"Cubobus : ticket ${Transit.BusPrice}. Choisis ton arrêt (ou attends le bus et monte… à ta façon).",
+                ShopKind.Metro => $"BlocMétro : ticket ${Transit.MetroPrice}. Rapide, propre, presque à l'heure.",
                 _ => "Chaque arme achetée est livrée avec un chargeur.",
             };
             GUI.Label(new Rect(r.x + 20, r.y + 50, w - 40, 40), sub, small);
