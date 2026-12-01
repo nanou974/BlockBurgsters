@@ -43,12 +43,22 @@ namespace BlockBurgsters
             peak2 = C + new Vector2(230f, -130f);
             // Rayon de la côte dans chaque direction : un ovale découpé, mais toujours 80 m au-delà de la ville
             float max = 0f;
+            var need = new float[Rays];
             for (int i = 0; i < Rays; i++)
             {
                 float t = i / (float)Rays * Mathf.PI * 2f;
                 float baseR = 450f + 75f * Mathf.Cos(2f * (t - 0.5f)) + 30f * Mathf.Sin(3f * t + 1f) + 18f * Mathf.Sin(5f * t + 2f)
                             + 11f * Mathf.Sin(7f * t + 0.5f) + 7f * Mathf.Sin(11f * t + 3f) + 4f * Mathf.Sin(17f * t + 1.3f) + 2.5f * Mathf.Sin(29f * t);
-                radius[i] = Mathf.Max(baseR, Need(t) + 85f + 12f * Mathf.Sin(9f * t));
+                radius[i] = baseR;
+                need[i] = Need(t);
+            }
+            // La côte reste toujours bien au-delà de la ville (on « gonfle » le besoin sur ±15° avant de lisser)
+            for (int i = 0; i < Rays; i++)
+            {
+                float far = 0f;
+                for (int j = -30; j <= 30; j++) far = Mathf.Max(far, need[(i + j + Rays) % Rays]);
+                float t = i / (float)Rays * Mathf.PI * 2f;
+                radius[i] = Mathf.Max(radius[i], far + 95f + 12f * Mathf.Sin(9f * t));
             }
             // On adoucit les cassures (pas de pointe bizarre)
             for (int pass = 0; pass < 6; pass++)
