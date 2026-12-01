@@ -85,12 +85,12 @@ namespace BlockBurgsters
         {
             path.Clear(); limit.Clear(); stopAxis.Clear();
             Vector3 pos = transform.position, fwd = transform.forward;
-            float road = ts.road, pitch = ts.Pitch;
+            float road = ts.road;
             bool alongX = Mathf.Abs(fwd.x) > Mathf.Abs(fwd.z);
             dir = alongX ? new Vector2Int(fwd.x > 0 ? 1 : -1, 0) : new Vector2Int(0, fwd.z > 0 ? 1 : -1);
-            // Route la plus proche et prochain carrefour devant nous
-            int lane = Mathf.Clamp(Mathf.RoundToInt(((alongX ? pos.z : pos.x) - road / 2f) / pitch), 0, ts.n);
-            float a = ((alongX ? pos.x : pos.z) - road / 2f) / pitch;
+            // Route la plus proche et prochain carrefour devant nous (les rues ne sont pas régulièrement espacées)
+            int lane = alongX ? CityGrid.NearestZ(pos.z) : CityGrid.NearestX(pos.x);
+            float a = alongX ? CityGrid.Fraction(CityGrid.X, pos.x) : CityGrid.Fraction(CityGrid.Z, pos.z);
             int s = alongX ? dir.x : dir.y;
             int next = s > 0 ? Mathf.FloorToInt(a + 0.3f) + 1 : Mathf.CeilToInt(a - 0.3f) - 1;
             if (next < 0 || next > ts.n) { dir = -dir; s = -s; next = s > 0 ? Mathf.FloorToInt(a) + 1 : Mathf.CeilToInt(a) - 1; }

@@ -179,10 +179,11 @@ namespace BlockBurgsters
             Vector2Int d = to - from;
             Vector3 f = TrafficSystem.Dir3(d), r = TrafficSystem.Dir3(TrafficSystem.Right(d));
             Vector3 a = ts.Node(from);
+            float seg = (ts.Node(to) - a).magnitude;
             // Un peu après le carrefour (loin des portes des boutiques, qui sont au milieu des façades)
-            Vector3 lanePt = a + f * (ts.Pitch * 0.34f) + r * TrafficSystem.Lane;
+            Vector3 lanePt = a + f * (seg * 0.34f) + r * TrafficSystem.Lane;
             line.stops.Add(lanePt);
-            Vector3 shelter = a + f * (ts.Pitch * 0.34f) + r * (ts.road / 2f + 1.7f);
+            Vector3 shelter = a + f * (seg * 0.34f) + r * (ts.road / 2f + 1.7f);
             float y = CityTerrain.Height(shelter.x, shelter.z) + 0.15f;
             shelter.y = y;
 
@@ -226,7 +227,7 @@ namespace BlockBurgsters
             if (line.clockwise) (from, to) = (to, from);
             Vector2Int d = to - from;
             Vector3 f = TrafficSystem.Dir3(d), r = TrafficSystem.Dir3(TrafficSystem.Right(d));
-            Vector3 p = ts.Node(from) + f * (ts.Pitch * 0.62f) + r * TrafficSystem.Lane;
+            Vector3 p = ts.Node(from) + f * ((ts.Node(to) - ts.Node(from)).magnitude * 0.62f) + r * TrafficSystem.Lane;
             float yaw = Quaternion.LookRotation(f).eulerAngles.y;
             var bus = CarFactory.CreateBus(CityTerrain.OnGround(p, 0.8f), yaw, line.color);
             bus.name = "Cubobus " + line.name + " (PNJ)";
@@ -245,8 +246,8 @@ namespace BlockBurgsters
 
         void BuildMetro(Transform city)
         {
-            float P = ts.Pitch, R = ts.road, B = ts.block, total = ts.Total;
-            Vector3 South(int bx, int bz, float dx) => new Vector3(R + bx * P + B / 2f + dx, 0f, R + bz * P + 1.5f);
+            float total = ts.Total;
+            Vector3 South(int bx, int bz, float dx) => CityGrid.Corner(bx, bz) + new Vector3(CityGrid.BlockW(bx) / 2f + dx, 0f, 1.5f);
             var stations = new List<(string name, Vector3 pos, Vector3 facing)>
             {
                 ("Gare Centrale (parc)", South(2, 2, 7f), Vector3.back),

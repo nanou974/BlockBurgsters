@@ -20,7 +20,13 @@ namespace BlockBurgsters
 
         static readonly Color Grass = VoxelKit.Hex("#6FB55E"), Road = VoxelKit.Hex("#4C5260"), Walk = VoxelKit.Hex("#A7ACB8"),
                               Build = VoxelKit.Hex("#D9CBE6"), Park = VoxelKit.Hex("#8FD67A"), Runway = VoxelKit.Hex("#2E3138"),
-                              Concrete = VoxelKit.Hex("#9EA3AD");
+                              Concrete = VoxelKit.Hex("#9EA3AD"), Sea = VoxelKit.Hex("#2FA9D0"), Sand = VoxelKit.Hex("#EED69A");
+
+        // Minicarte tournante (comme dans GTA V) : la flèche du joueur pointe toujours vers le haut,
+        // c'est la carte qui tourne. Elle est recalculée pixel par pixel (fiable, sans shader).
+        Color32[] src; int srcW, srcH;
+        Texture2D mini; Color32[] miniPx;
+        float camYaw;
 
         void Start()
         {
@@ -44,13 +50,13 @@ namespace BlockBurgsters
         {
             var ts = TrafficSystem.I;
             int n = ts != null ? ts.n : 3;
-            float road = ts != null ? ts.road : 10f, block = ts != null ? ts.block : 32f;
-            float pitch = block + road, total = n * pitch + road;
-            xMin = -40f; zMin = -80f;
-            width = total + 130f; height = total + 160f;
+            float road = ts != null ? ts.road : 10f, total = CityGrid.Total;
+            // Toute l'île : la mer, la plage, l'herbe, puis la ville
+            xMin = -150f; zMin = -150f;
+            width = total + 300f; height = total + 300f;
             int W = Mathf.CeilToInt(width), H = Mathf.CeilToInt(height);
             var px = new Color[W * H];
-            for (int i = 0; i < px.Length; i++) px[i] = Grass;
+            for (int i = 0; i < px.Length; i++) px[i] = Sea;
 
             void Fill(float x0, float z0, float x1, float z1, Color c)
             {
@@ -60,31 +66,35 @@ namespace BlockBurgsters
                 for (int x = a0; x < a1; x++) px[y * W + x] = c;
             }
 
-            // La ville : bitume, puis les pâtés (trottoir + bâtiments, ou parc)
+            float m = Island.Margin;
+            Fill(-m - 22f, -m - 22f, total + m + 22f, total + m + 22f, Sand);
+            Fill(-m, -m, total + m, total + m, Grass);
+            // La ville : bitume, puis les pâtés (trottoir + bâtiments, ou parc), de tailles variées
             Fill(0f, 0f, total, total, Road);
             for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
             {
-                float x0 = road + i * pitch, z0 = road + j * pitch;
-                Fill(x0, z0, x0 + block, z0 + block, Walk);
+                Vector3 c0 = CityGrid.Corner(i, j);
+                float x0 = c0.x, z0 = c0.z, bw = CityGrid.BlockW(i), bd = CityGrid.BlockD(j);
+                Fill(x0, z0, x0 + bw, z0 + bd, Walk);
                 bool park = i == n / 2 && j == n / 2;
                 // Les bâtiments : un peu plus foncés au centre-ville
                 float center = 1f - Mathf.Clamp01(new Vector2(i - (n - 1) / 2f, j - (n - 1) / 2f).magnitude / (n * 0.6f));
                 Color b = park ? Park : Color.Lerp(Build, VoxelKit.Hex("#B7A6CC"), center);
-                Fill(x0 + 3f, z0 + 3f, x0 + block - 3f, z0 + block - 3f, b);
+                Fill(x0 + 3f, z0 + 3f, x0 + bw - 3f, z0 + bd - 3f, b);
             }
             // Ligne pointillée au milieu des rues (pour la lisibilité)
             for (int k = 0; k <= n; k++)
             {
-                float c = k * pitch + road / 2f;
+                float cx = CityGrid.X[k], cz = CityGrid.Z[k];
                 for (float t = 0f; t < total; t += 6f)
                 {
-                    Fill(c - 0.4f, t, c + 0.4f, t + 3f, VoxelKit.Hex("#7C8394"));
-                    Fill(t, c - 0.4f, t + 3f, c + 0.4f, VoxelKit.Hex("#7C8394"));
+                    Fill(cx - 0.4f, t, cx + 0.4f, t + 3f, VoxelKit.Hex("#7C8394"));
+                    Fill(t, cz - 0.4f, t + 3f, cz + 0.4f, VoxelKit.Hex("#7C8394"));
                 }
             }
             // L'aérodrome (voir Airfield.Build)
-            float rx = total + 36f, za = pitch + road / 2f;
+            float rx = total + 36f, za = CityGrid.Z[Mathf.Min(1, n)];
             Fill(total - 2f, za - road / 2f, rx - 8f, za + road / 2f, Road);
             Fill(rx + 8f, za - 24f, rx + 38f, za + 24f, Concrete);
             Fill(rx - 8f, -50f, rx + 8f, total + 50f, Runway);
@@ -96,6 +106,8 @@ namespace BlockBurgsters
             map = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             map.SetPixels(px);
             map.Apply();
+            src = map.GetPixels32();
+            srcW = W; srcH = H;
         }
 
         Vector2 UV(Vector3 world) => new Vector2((world.x - xMin) / width, (world.z - zMin) / height);
@@ -134,20 +146,22 @@ namespace BlockBurgsters
             GUI.DrawTexture(new Rect(area.x - 3, area.y - 3, area.width + 6, area.height + 6), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            // Carte orientée nord en haut : un simple morceau du plan autour du joueur.
-            // (L'ancienne version tournée, dessinée avec GL, s'affichait à l'envers dans certains cas.)
+            // La carte tourne avec la caméra : ce qui est devant toi est toujours en haut
+            if (Event.current.type == EventType.Repaint)
+            {
+                camYaw = cam != null ? cam.transform.eulerAngles.y : player.transform.eulerAngles.y;
+                RenderMini(area, me, scale, camYaw);
+            }
             Vector2 center = area.center;
-            const float cs = 1f, sn = 0f;
-            Vector2 uvc = UV(me);
-            float uw = area.width / scale / width, uh = area.height / scale / height;
-            GUI.DrawTextureWithTexCoords(area, map, new Rect(uvc.x - uw / 2f, uvc.y - uh / 2f, uw, uh));
+            float cs = Mathf.Cos(camYaw * Mathf.Deg2Rad), sn = Mathf.Sin(camYaw * Mathf.Deg2Rad);
+            if (mini != null) GUI.DrawTexture(area, mini);
 
             // Points d'intérêt (collés au bord s'ils sont hors de la minicarte)
             Vector2 ToScreen(Vector3 world, out bool inside)
             {
-                float wx = (world.x - me.x) * scale, wz = (world.z - me.z) * scale;
-                float mx = wx, my = -wz;
-                Vector2 s = new Vector2(cs * mx + sn * my, -sn * mx + cs * my);
+                float dx = (world.x - me.x) * scale, dz = (world.z - me.z) * scale;
+                // devant la caméra = vers le haut de l'écran
+                Vector2 s = new Vector2(dx * cs - dz * sn, -(dx * sn + dz * cs));
                 Vector2 half = area.size / 2f - new Vector2(8f, 8f);
                 inside = Mathf.Abs(s.x) <= half.x && Mathf.Abs(s.y) <= half.y;
                 if (!inside)
@@ -188,9 +202,13 @@ namespace BlockBurgsters
                 if (ins) Blip(p, blink ? new Color(0.25f, 0.5f, 1f) : new Color(1f, 0.2f, 0.25f), "", 10f);
             }
 
-            // Le joueur : une flèche blanche dans le sens où il regarde
+            // Le nord, collé au bord de la minicarte
+            Vector2 north = ToScreen(me + new Vector3(0f, 0f, 5000f), out _);
+            Blip(north, new Color(0.15f, 0.15f, 0.2f), "N", 18f);
+
+            // Le joueur : une flèche blanche, presque toujours vers le haut (la carte tourne autour)
             float heading = player.CurrentCar != null ? player.CurrentCar.transform.eulerAngles.y : player.transform.eulerAngles.y;
-            Arrow(center, heading, 16f);
+            Arrow(center, heading - camYaw, 16f);
 
             // Heure et météo
             if (DayNight.I != null)
@@ -199,6 +217,34 @@ namespace BlockBurgsters
                 GUI.color = Color.white;
                 GUI.Label(new Rect(area.x, area.y + 2f, area.width - 6f, 20f), DayNight.I.Clock + (w.Length > 0 ? "  " + w : ""), clock);
             }
+        }
+
+        /// <summary>Recalcule l'image de la minicarte, tournée de « yaw » degrés autour du joueur.</summary>
+        void RenderMini(Rect area, Vector3 me, float scale, float yaw)
+        {
+            if (src == null) return;
+            int w = Mathf.RoundToInt(area.width), h = Mathf.RoundToInt(area.height);
+            if (mini == null || mini.width != w || mini.height != h)
+            {
+                mini = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                miniPx = new Color32[w * h];
+            }
+            float cs = Mathf.Cos(yaw * Mathf.Deg2Rad) / scale, sn = Mathf.Sin(yaw * Mathf.Deg2Rad) / scale;
+            float ox = me.x - xMin, oz = me.z - zMin;
+            Color32 sea = Sea;
+            for (int y = 0; y < h; y++)
+            {
+                float up = y - h / 2f + 0.5f;
+                for (int x = 0; x < w; x++)
+                {
+                    float right = x - w / 2f + 0.5f;
+                    // écran → monde (inverse de la rotation de ToScreen)
+                    int sx = (int)(ox + right * cs + up * sn), sz = (int)(oz - right * sn + up * cs);
+                    miniPx[y * w + x] = sx >= 0 && sz >= 0 && sx < srcW && sz < srcH ? src[sz * srcW + sx] : sea;
+                }
+            }
+            mini.SetPixels32(miniPx);
+            mini.Apply(false);
         }
 
         void DrawBigMap()
