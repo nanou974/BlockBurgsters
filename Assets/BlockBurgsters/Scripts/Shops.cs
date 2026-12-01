@@ -180,6 +180,8 @@ namespace BlockBurgsters
         {
             "petoche" => "Pétoche (guimbarde)",
             "taxi" => "Taxi",
+            "moto" => "Zigzag (moto)",
+            "velo" => "Pédalo (vélo)",
             _ => "Fulmina (sportive)",
         };
 
@@ -189,6 +191,8 @@ namespace BlockBurgsters
             {
                 case "taxi": return CarFactory.CreateTaxi(pos, yaw);
                 case "petoche": return CarFactory.CreateOldCar(pos, yaw, paint);
+                case "moto": return CarFactory.CreateMoto(pos, yaw, paint);
+                case "velo": return CarFactory.CreateBicycle(pos, yaw, paint);
                 default: return CarFactory.CreateSportsCar(pos, yaw, paint);
             }
         }

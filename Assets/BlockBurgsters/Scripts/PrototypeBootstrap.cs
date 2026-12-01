@@ -31,6 +31,9 @@ namespace BlockBurgsters
             SetupLighting();
             var city = new GameObject("Blockburg").transform;
             CityTerrain.Amplitude = hills;
+            float pitch = blockSize + roadWidth;
+            float total = blocksPerSide * pitch + roadWidth;
+            CityTerrain.SetFlatZone(Airfield.FlatZone(total));   // la piste de l'aérodrome est plate
             var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
             builder.Build();
 
@@ -40,6 +43,12 @@ namespace BlockBurgsters
             float parkX = roadWidth * 0.5f + 4f;
             CarFactory.CreateSportsCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 4f), 0.6f), 0f);
             CarFactory.CreateOldCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 12f), 0.6f), 0f);
+            // …sa moto et son vélo un peu plus loin
+            CarFactory.CreateMoto(CityTerrain.OnGround(new Vector3(parkX + 0.4f, 0f, roadWidth + 16.5f), 0.6f), 0f);
+            CarFactory.CreateBicycle(CityTerrain.OnGround(new Vector3(parkX + 0.5f, 0f, roadWidth + 27f), 0.6f), 0f);
+
+            // L'aérodrome, à l'est de la ville : avions et hélicoptère
+            Airfield.Build(city, total, roadWidth, pitch);
 
             // La vie de la ville : feux, voitures PNJ, passants
             var traffic = gameObject.AddComponent<TrafficSystem>();

@@ -8,7 +8,7 @@ namespace BlockBurgsters
     /// La carrosserie laisse des passages de roue : le bas de caisse s'arrête
     /// autour des roues, et le haut de caisse passe au-dessus.
     /// </summary>
-    public static class CarFactory
+    public static partial class CarFactory
     {
         /// <summary>« La Fulmina » : petite sportive rose bonbon, rapide et nerveuse.</summary>
         public static CarController CreateSportsCar(Vector3 position, float yaw, Color? paint = null)

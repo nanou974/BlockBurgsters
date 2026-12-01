@@ -7,10 +7,48 @@ namespace BlockBurgsters
     /// Conduite « arcade » simple : accélérer, freiner, tourner, frein à main.
     /// Pas de vraie simulation de roues, pour que ce soit facile à régler.
     /// </summary>
+    /// <summary>Type de véhicule : chacun se pilote à sa façon (voir CarController).</summary>
+    public enum VehicleKind { Car, Bike, Bicycle, Heli, Plane }
+
     [RequireComponent(typeof(Rigidbody))]
     public class CarController : MonoBehaviour
     {
         public static readonly List<CarController> All = new List<CarController>();
+
+        [Header("Type de véhicule")]
+        public VehicleKind kind = VehicleKind.Car;
+        [Tooltip("Moto / vélo : tout ce qui penche dans les virages (cadre, roues et pilote).")]
+        public Transform leanRoot;
+        public Transform rotor, tailRotor, propeller;
+        [Header("Vol (hélicoptère, avion)")]
+        public float heliSpeed = 40f;          // m/s en avant à fond (~145 km/h)
+        public float climbSpeed = 9f;          // m/s de montée
+        public float takeoffSpeed = 26f;       // avion : vitesse où il vole tout seul (~95 km/h)
+        public float stallSpeed = 18f;         // en dessous, il retombe
+
+        public bool IsAircraft => kind == VehicleKind.Heli || kind == VehicleKind.Plane;
+        public bool IsTwoWheeler => kind == VehicleKind.Bike || kind == VehicleKind.Bicycle;
+        /// <summary>Où s'assoit le pilote (le cadre qui penche, pour une moto ou un vélo).</summary>
+        public Transform SeatParent => leanRoot != null ? leanRoot : transform;
+        /// <summary>Puissance du moteur ou des pales (0..1), pour le son des avions et hélicoptères.</summary>
+        public float EnginePower { get; private set; }
+        /// <summary>Avion : position de la manette des gaz (0..1).</summary>
+        public float ThrottleLever { get; private set; }
+        public bool Wrecked { get; private set; }
+        public float WheelSpinAngle => wheelSpin;
+        /// <summary>Hauteur au-dessus du sol (ou d'un toit).</summary>
+        public float Altitude
+        {
+            get
+            {
+                if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out RaycastHit h, 500f, ~0, QueryTriggerInteraction.Ignore))
+                    return Mathf.Max(0f, h.distance - 0.5f);
+                return 500f;
+            }
+        }
+        float heading, lean;
+        bool grounded;
+        public bool Grounded => grounded;
 
         [Header("Moteur")]
         public float maxSpeed = 28f;          // m/s (environ 100 km/h)
@@ -64,7 +102,7 @@ namespace BlockBurgsters
         [HideInInspector] public bool aiHorn;
         public bool IsAI => driver == null && ai != null;
         /// <summary>Le moteur tourne : quelqu'un (joueur ou PNJ) est au volant.</summary>
-        public bool EngineOn => driver != null || ai != null;
+        public bool EngineOn => !Wrecked && (driver != null || ai != null);
         /// <summary>Appui sur l'accélérateur (0..1), joueur ou PNJ.</summary>
         public float Throttle => driver != null ? Mathf.Clamp01(Mathf.Abs(BBInput.Drive))
                                : ai != null ? Mathf.Clamp01(aiInput.y) : 0f;
@@ -85,6 +123,8 @@ namespace BlockBurgsters
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.centerOfMass = new Vector3(0, -0.4f, 0); // centre de gravité bas = ne se retourne pas
         }
+
+        void Start() { heading = transform.eulerAngles.y; }
 
         void OnEnable() { All.Add(this); }
         void OnDisable() { All.Remove(this); }
@@ -162,7 +202,21 @@ namespace BlockBurgsters
 
         void Update()
         {
-            if (driver != null && BBInput.ResetPressed) Flip();
+            // Pales et hélice
+            if (rotor != null) rotor.Rotate(0f, EnginePower * 1300f * Time.deltaTime, 0f, Space.Self);
+            if (tailRotor != null) tailRotor.Rotate(EnginePower * 2200f * Time.deltaTime, 0f, 0f, Space.Self);
+            if (propeller != null) propeller.Rotate(0f, 0f, EnginePower * 1800f * Time.deltaTime, Space.Self);
+            if (Wrecked) return;
+            // Moto / vélo : on penche dans les virages
+            if (leanRoot != null)
+            {
+                float fwd = Vector3.Dot(rb.linearVelocity, transform.forward);
+                float steer = driver != null ? BBInput.Move.x : 0f;
+                float target = -steer * Mathf.Clamp01(Mathf.Abs(fwd) / 10f) * 32f;
+                lean = Mathf.Lerp(lean, target, 5f * Time.deltaTime);
+                leanRoot.localRotation = Quaternion.Euler(0f, 0f, lean);
+            }
+            if (driver != null && BBInput.ResetPressed && !IsAircraft) Flip();
 
             // Animation des roues
             float forwardSpeed = Vector3.Dot(rb.linearVelocity, transform.forward);
@@ -197,6 +251,13 @@ namespace BlockBurgsters
         // au lieu de s'arrêter net. Les arbres et les murs, eux, arrêtent la voiture.
         void OnCollisionEnter(Collision collision)
         {
+            // Avion ou hélicoptère : un choc un peu violent, et c'est l'explosion
+            if (IsAircraft && !Wrecked && collision.relativeVelocity.magnitude > (kind == VehicleKind.Plane ? 14f : 10f)
+                && collision.collider.GetComponentInParent<Pedestrian>() == null)
+            {
+                Explode();
+                return;
+            }
             var breakable = collision.collider.GetComponentInParent<Breakable>();
             if (breakable == null)
             {
@@ -221,8 +282,28 @@ namespace BlockBurgsters
         {
             lastVelocity = rb.linearVelocity;
             IsBurningOut = false;
-            // Suspension : 4 « ressorts » invisibles qui maintiennent la voiture au-dessus du sol.
-            // Ça permet de monter sur les trottoirs sans se bloquer.
+            if (Wrecked) { EnginePower = Mathf.MoveTowards(EnginePower, 0f, Time.fixedDeltaTime * 0.3f); return; }
+            if (kind == VehicleKind.Heli) { HeliPhysics(); return; }
+            if (kind == VehicleKind.Plane) { PlanePhysics(); return; }
+            EnginePower = EngineOn ? 1f : 0f;
+
+            int contacts = Suspension();
+            grounded = contacts > 0;
+            if (contacts == 0)
+            {
+                // en l'air : pas de contrôle (une moto reste quand même droite)
+                if (IsTwoWheeler) rb.MoveRotation(Upright(rb.rotation));
+                return;
+            }
+            CarPhysics();
+        }
+
+        /// <summary>
+        /// Suspension : 4 « ressorts » invisibles qui maintiennent le véhicule au-dessus du sol.
+        /// Ça permet de monter sur les trottoirs sans se bloquer. Renvoie le nombre de ressorts qui touchent.
+        /// </summary>
+        int Suspension()
+        {
             int contacts = 0;
             for (int i = 0; i < 4; i++)
             {
@@ -239,8 +320,21 @@ namespace BlockBurgsters
                     rb.AddForceAtPosition(transform.up * Mathf.Max(0f, force), origin);
                 }
             }
-            if (contacts == 0) return; // en l'air : pas de contrôle
+            return contacts;
+        }
 
+        /// <summary>Garde une moto ou un vélo droit (sans roulis) : c'est le visuel qui penche.</summary>
+        Quaternion Upright(Quaternion r)
+        {
+            Vector3 f = r * Vector3.forward;
+            if (Mathf.Abs(f.y) > 0.98f) return r;
+            Quaternion target = Quaternion.LookRotation(f, Vector3.up);
+            rb.angularVelocity -= f * Vector3.Dot(rb.angularVelocity, f);
+            return Quaternion.Slerp(r, target, 0.5f);
+        }
+
+        void CarPhysics()
+        {
             Vector2 input = driver != null ? new Vector2(BBInput.Move.x, BBInput.Drive) : IsAI ? aiInput : Vector2.zero;
             bool handbrake = driver != null && BBInput.Brake;
             Vector3 v = rb.linearVelocity;
@@ -249,7 +343,7 @@ namespace BlockBurgsters
 
             // Burn : accélérateur + frein ensemble. La voiture reste sur place,
             // les roues arrière patinent et on peut la faire pivoter sur elle-même.
-            bool burnout = driver != null && BBInput.Burnout;
+            bool burnout = driver != null && BBInput.Burnout && kind != VehicleKind.Bicycle;
             IsBurningOut = burnout;
             if (burnout)
             {
@@ -318,8 +412,163 @@ namespace BlockBurgsters
             float speedFactor = Mathf.Clamp(forwardSpeed / 8f, -1f, 1f);
             float turn = input.x * steerAngle * speedFactor * dt;
             if (handbrake) turn *= 1.4f;
-            rb.MoveRotation(rb.rotation * Quaternion.Euler(0, turn, 0));
+            Quaternion next = rb.rotation * Quaternion.Euler(0, turn, 0);
+            if (IsTwoWheeler) next = Upright(next);
+            rb.MoveRotation(next);
         }
+
+        // ---------------- Hélicoptère ----------------
+
+        /// <summary>
+        /// Pilotage arcade : RT / Espace monter, LT / Ctrl descendre, stick gauche avant / arrière pour avancer
+        /// (l'hélico penche), gauche / droite pour tourner. Les pales mettent ~3 s à prendre leur vitesse.
+        /// </summary>
+        void HeliPhysics()
+        {
+            float dt = Time.fixedDeltaTime;
+            bool on = driver != null;
+            EnginePower = Mathf.MoveTowards(EnginePower, on ? 1f : 0f, dt * (on ? 0.35f : 0.12f));
+            int contacts = Suspension();
+            grounded = contacts > 0;
+            Vector2 mv = on ? Vector2.ClampMagnitude(BBInput.Move, 1f) : Vector2.zero;
+            float lift = on ? BBInput.Lift : 0f;
+            bool flying = EnginePower > 0.85f && (!grounded || lift > 0.05f);
+
+            if (flying)
+            {
+                rb.AddForce(-Physics.gravity, ForceMode.Acceleration);   // les pales portent l'appareil
+                Vector3 flatFwd = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;
+                Vector3 target = flatFwd * mv.y * heliSpeed + Vector3.up * lift * climbSpeed;
+                if (grounded && lift < 0.05f) target.y = Mathf.Min(target.y, 0f);
+                rb.linearVelocity = Vector3.MoveTowards(rb.linearVelocity, target, 14f * dt);
+                heading += mv.x * 75f * dt;
+            }
+            else if (grounded)
+            {
+                // Posé : il ne glisse pas
+                Vector3 v = rb.linearVelocity;
+                rb.linearVelocity = Vector3.MoveTowards(v, Vector3.up * Mathf.Min(0f, v.y), 10f * dt);
+                if (on) heading += mv.x * 30f * dt * EnginePower;
+            }
+            else if (EnginePower > 0.3f)
+            {
+                // Pales qui ralentissent : on descend en autorotation
+                rb.AddForce(-Physics.gravity * EnginePower * 0.8f, ForceMode.Acceleration);
+            }
+
+            // Assiette : il penche vers l'avant pour avancer et dans les virages
+            Vector3 flatV = rb.linearVelocity; flatV.y = 0f;
+            float fwdSpeed = Vector3.Dot(flatV, Quaternion.Euler(0f, heading, 0f) * Vector3.forward);
+            float pitch = grounded && !flying ? 0f : Mathf.Clamp(fwdSpeed / heliSpeed, -1f, 1f) * 16f + mv.y * 6f;
+            float roll = grounded && !flying ? 0f : -mv.x * 12f * Mathf.Clamp01(Mathf.Abs(fwdSpeed) / 8f + 0.3f);
+            Quaternion wanted = Quaternion.Euler(pitch, heading, roll);
+            if (grounded && !flying)
+            {
+                // Au sol, on suit la pente
+                Vector3 f = Vector3.ProjectOnPlane(Quaternion.Euler(0f, heading, 0f) * Vector3.forward, transform.up);
+                wanted = Quaternion.LookRotation(f, transform.up);
+            }
+            rb.MoveRotation(Quaternion.Slerp(rb.rotation, wanted, 4f * dt));
+            rb.angularVelocity = Vector3.zero;
+            KeepInsideWorld();
+        }
+
+        // ---------------- Avion ----------------
+
+        /// <summary>
+        /// Pilotage arcade : RT / Espace remettent des gaz, LT / Ctrl en retirent (au sol, à gaz coupés : frein).
+        /// Stick gauche : avant = piquer, arrière = cabrer, gauche / droite = s'incliner et virer.
+        /// Au sol, gauche / droite font rouler l'avion. Il décolle tout seul au-delà de ~95 km/h en tirant le stick.
+        /// </summary>
+        void PlanePhysics()
+        {
+            float dt = Time.fixedDeltaTime;
+            bool on = driver != null;
+            float lever = BBInput.Lift;
+            if (on) ThrottleLever = Mathf.Clamp01(ThrottleLever + lever * 0.6f * dt);
+            else ThrottleLever = Mathf.MoveTowards(ThrottleLever, 0f, 0.5f * dt);
+            EnginePower = Mathf.MoveTowards(EnginePower, on ? 0.25f + 0.75f * ThrottleLever : 0f, dt * 0.8f);
+            int contacts = Suspension();
+            grounded = contacts > 0;
+            Vector2 mv = on ? Vector2.ClampMagnitude(BBInput.Move, 1f) : Vector2.zero;
+
+            Vector3 v = rb.linearVelocity;
+            float speed = Vector3.Dot(v, transform.forward);
+            float target = ThrottleLever * maxSpeed * (on ? 1f : 0f);
+            speed = Mathf.MoveTowards(speed, target, (speed < target ? acceleration : 2.5f) * dt);
+            speed += Vector3.Dot(Physics.gravity, transform.forward) * 0.5f * dt;   // en montée on perd de la vitesse
+            float liftF = Mathf.Clamp01((speed - stallSpeed) / (takeoffSpeed - stallSpeed));
+            rb.AddForce(-Physics.gravity * liftF, ForceMode.Acceleration);
+
+            if (grounded && (liftF < 0.95f || mv.y >= -0.1f) && transform.forward.y < 0.15f)
+            {
+                // Au sol : comme une voiture
+                if (on && ThrottleLever <= 0.01f && lever < -0.2f) speed = Mathf.MoveTowards(speed, 0f, 10f * dt);
+                if (!on) speed = Mathf.MoveTowards(speed, 0f, 6f * dt);
+                Vector3 side = Vector3.Project(v, transform.right) * (1f - 6f * dt);
+                float vertical = Vector3.Dot(v, transform.up);
+                rb.linearVelocity = transform.forward * speed + side + transform.up * vertical;
+                rb.AddForce(-Vector3.Project(Physics.gravity, transform.right), ForceMode.Acceleration);
+                float turn = mv.x * 45f * Mathf.Clamp01(Mathf.Abs(speed) / 3f) * dt;
+                // Tirer sur le stick lance la rotation pour décoller
+                float rotate = liftF > 0.8f && mv.y < -0.1f ? mv.y * 30f * dt : 0f;
+                rb.MoveRotation(rb.rotation * Quaternion.Euler(rotate, turn, 0f));
+                rb.angularVelocity = Vector3.zero;
+            }
+            else
+            {
+                // En vol : la vitesse suit le nez de l'avion (sauf s'il décroche)
+                Vector3 aligned = transform.forward * speed;
+                Vector3 slip = Vector3.Project(v - aligned, Vector3.up) * (1f - liftF);
+                rb.linearVelocity = Vector3.Lerp(v, aligned + slip, 3f * dt);
+                float pitchD = mv.y * 55f * dt;
+                float rollD = -mv.x * 110f * dt;
+                float bank = transform.right.y;   // > 0 : incliné à gauche
+                if (Mathf.Abs(mv.x) < 0.1f) rollD -= bank * 50f * dt;   // il revient à plat tout seul
+                rb.MoveRotation(Quaternion.Euler(0f, -bank * 55f * dt, 0f) * rb.rotation * Quaternion.Euler(pitchD, 0f, rollD));
+                rb.angularVelocity = Vector3.zero;
+            }
+            KeepInsideWorld();
+        }
+
+        /// <summary>Les engins volants ne partent pas au bout du monde : au-delà de la limite, ils sont repoussés.</summary>
+        void KeepInsideWorld()
+        {
+            if (WorldCenter == null) return;
+            Vector3 d = transform.position - WorldCenter.Value; d.y = 0f;
+            if (d.magnitude > WorldRadius)
+            {
+                Vector3 back = -d.normalized;
+                rb.AddForce(back * 6f, ForceMode.Acceleration);
+                if (kind == VehicleKind.Heli) heading = Mathf.MoveTowardsAngle(heading, Quaternion.LookRotation(back).eulerAngles.y, 40f * Time.fixedDeltaTime);
+                else rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(back, Vector3.up), 25f * Time.fixedDeltaTime));
+            }
+            if (transform.position.y > 400f) rb.AddForce(Vector3.down * 8f, ForceMode.Acceleration);
+        }
+
+        /// <summary>Centre et rayon de la zone où l'on peut voler.</summary>
+        public static Vector3? WorldCenter;
+        public static float WorldRadius = 450f;
+
+        // ---------------- Explosion ----------------
+
+        /// <summary>Le véhicule explose : épave noircie, dégâts autour, le pilote est éjecté.</summary>
+        public void Explode()
+        {
+            if (Wrecked) return;
+            Wrecked = true;
+            if (driver != null) driver.EjectFromVehicle(true);
+            driver = null;
+            if (ai != null) ai.Crash(transform.position);
+            Explosion.Spawn(rb.worldCenterOfMass, 8f, 1f, null);
+            var burnt = VoxelKit.Solid(VoxelKit.Hex("#1E1B1A"), 0.05f);
+            foreach (var r in GetComponentsInChildren<Renderer>())
+                if (r.GetComponentInParent<PlayerController>() == null) r.sharedMaterial = burnt;
+            Fire.Attach(transform, rb.centerOfMass + Vector3.up * 0.6f, 25f);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay() { WorldCenter = null; }
 
         /// <summary>Remet la voiture sur ses roues (touche R).</summary>
         public void Flip()
