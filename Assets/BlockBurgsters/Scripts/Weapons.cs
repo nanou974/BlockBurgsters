@@ -27,19 +27,19 @@ namespace BlockBurgsters
             new WeaponDef { id = "poings", name = "Poings", desc = "Gratuit, toujours sur soi", melee = true },
             new WeaponDef { id = "couteau", name = "Couteau « Tranche-Bloc »", desc = "Discret et mortel au corps à corps", price = 90, melee = true, damage = 55f },
             new WeaponDef { id = "batte", name = "Batte « Cogne-Bloc »", desc = "Frappe plus fort que les poings", price = 150, melee = true, damage = 45f },
-            new WeaponDef { id = "petoire", name = "Pistolet « Pétoire 9 »", desc = "Précis, coup par coup", price = 400, ammoPrice = 40, ammoPack = 12,
+            new WeaponDef { id = "petoire", name = "Pistolet « Pétoire 9 »", desc = "Précis, coup par coup", price = 400, ammoPrice = 40, ammoPack = 60,
                             damage = 34f, fireDelay = 0.28f, range = 60f, spread = 0.6f, sound = "arme_pistolet" },
-            new WeaponDef { id = "arrosoir", name = "Mitraillette « Arrosoir »", desc = "Tir en rafale, peu précise", price = 1200, ammoPrice = 90, ammoPack = 30,
+            new WeaponDef { id = "arrosoir", name = "Mitraillette « Arrosoir »", desc = "Tir en rafale, peu précise", price = 1200, ammoPrice = 90, ammoPack = 150,
                             damage = 16f, fireDelay = 0.085f, range = 45f, spread = 2.5f, automatic = true, twoHanded = true, sound = "arme_mitraillette" },
-            new WeaponDef { id = "grosbruit", name = "Fusil à pompe « Gros Bruit »", desc = "Dévastateur de près", price = 900, ammoPrice = 80, ammoPack = 8,
+            new WeaponDef { id = "grosbruit", name = "Fusil à pompe « Gros Bruit »", desc = "Dévastateur de près", price = 900, ammoPrice = 80, ammoPack = 40,
                             damage = 14f, pellets = 8, fireDelay = 0.85f, range = 25f, spread = 6f, twoHanded = true, sound = "arme_pompe" },
-            new WeaponDef { id = "pavepave", name = "Fusil d'assaut « Pavé-Pavé »", desc = "Rafales précises, longue portée", price = 2500, ammoPrice = 120, ammoPack = 30,
+            new WeaponDef { id = "pavepave", name = "Fusil d'assaut « Pavé-Pavé »", desc = "Rafales précises, longue portée", price = 2500, ammoPrice = 120, ammoPack = 150,
                             damage = 26f, fireDelay = 0.11f, range = 90f, spread = 1.2f, automatic = true, twoHanded = true, sound = "arme_fusil" },
-            new WeaponDef { id = "longuevue", name = "Fusil de précision « Longue-Vue »", desc = "Lunette x6, une balle suffit", price = 3500, ammoPrice = 150, ammoPack = 5,
+            new WeaponDef { id = "longuevue", name = "Fusil de précision « Longue-Vue »", desc = "Lunette x6, une balle suffit", price = 3500, ammoPrice = 150, ammoPack = 25,
                             damage = 160f, fireDelay = 1.25f, range = 260f, spread = 0.03f, twoHanded = true, scoped = true, sound = "arme_sniper" },
-            new WeaponDef { id = "grospetard", name = "Lance-roquettes « Gros Pétard »", desc = "Fait sauter les voitures", price = 6000, ammoPrice = 400, ammoPack = 2,
+            new WeaponDef { id = "grospetard", name = "Lance-roquettes « Gros Pétard »", desc = "Fait sauter les voitures", price = 6000, ammoPrice = 400, ammoPack = 8,
                             damage = 0f, fireDelay = 1.6f, range = 220f, spread = 0.4f, twoHanded = true, rocket = true, blast = 7f, sound = "roquette", ammoName = "roquettes" },
-            new WeaponDef { id = "petardcube", name = "Grenades « Pétard-Cube »", desc = "À lancer, explose au bout de 3 s", price = 300, ammoPrice = 200, ammoPack = 3,
+            new WeaponDef { id = "petardcube", name = "Grenades « Pétard-Cube »", desc = "À lancer, explose au bout de 3 s", price = 300, ammoPrice = 200, ammoPack = 10,
                             damage = 0f, fireDelay = 0.9f, range = 30f, thrown = true, blast = 6f, ammoName = "grenades" },
         };
 
@@ -83,6 +83,14 @@ namespace BlockBurgsters
         public static void Load()
         {
             Wallet.Set(PlayerPrefs.GetInt(Key + "money", StartMoney));
+            // Cadeau de test demandé par Gianny : 100 000 $ une seule fois, pour essayer toutes les armes
+            if (PlayerPrefs.GetInt(Key + "cadeau_100k", 0) == 0)
+            {
+                Wallet.Set(Wallet.Money + 100000);
+                PlayerPrefs.SetInt(Key + "cadeau_100k", 1);
+                PlayerPrefs.SetInt(Key + "money", Wallet.Money);
+                PlayerPrefs.Save();
+            }
             Inventory.Owned.Clear(); Inventory.Owned.Add("poings");
             foreach (var id in PlayerPrefs.GetString(Key + "weapons", "").Split(','))
                 if (id.Length > 0) Inventory.Owned.Add(id);
