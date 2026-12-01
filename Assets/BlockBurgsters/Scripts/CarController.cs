@@ -35,6 +35,40 @@ namespace BlockBurgsters
         /// <summary>Avion : position de la manette des gaz (0..1).</summary>
         public float ThrottleLever { get; private set; }
         public bool Wrecked { get; private set; }
+
+        // ---------- Dégâts : fumée noire, puis feu, puis explosion ----------
+        public float health = 100f;
+        Transform lastAttacker;
+        float burnUntil = -1f, damageSmoke;
+        Fire burning;
+        /// <summary>Le moteur est en feu : l'explosion approche.</summary>
+        public bool OnFire => burnUntil >= 0f && !Wrecked;
+
+        /// <summary>Balles, explosions, gros chocs. À 0, le véhicule prend feu et explose quelques secondes plus tard.</summary>
+        public void TakeDamage(float amount, Transform source)
+        {
+            if (Wrecked || amount <= 0f) return;
+            if (source != null) lastAttacker = source;
+            health -= amount;
+            if (health > 0f || burnUntil >= 0f) return;
+            health = 0f;
+            if (IsAircraft || amount > 120f) { Explode(); return; }   // gros souffle : tout de suite
+            burnUntil = Time.time + Random.Range(3.5f, 5f);
+            burning = Fire.Attach(transform, EngineSpot, 30f);
+        }
+
+        Vector3 EngineSpot => IsTwoWheeler ? new Vector3(0f, 0.6f, 0.2f) : new Vector3(0f, 0.95f, 1.3f);
+
+        void UpdateDamage()
+        {
+            if (health < 40f && (damageSmoke -= Time.deltaTime) <= 0f)
+            {
+                damageSmoke = health < 20f ? 0.06f : 0.15f;
+                float dark = Mathf.Clamp01(health / 40f) * 0.45f;
+                TireSmoke.Spawn(transform.TransformPoint(EngineSpot), new Color(dark, dark, dark + 0.02f), 1.2f);
+            }
+            if (burnUntil >= 0f && Time.time >= burnUntil) Explode();
+        }
         public float WheelSpinAngle => wheelSpin;
         /// <summary>Hauteur au-dessus du sol (ou d'un toit).</summary>
         public float Altitude
@@ -216,6 +250,7 @@ namespace BlockBurgsters
             if (tailRotor != null) tailRotor.Rotate(EnginePower * 2200f * Time.deltaTime, 0f, 0f, Space.Self);
             if (propeller != null) propeller.Rotate(0f, 0f, EnginePower * 1800f * Time.deltaTime, Space.Self);
             if (Wrecked) return;
+            UpdateDamage();
             // Moto / vélo : on penche dans les virages
             if (leanRoot != null)
             {
@@ -289,6 +324,7 @@ namespace BlockBurgsters
                     ai.Crash(collision.contactCount > 0 ? collision.GetContact(0).point : transform.position);
                 if (impact > 10f) Pedestrian.Spectacle(transform.position, 22f);
                 // Gros choc au volant : le joueur est secoué (et blessé)
+                if (impact > 12f && !IsAircraft) TakeDamage((impact - 12f) * 2.5f, driver != null ? driver.transform : null);
                 if (driver != null && impact > 18f && PlayerHealth.I != null)
                     PlayerHealth.I.Damage((impact - 18f) * 4f, transform.position);
                 if (impact > 3f)
@@ -584,7 +620,14 @@ namespace BlockBurgsters
             if (driver != null) driver.EjectFromVehicle(true);   // l'explosion juste après le blesse
             driver = null;
             if (ai != null) ai.Crash(transform.position);
-            Explosion.Spawn(rb.worldCenterOfMass, 8f, 1f, null);
+            if (burning != null) Destroy(burning.gameObject);
+            if (!IsAircraft)
+            {
+                // La voiture saute en l'air en tournoyant
+                rb.AddForce(Vector3.up * rb.mass * 7f, ForceMode.Impulse);
+                rb.AddTorque(Random.onUnitSphere * rb.mass * 3f, ForceMode.Impulse);
+            }
+            Explosion.Spawn(rb.worldCenterOfMass, 8f, 1f, lastAttacker);
             var burnt = VoxelKit.Solid(VoxelKit.Hex("#1E1B1A"), 0.05f);
             foreach (var r in GetComponentsInChildren<Renderer>())
                 if (r.GetComponentInParent<PlayerController>() == null) r.sharedMaterial = burnt;

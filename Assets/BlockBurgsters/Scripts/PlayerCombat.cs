@@ -66,6 +66,7 @@ namespace BlockBurgsters
             HoldingGun = w.IsGun && pc.CurrentCar == null;
             Aiming = can && !WheelOpen && w.IsGun && BBInput.AimHeld && !pc.IsAttacking;
             ThirdPersonCamera.Aiming = Aiming;
+            ThirdPersonCamera.Scoped = Aiming && w.scoped;
             AimSlow = Aiming;
 
             if (can && !WheelOpen && w.IsGun) HandleFire(w);
@@ -110,6 +111,7 @@ namespace BlockBurgsters
         {
             if (WheelOpen) { WheelOpen = false; Time.timeScale = 1f; Time.fixedDeltaTime = savedFixedDelta; }
             ThirdPersonCamera.Aiming = false;
+            ThirdPersonCamera.Scoped = false;
             AimSlow = false;
         }
 
@@ -147,7 +149,7 @@ namespace BlockBurgsters
             held = WeaponModels.Build(id, pc.rightElbow);
             held.transform.localPosition = new Vector3(0f, -0.32f, 0.04f);
             // Canon dans le prolongement de l'avant-bras ; la batte un peu inclinée vers l'avant
-            held.transform.localRotation = Quaternion.Euler(id == "batte" ? 60f : 90f, 0f, 0f);
+            held.transform.localRotation = Quaternion.Euler(id == "batte" ? 60f : id == "couteau" ? 75f : 90f, 0f, 0f);
         }
 
         Vector3 Muzzle
@@ -269,6 +271,31 @@ namespace BlockBurgsters
             if (hipAimDir.sqrMagnitude > 0.01f) hipAimDir.Normalize();
 
             Vector3 baseDir = (aimPoint - muzzle).normalized;
+            if (w.thrown)
+            {
+                // Grenade : lancée en cloche vers le point visé (plus fort si c'est loin)
+                Vector3 from = transform.position + Vector3.up * 1.7f + transform.forward * 0.4f;
+                Vector3 flat = aimPoint - from; float up = flat.y; flat.y = 0f;
+                float dist = Mathf.Clamp(flat.magnitude, 4f, w.range);
+                Vector3 dirFlat = flat.sqrMagnitude > 0.01f ? flat.normalized : transform.forward;
+                float speed = Mathf.Sqrt(dist * 20f) * 0.75f;
+                Vector3 vel = dirFlat * speed + Vector3.up * (speed * 0.75f + Mathf.Clamp(up, -3f, 6f) * 0.5f);
+                Grenade.Throw(from, vel, transform, w.blast);
+                var whoosh = SoundBank.Rec("coup_air");
+                if (whoosh != null) SoundBank.PlayAt(whoosh, from, 0.6f, 0.8f, 0.4f);
+                return;
+            }
+            if (w.rocket)
+            {
+                Rocket.Launch(muzzle + baseDir * 0.2f, baseDir, transform, w.blast);
+                MuzzleFlash(muzzle, baseDir);
+                var launch = SoundBank.Rec(w.sound);
+                if (launch != null) SoundBank.PlayAt(launch, muzzle, 1f, Random.Range(0.95f, 1.05f), 0.25f);
+                if (cam != null) cam.Shake(0.35f);
+                Pedestrian.Gunshot(muzzle, transform);
+                Wanted.OnGunshot(muzzle);
+                return;
+            }
             for (int k = 0; k < w.pellets; k++)
             {
                 Vector3 dir = Quaternion.AngleAxis(Random.Range(0f, spread), Random.onUnitSphere) * baseDir;
@@ -317,6 +344,7 @@ namespace BlockBurgsters
             var car = hit.collider.GetComponentInParent<CarController>();
             if (car != null)
             {
+                car.TakeDamage(w.damage * 0.35f, transform);
                 var rb = car.GetComponent<Rigidbody>();
                 if (rb != null) rb.AddForceAtPosition(dir * w.damage * 6f, hit.point, ForceMode.Impulse);
                 if (car.ai != null)
@@ -378,13 +406,52 @@ namespace BlockBurgsters
         // =============== Affichage ===============
 
         GUIStyle wheelLabel, wheelSmall;
+        static Texture2D scopeTex;
+
+        void DrawScope()
+        {
+            if (scopeTex == null)
+            {
+                // Disque transparent au centre, noir autour (bord doux)
+                const int S = 256;
+                scopeTex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float d = new Vector2(x - S / 2f + 0.5f, y - S / 2f + 0.5f).magnitude / (S / 2f);
+                    scopeTex.SetPixel(x, y, new Color(0f, 0f, 0f, Mathf.Clamp01((d - 0.94f) / 0.04f)));
+                }
+                scopeTex.Apply();
+            }
+            float size = Screen.height * 0.95f;
+            float cx = Screen.width / 2f, cy = Screen.height / 2f;
+            var r = new Rect(cx - size / 2f, cy - size / 2f, size, size);
+            GUI.color = Color.black;
+            GUI.DrawTexture(new Rect(0, 0, r.x + 1, Screen.height), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(r.xMax - 1, 0, Screen.width - r.xMax + 1, Screen.height), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, r.y + 1), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, r.yMax - 1, Screen.width, Screen.height - r.yMax + 1), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.DrawTexture(r, scopeTex);
+            GUI.color = new Color(0f, 0f, 0f, 0.85f);
+            GUI.DrawTexture(new Rect(r.x, cy - 1, size, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cx - 1, r.y, 2, size), Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 0.2f, 0.2f, 0.9f);
+            GUI.DrawTexture(new Rect(cx - 2, cy - 2, 4, 4), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+        }
 
         void OnGUI()
         {
             var w = Inventory.CurrentDef;
 
+            // Lunette du fusil de précision : cercle noir autour, croix fine
+            if (Aiming && w.scoped)
+            {
+                DrawScope();
+            }
             // Réticule en visée
-            if (Aiming)
+            else if (Aiming)
             {
                 float cx = Screen.width / 2f, cy = Screen.height / 2f;
                 GUI.color = new Color(1f, 1f, 1f, 0.9f);
@@ -414,7 +481,7 @@ namespace BlockBurgsters
             if (!WheelOpen) return;
             int n = wheelItems.Count;
             Vector2 c = new Vector2(Screen.width / 2f, Screen.height / 2f);
-            float radius = Mathf.Min(Screen.height * 0.26f, 210f);
+            float radius = Mathf.Min(Screen.height * 0.36f, Mathf.Max(150f, 70f + n * 22f));
             GUI.color = new Color(0f, 0f, 0f, 0.45f);
             GUI.DrawTexture(new Rect(c.x - radius - 90, c.y - radius - 60, (radius + 90) * 2, (radius + 60) * 2), Texture2D.whiteTexture);
             GUI.color = Color.white;
@@ -432,7 +499,7 @@ namespace BlockBurgsters
                 wheelSmall.normal.textColor = hover ? new Color(0.15f, 0.15f, 0.15f) : new Color(0.75f, 0.78f, 0.85f);
                 GUI.Label(new Rect(r.x + 4, r.y + 4, r.width - 8, 44), wd.name, wheelLabel);
                 GUI.Label(new Rect(r.x, r.y + 48, r.width, 22),
-                          wd.IsGun ? Inventory.AmmoOf(wd.id) + " balles" : wd.id == "poings" ? "à mains nues" : "corps à corps", wheelSmall);
+                          wd.IsGun ? Inventory.AmmoOf(wd.id) + " " + wd.ammoName : wd.id == "poings" ? "à mains nues" : "corps à corps", wheelSmall);
             }
             var hint = new GUIStyle(wheelSmall) { fontSize = 15 };
             hint.normal.textColor = Color.white;

@@ -72,6 +72,9 @@ namespace BlockBurgsters
 
         /// <summary>Visée (LT) : caméra par-dessus l'épaule, plus proche, champ de vision resserré.</summary>
         public static bool Aiming;
+        /// <summary>Lunette du fusil de précision : gros zoom pendant la visée.</summary>
+        public static bool Scoped;
+        float scopeBlend;
         float aimBlend;
         public float Pitch => pitch;
 
@@ -110,8 +113,9 @@ namespace BlockBurgsters
             {
                 // Souris (seulement quand elle est capturée) + joystick droit de la manette
                 Vector2 stick = BBInput.StickLook;
-                if (Aiming) { stick *= 0.6f; }
+                if (Aiming) { stick *= Scoped ? 0.25f : 0.6f; }
                 Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? BBInput.Look : Vector2.zero;
+                if (Aiming && Scoped) mouse *= 0.35f;
                 Vector2 look = stick + mouse;
                 yaw += look.x * mouseSensitivity;
                 pitch = Mathf.Clamp(pitch - look.y * mouseSensitivity, minPitch, maxPitch);
@@ -151,7 +155,8 @@ namespace BlockBurgsters
             bool onFoot = target.TryGetComponent<PlayerController>(out _);
             aimBlend = Mathf.MoveTowards(aimBlend, Aiming && onFoot ? 1f : 0f, Time.unscaledDeltaTime * 6f);
             float aim = aimBlend * aimBlend * (3f - 2f * aimBlend);
-            if (cam != null) cam.fieldOfView = baseFov + maxExtraFov * fx - 15f * aim;
+            scopeBlend = Mathf.MoveTowards(scopeBlend, Aiming && Scoped && onFoot ? 1f : 0f, Time.unscaledDeltaTime * 5f);
+            if (cam != null) cam.fieldOfView = Mathf.Lerp(baseFov + maxExtraFov * fx - 15f * aim, 12f, scopeBlend);
             if (blurVolume != null) blurVolume.weight = fx;
 
             distance = Mathf.Lerp(distance, wantedDistance + maxExtraDistance * fx, 5f * Time.deltaTime);

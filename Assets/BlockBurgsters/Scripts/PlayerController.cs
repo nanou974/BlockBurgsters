@@ -220,8 +220,8 @@ namespace BlockBurgsters
             attackKick = kick;
             attackTime = 0f;
             attackHitDone = false;
-            bool bat = !kick && Inventory.Current == "batte";
-            attackStrong = kick || bat;
+            bool bat = !kick && (Inventory.Current == "batte" || Inventory.Current == "couteau");
+            attackStrong = kick || (bat && Inventory.Current == "batte");
             if (!kick) punchLeft = !bat && !punchLeft;   // on alterne gauche / droite (la batte est dans la main droite)
             // Visée automatique : le passant le plus proche devant nous (debout ou à terre)
             attackTarget = null;
@@ -324,6 +324,9 @@ namespace BlockBurgsters
             visual.localRotation = Quaternion.identity;
         }
 
+        /// <summary>Dégâts d'un coup avec l'arme blanche en main (couteau, batte) ; -1 = poing ou pied.</summary>
+        float MeleeDamage => !attackKick && Inventory.Current != "poings" && Inventory.CurrentDef.melee ? Inventory.CurrentDef.damage : -1f;
+
         void DealHit()
         {
             float reach = attackKick ? 1.05f : 0.85f;
@@ -337,7 +340,7 @@ namespace BlockBurgsters
                 Vector3 d = attackTarget.transform.position - transform.position; d.y = 0f;
                 if (d.magnitude < (attackGround ? 2.1f : 1.6f))
                 {
-                    attackTarget.TakeHit(transform.forward, attackStrong, transform);
+                    attackTarget.TakeHit(transform.forward, attackStrong, transform, MeleeDamage);
                     done.Add(attackTarget);
                     touched = true;
                     center = attackTarget.transform.position + Vector3.up * (attackGround ? 0.25f : 1.2f);
@@ -351,7 +354,7 @@ namespace BlockBurgsters
                 var ped = col.GetComponentInParent<Pedestrian>();
                 if (ped != null)
                 {
-                    if (done.Add(ped)) { ped.TakeHit(transform.forward, attackStrong, transform); touched = true; }
+                    if (done.Add(ped)) { ped.TakeHit(transform.forward, attackStrong, transform, MeleeDamage); touched = true; }
                     continue;
                 }
                 if (col.isTrigger) continue;
@@ -372,7 +375,8 @@ namespace BlockBurgsters
                 solid = true;   // mur, lampadaire, arbre…
             }
             // Vrais bruitages : coup qui porte (visage / corps), choc sur un obstacle, ou coup dans le vide
-            AudioClip clip = touched ? SoundBank.Rec(!attackKick && !attackGround ? "coup_visage" : "coup_poing")
+            bool knife = !attackKick && Inventory.Current == "couteau";
+            AudioClip clip = touched ? SoundBank.Rec(knife ? "couteau" : !attackKick && !attackGround ? "coup_visage" : "coup_poing")
                            : solid ? SoundBank.Rec("coup_poing") : SoundBank.Rec("coup_air");
             if (clip != null)
                 SoundBank.PlayAt(clip, center, touched ? 0.9f : solid ? 0.45f : 0.5f, Random.Range(0.92f, 1.08f), 0.6f);

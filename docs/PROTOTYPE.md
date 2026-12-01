@@ -25,6 +25,13 @@
 - **Un compteur d'argent sauvegardé** : en haut à droite, avec « +$ » en vert quand on gagne et « -$ » en rouge quand on paie. On démarre avec $500. L'argent, les armes, les munitions et les voitures du garage sont sauvegardés (toutes les 5 s et en quittant) et retrouvés à la partie suivante. F9 en jeu, ou le menu *BlockBurgsters > Effacer la sauvegarde*, remet tout à zéro.
 - **La roue des armes** : LB maintenu (clavier : Tab) ouvre une roue avec les armes qu'on possède, et le temps ralentit. On choisit avec le stick droit (souris, ou touches 1 à 5) et on relâche LB pour prendre l'arme en main.
 - **Les armes** (modèles originaux de Blockburg) : batte « Cogne-Bloc » ($150, frappe avec X comme un coup de poing mais aussi fort qu'un coup de pied), pistolet « Pétoire 9 » ($400, coup par coup), fusil à pompe « Gros Bruit » ($900, 8 plombs, dévastateur de près), mitraillette « Arrosoir » ($1 200, en rafale). Avec une arme à feu, LT (clic droit) vise par-dessus l'épaule avec un réticule, et RT (clic gauche) tire. Sans viser, on tire à la hanche et l'arme vise toute seule le passant le plus proche devant soi, mais moins précisément. Balles traçantes, flamme au bout du canon, vrais enregistrements de coups de feu, clic quand le chargeur est vide. Au coup de feu, les passants détalent (quelques influenceurs filment de loin) ; une balle dans une voiture PNJ peut tuer son conducteur.
+- **L'arsenal complet** (étape 3) :
+  - **Couteau « Tranche-Bloc »** ($90) : se manie comme la batte (X), deux coups suffisent.
+  - **Fusil d'assaut « Pavé-Pavé »** ($2 500) : rafales précises et longue portée.
+  - **Fusil de précision « Longue-Vue »** ($3 500) : en visée (LT), la lunette zoome très fort, la visée ralentit pour être précise, et une balle suffit.
+  - **Lance-roquettes « Gros Pétard »** ($6 000, 2 roquettes) : la roquette file avec une traînée de fumée et explose au premier contact.
+  - **Grenades « Pétard-Cube »** ($300 les 3) : RT les lance en cloche vers l'endroit visé ; elles rebondissent et explosent au bout de 3 s (voyant rouge qui clignote de plus en plus vite).
+- **Les véhicules s'abîment** : balles, gros chocs et explosions les endommagent. Fumée grise, puis noire ; à bout, le moteur prend feu et la voiture saute 4 s plus tard (sors vite !). Une explosion abîme les véhicules autour : réaction en chaîne possible. Les avions et hélicoptères explosent tout de suite.
 - **Deux armureries « Pan! Pan! »** : devantures avec auvent rayé et enseigne lumineuse, au coin sud-est et au coin nord-ouest du quartier (façades côté ouest). E / Y sur le marquage jaune devant la porte ouvre le menu : acheter une arme (livrée avec un chargeur) ou des munitions. Croix / flèches pour choisir, A / Entrée pour acheter, B / E pour sortir.
 - **Le garage de Dylan** : au premier pâté, juste à côté du point de départ (rideau métallique, enseigne bleue). En voiture, garé devant le rideau, E / Y range la voiture (4 places, couleur gardée, même une voiture volée). À pied, E / Y devant le rideau ouvre la liste : choisir une voiture la fait sortir le long du trottoir.
 - **La santé de Dylan** : barre verte en bas à gauche (et bleue pour le gilet pare-balles). Coups, balles, explosions, accidents violents, voiture qui te fauche, chute de plus de ~4 m : tout fait mal. L'écran rougit quand tu prends un coup, et sous 25 % le cœur bat fort. La santé remonte toute seule jusqu'à la moitié si tu ne prends plus de coups.
@@ -146,6 +153,7 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/Wanted.cs` | Étoiles de recherche, renforts de police, pilotes des voitures et de l'hélico de police |
 | `Scripts/PedestrianCop.cs` | Les policiers à pied : arrestation, tirs |
 | `Scripts/PoliceFactory.cs` | Voiture et hélicoptère de police |
+| `Scripts/Projectiles.cs` | Roquettes et grenades |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
 | `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |

@@ -167,7 +167,10 @@ namespace BlockBurgsters
                 if (Physics.Raycast(muzzle, d, out RaycastHit h, (end - muzzle).magnitude, ~0, QueryTriggerInteraction.Ignore)) end = h.point;
             }
             else if (PlayerHealth.I != null)
+            {
                 PlayerHealth.I.Damage(player.CurrentCar != null ? damage * 0.5f : damage, muzzle);
+                if (player.CurrentCar != null) player.CurrentCar.TakeDamage(damage * 0.6f, shooter);
+            }
             PlayerCombat.Tracer(muzzle, end);
             PlayerCombat.MuzzleFlash(muzzle, (end - muzzle).normalized);
             var clip = SoundBank.Rec(sound);
