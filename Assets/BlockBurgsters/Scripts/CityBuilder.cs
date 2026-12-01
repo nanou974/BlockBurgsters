@@ -112,6 +112,9 @@ namespace BlockBurgsters
             else if (!park && n >= 3 && i == n / 2 && j == n - 1) shop = ShopKind.Hopital;
             else if (!park && n >= 3 && i == n - 1 && j == n / 2) shop = ShopKind.Police;
             shopFace = shop.HasValue ? Vector3.left : Vector3.zero;
+            // Centre-ville : des tours ; en périphérie : des immeubles bas
+            float fromCenter = new Vector2(i - (n - 1) / 2f, j - (n - 1) / 2f).magnitude / Mathf.Max(1f, (n - 1) / 2f * 1.414f);
+            heightScale = Mathf.Lerp(1.45f, 0.55f, fromCenter);
             if (park) BuildPark(blockRoot, corner);
             else BuildBuildings(blockRoot, corner);
             if (shop.HasValue) BuildShop(blockRoot, corner, shop.Value);
@@ -119,6 +122,9 @@ namespace BlockBurgsters
 
             BuildStreetFurniture(blockRoot, corner);
         }
+
+        float heightScale = 1f;
+        int Floors(int min, int max) => Mathf.Max(4, Mathf.RoundToInt(Random.Range(min, max) * heightScale));
 
         void BuildBuildings(Transform parent, Vector3 corner)
         {
@@ -129,16 +135,17 @@ namespace BlockBurgsters
             innerMax = innerMin + new Vector2(inner, inner);
             float half = inner / 2;
             int layout = Random.Range(0, 3);
+            if (heightScale > 1.2f && layout == 2) layout = Random.Range(0, 2);   // pas de petits immeubles en plein centre
             if (layout == 0)
             {
                 // Une grande tour
-                Building(parent, origin, new Vector2(inner, inner), Random.Range(24, 40));
+                Building(parent, origin, new Vector2(inner, inner), Floors(24, 40));
             }
             else if (layout == 1)
             {
                 // Deux bâtiments côte à côte
-                Building(parent, origin, new Vector2(half - 0.5f, inner), Random.Range(8, 22));
-                Building(parent, origin + new Vector3(half + 0.5f, 0, 0), new Vector2(half - 0.5f, inner), Random.Range(8, 30));
+                Building(parent, origin, new Vector2(half - 0.5f, inner), Floors(8, 22));
+                Building(parent, origin + new Vector3(half + 0.5f, 0, 0), new Vector2(half - 0.5f, inner), Floors(8, 30));
             }
             else
             {
@@ -146,7 +153,7 @@ namespace BlockBurgsters
                 for (int a = 0; a < 2; a++)
                 for (int b = 0; b < 2; b++)
                     Building(parent, origin + new Vector3(a * (half + 0.5f), 0, b * (half + 0.5f)),
-                             new Vector2(half - 0.5f, half - 0.5f), Random.Range(5, 16));
+                             new Vector2(half - 0.5f, half - 0.5f), Floors(5, 16));
             }
         }
 

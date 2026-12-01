@@ -82,8 +82,9 @@ namespace BlockBurgsters
                     "X : coup de poing à pied / remettre sur ses roues en voiture, RT à pied : coup de pied,\n" +
                     "LB maintenu + stick droit : roue des armes, LT viser, RT tirer (arme à feu en main),\n" +
                     "Hélico : RT/LT monter/descendre, stick gauche avancer/tourner ; avion : RT/LT gaz, stick gauche manche\n" +
-                    "clic stick droit klaxon, croix haut/bas zoom, Select : aide      F9 : effacer la sauvegarde";
-                GUI.Box(new Rect(16, 16, 680, 500), help, box);
+                    "clic stick droit klaxon, croix haut/bas zoom, Select : aide      F9 : effacer la sauvegarde\n" +
+                    "M / Start : carte de la ville      F6 : avancer de 3 heures      F7 : changer la météo";
+                GUI.Box(new Rect(16, 16, 680, 520), help, box);
             }
 
             if (player == null) return;

@@ -10,6 +10,14 @@ namespace BlockBurgsters
     public static class VoxelKit
     {
         static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
+
+        /// <summary>Matériaux lumineux et leur éclat de base (le cycle jour / nuit les fait briller plus fort la nuit).</summary>
+        public static readonly List<(Material mat, Color emission)> GlowMaterials = new List<(Material, Color)>();
+        /// <summary>Façades dont les fenêtres s'allument la nuit (couleur des fenêtres éclairées).</summary>
+        public static readonly List<(Material mat, Color light)> LitFacades = new List<(Material, Color)>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay() { materials.Clear(); GlowMaterials.Clear(); LitFacades.Clear(); }
         static Shader litShader;
 
         static Shader LitShader
@@ -90,6 +98,7 @@ namespace BlockBurgsters
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", color * intensity);
                 materials[key] = m;
+                GlowMaterials.Add((m, color * intensity));
             }
             return m;
         }
@@ -104,9 +113,36 @@ namespace BlockBurgsters
                 var tex = FacadeTexture(wall, window, style);
                 m.mainTexture = tex;
                 if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                // La nuit, les fenêtres de ~2 immeubles sur 3 s'allument (lumière chaude ou bleutée d'écran)
+                if (m.HasProperty("_EmissionMap") && Random.value < 0.7f)
+                {
+                    m.SetTexture("_EmissionMap", WindowMask(tex, window));
+                    m.EnableKeyword("_EMISSION");
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                    m.SetColor("_EmissionColor", Color.black);
+                    LitFacades.Add((m, Random.value < 0.75f ? Hex("#FFD9A0") : Hex("#A8C8FF")));
+                }
                 materials[key] = m;
             }
             return m;
+        }
+
+        /// <summary>Masque blanc là où la texture de façade a la couleur de la vitre (pour l'éclairage de nuit).</summary>
+        static Texture2D WindowMask(Texture2D facade, Color window)
+        {
+            var src = facade.GetPixels();
+            var px = new Color[src.Length];
+            for (int i = 0; i < src.Length; i++)
+            {
+                Color d = src[i] - window;
+                bool glass = Mathf.Abs(d.r) + Mathf.Abs(d.g) + Mathf.Abs(d.b) < 0.02f;
+                px[i] = glass ? Color.white : Color.black;
+            }
+            var mask = new Texture2D(facade.width, facade.height, TextureFormat.RGBA32, false)
+            { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+            mask.SetPixels(px);
+            mask.Apply();
+            return mask;
         }
 
         /// <summary>
