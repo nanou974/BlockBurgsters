@@ -243,7 +243,7 @@ namespace BlockBurgsters
             }
             Destroy(l.gameObject);
             yield return new WaitForSeconds(Random.Range(0.4f, 1.8f));
-            var clip = SoundBank.Rec("tonnerre");
+            var clip = SoundBank.Rec(Random.value < 0.5f ? "tonnerre" : "tonnerre_2") ?? SoundBank.Rec("tonnerre");
             if (clip != null && Camera.main != null) SoundBank.PlayAt(clip, Camera.main.transform.position, 0.9f, Random.Range(0.9f, 1.05f), 0f);
         }
 

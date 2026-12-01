@@ -5,6 +5,10 @@
 ## Ce que contient le prototype
 
 - **Un quartier de 3 × 3 pâtés de maisons** : routes avec marquages, trottoirs, bâtiments en gros blocs texturés (1 bloc = 1 m, textures 32 × 32 « peintes à plat »), enseignes néon, un parc avec fontaine au centre.
+- **Une ville plus grande** (étape 4) : 5 × 5 pâtés de maisons. Au centre-ville, des tours de 30 à 55 étages autour du parc ; en périphérie, des immeubles plus bas. Deux fois plus de voitures et de passants.
+- **Le jour et la nuit** : une journée dure 24 minutes (1 minute = 1 heure). Le soleil se lève à 6 h et se couche à 18 h, avec une lumière orangée au lever et au coucher. La nuit est bleu nuit : la lune éclaire, les néons brillent plus fort, les fenêtres de la plupart des immeubles s'allument, et les phares de ta voiture éclairent la route. F6 avance l'heure de 3 heures.
+- **La météo** change toute seule : beau, nuageux, pluie (routes et trottoirs mouillés qui brillent, brouillard), orage (éclairs et tonnerre). F7 change la météo.
+- **La minicarte** en bas à gauche : elle tourne avec la caméra et dézoome quand tu roules vite. On y voit les boutiques (G garage, A armurerie, H clinique, P commissariat), l'aérodrome, les policiers qui clignotent et la zone de recherche rouge. L'heure et la météo sont affichées en haut. **M** (manette : Start) ouvre la grande carte de Blockburg avec sa légende.
 - **Une ville vallonnée** : routes, trottoirs et bâtiments suivent des collines douces (côtes et descentes jusqu'à environ 10°). Réglage *Hills* sur *Prototype Bootstrap* : 0 = ville plate, 2 = très vallonnée.
 - **De la circulation** : une dizaine de voitures PNJ (couleurs au hasard, et des taxis jaunes conduits par un smiley) roulent à droite, tournent au hasard aux carrefours, respectent les feux tricolores, freinent derrière les autres voitures et devant les piétons, et klaxonnent quand on leur bloque la route.
 - **On peut voler une voiture** : E (manette : Y) près d'une voiture qui circule. Elle s'arrête, Dylan ouvre la portière, le conducteur est jeté sur la chaussée… et il n'est pas content.
@@ -154,6 +158,8 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/PedestrianCop.cs` | Les policiers à pied : arrestation, tirs |
 | `Scripts/PoliceFactory.cs` | Voiture et hélicoptère de police |
 | `Scripts/Projectiles.cs` | Roquettes et grenades |
+| `Scripts/DayNight.cs` | Cycle jour / nuit, météo, pluie, orage, phares |
+| `Scripts/MiniMap.cs` | Minicarte et grande carte |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
 | `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |
