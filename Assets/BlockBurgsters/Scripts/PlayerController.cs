@@ -99,7 +99,7 @@ namespace BlockBurgsters
                 // Au volant : la voiture gère tout, on attend juste la touche E pour sortir
                 // (devant son garage, E range la voiture).
                 PoseSitting(0.5f);
-                NearbyGarage = CurrentCar.SpeedKmh < 25f && !CurrentCar.IsAircraft ? ShopZone.GarageNear(CurrentCar.transform.position) : null;
+                NearbyGarage = CurrentCar.SpeedKmh < 25f && !CurrentCar.IsAircraft && !GarageHall.Holds(CurrentCar) ? ShopZone.GarageNear(CurrentCar.transform.position) : null;
                 if (BBInput.InteractPressed)
                 {
                     if (NearbyGarage != null && Inventory.Garage.Count < Inventory.GarageSlots) StartCoroutine(StoreCarRoutine());
