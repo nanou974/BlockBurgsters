@@ -73,7 +73,7 @@
   - Dylan : *Le Glitch fait le buzz* (vitesse), *Données sensibles* (piratage puis semer la police), *La Fulmina de Kev Kubik* (voler une voiture et la ramener au garage), *Les Cubards* (fusillade contre un gang), *Live dans les nuages* (avion ou hélico, 120 m d'altitude, passage au-dessus de la banque).
   - Victor : *Tournée d'inspection*, *Expulsion musclée* (squatteurs armés), *L'enveloppe* (75 s pour atteindre le commissariat), *Le casse de la Banque Cubique*, *Magnat de Blockburg* (acheter la Tour Prestige Cubique, 150 000 $).
 - **Le gang des Cubards** : des voyous à bandana rouge qui gardent leur coin de rue et tirent dès qu'ils te repèrent (le chef a un bandana jaune et un pistolet doré).
-- **Un plan de rues irrégulier** : comme à New York ou Chicago, c'est une grille, mais les rues ne sont pas toutes à la même distance : petits pâtés serrés et grands îlots se mélangent (voir `CityGrid.cs`). Une grande **avenue en diagonale**, « Bloc-Broadway », traverse l'île d'une plage à l'autre : elle coupe la grille par des carrefours en étoile, laisse des petites places triangulaires, et les voitures PNJ l'empruntent aussi.
+- **Un plan de rues irrégulier** : comme à New York ou Chicago, c'est une grille, mais les rues ne sont pas toutes à la même distance : petits pâtés serrés et grands îlots se mélangent (voir `CityGrid.cs`). Une grande **avenue en diagonale**, « Bloc-Broadway », traverse l'île d'une plage à l'autre : elle coupe la grille par des carrefours en étoile, laisse des petites places triangulaires, et les voitures PNJ l'empruntent aussi. Autour de la ville, la **Corniche** fait le tour de l'île en suivant la côte (virages, courbes), reliée à la ville au sud, à l'ouest et au nord ; au sud, un **rond-point** avec la statue du *Grand Influenceur* (selfie en bronze) ; à l'ouest et au nord, deux **impasses de pavillons** avec leur raquette de demi-tour (voir `CoastRoads.cs`).
 - **Minicarte tournante** (comme dans GTA V) : ta flèche pointe toujours vers le haut et c'est la carte qui tourne avec la caméra. Le **N** au bord indique le nord. La grande carte (M) reste orientée nord en haut et montre toute l'île.
 - **Une île** : Blockburg est entourée d'une plage de sable (palmiers, parasols, transats), puis de l'océan turquoise jusqu'à l'horizon. Au large, six îlots en gros blocs avec des palmiers, dont un avec le phare rouge et blanc de Blockburg (on peut y aller en avion ou en hélico). Tomber à l'eau ramène sur la plage la plus proche.
 - **Les transports en commun** :
@@ -191,6 +191,7 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/Career.cs` | Missions de Dylan et Victor, repères de mission, changement de personnage |
 | `Scripts/Phone.cs` | Le téléphone et ses applications |
 | `Scripts/CityGrid.cs` | Le plan des rues : position de chaque rue, taille de chaque pâté |
+| `Scripts/CoastRoads.cs` | La Corniche, le rond-point et sa statue, les impasses de pavillons |
 | `Scripts/Island.cs` | L'île : plage, océan, îlots au loin, phare, retour sur la plage si on tombe à l'eau |
 | `Scripts/Transit.cs` | Bus Cubobus, lignes et abribus, BlocMétro (bouches, métro aérien, rame), voyages |
 | `Scripts/PedestrianThug.cs` | Les voyous armés des missions (gang des Cubards) |

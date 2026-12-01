@@ -279,6 +279,9 @@ namespace BlockBurgsters
                 VoxelKit.Cube("Parapet", via, new Vector3((x0 + x1) / 2f, deckY + 0.3f, z + side), new Vector3(x1 - x0 + 8f, 0.6f, 0.15f), concrete, false);
             for (float x = x0; x <= x1 + 0.1f; x += 14f)
             {
+                bool onRoad = false;
+                foreach (float rx in CoastRoads.SouthRoadsX) if (Mathf.Abs(x - rx) < CoastRoads.Half + 1.5f) onRoad = true;
+                if (onRoad) continue;   // pas de pilier au milieu de la route qui passe dessous
                 float g = CityTerrain.Height(x, z) - 1f;
                 VoxelKit.Cube("Pilier", via, new Vector3(x, (g + deckY - 0.8f) / 2f, z), new Vector3(1.2f, deckY - 0.8f - g, 1.2f), concrete, true);
             }
