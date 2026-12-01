@@ -135,9 +135,9 @@ namespace BlockBurgsters
         static ShopZone Bank => ShopZone.Find(ShopKind.Banque);
         static Vector3 Ground(Vector3 p) => new Vector3(p.x, CityTerrain.Height(p.x, p.z), p.z);
 
-        Vector3 BlockCenter(int bx, int bz) => new Vector3(Road + bx * Pitch + Block / 2f, 0f, Road + bz * Pitch + Block / 2f);
-        Vector3 RoadNode(int i, int j) => ts != null ? ts.Node(new Vector2Int(i, j)) : new Vector3(i * Pitch + Road / 2f, 0f, j * Pitch + Road / 2f);
-        Vector3 AirfieldSpot => new Vector3(N * Pitch + Road + 36f, 0f, (N * Pitch + Road) / 2f);
+        Vector3 BlockCenter(int bx, int bz) => CityGrid.BlockCenter(bx, bz);
+        Vector3 RoadNode(int i, int j) => CityGrid.Node(i, j);
+        Vector3 AirfieldSpot => new Vector3(CityGrid.Total + 36f, 0f, CityGrid.Total / 2f);
         Vector3 VictorStart() => VictorHome() + new Vector3(0f, 0f, -9f);
         Vector3 VictorHome() { Vector3 d = Prop("tour"); return d == Vector3.zero ? new Vector3(Road + 1.5f, 0f, Road + 20f) : d + new Vector3(-1.5f, 0f, 2.5f); }
 
@@ -167,9 +167,8 @@ namespace BlockBurgsters
         /// <summary>Une place le long du trottoir, sur la route la plus proche (voiture garée, livraison du mécano).</summary>
         public Vector3 CurbSpot(Vector3 p, out float yaw)
         {
-            float kx = Mathf.Round((p.x - Road / 2f) / Pitch), kz = Mathf.Round((p.z - Road / 2f) / Pitch);
-            float cx = kx * Pitch + Road / 2f, cz = kz * Pitch + Road / 2f;
-            bool inCity = p.x > -5f && p.z > -5f && p.x < N * Pitch + Road + 5f && p.z < N * Pitch + Road + 5f;
+            float cx = CityGrid.X[CityGrid.NearestX(p.x)], cz = CityGrid.Z[CityGrid.NearestZ(p.z)];
+            bool inCity = p.x > -5f && p.z > -5f && p.x < CityGrid.Total + 5f && p.z < CityGrid.Total + 5f;
             if (!inCity) { yaw = 0f; return p + new Vector3(4f, 0f, 0f); }
             if (Mathf.Abs(p.x - cx) < Mathf.Abs(p.z - cz))
             {

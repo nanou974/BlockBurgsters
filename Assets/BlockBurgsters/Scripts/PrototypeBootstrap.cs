@@ -34,6 +34,7 @@ namespace BlockBurgsters
             CityTerrain.Amplitude = hills;
             float pitch = blockSize + roadWidth;
             float total = blocksPerSide * pitch + roadWidth;
+            CityGrid.Setup(blocksPerSide, blockSize, roadWidth);   // les rues (pâtés de tailles variées)
             CityTerrain.SetFlatZone(Airfield.FlatZone(total));   // la piste de l'aérodrome est plate
             var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
             builder.Build();

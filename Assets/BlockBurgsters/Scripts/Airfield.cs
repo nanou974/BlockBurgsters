@@ -17,7 +17,7 @@ namespace BlockBurgsters
             root.SetParent(parent, false);
             float rx = total + 36f;              // axe de la piste
             float z0 = -50f, z1 = total + 50f;
-            float za = pitch + road / 2f;         // axe de la route d'accès
+            float za = CityGrid.Z[Mathf.Min(1, CityGrid.N)];   // axe de la route d'accès (prolonge la 2e rue est-ouest)
             float H(float x, float z) => CityTerrain.Height(x, z);
 
             var asphalt = VoxelKit.Solid(VoxelKit.Hex("#3C4048"), 0.3f);

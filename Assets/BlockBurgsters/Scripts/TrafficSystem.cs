@@ -19,8 +19,9 @@ namespace BlockBurgsters
 
         public int n;
         public float block, road;
-        public float Pitch => block + road;
-        public float Total => n * Pitch + road;
+        /// <summary>Distance moyenne entre deux carrefours (les rues ne sont pas toutes à la même distance : voir CityGrid).</summary>
+        public float Pitch => CityGrid.AvgPitch;
+        public float Total => CityGrid.Total;
 
         List<Rect> reserved;
 
@@ -35,8 +36,7 @@ namespace BlockBurgsters
 
         // ---------------- Grille des routes ----------------
 
-        public float NodeCoord(int k) => k * Pitch + road / 2f;
-        public Vector3 Node(Vector2Int k) => new Vector3(NodeCoord(k.x), 0f, NodeCoord(k.y));
+        public Vector3 Node(Vector2Int k) => CityGrid.Node(k);
         public bool InGrid(Vector2Int k) => k.x >= 0 && k.y >= 0 && k.x <= n && k.y <= n;
         public static Vector3 Dir3(Vector2Int d) => new Vector3(d.x, 0f, d.y);
         /// <summary>La droite quand on roule dans la direction d (on roule à droite).</summary>
@@ -45,8 +45,7 @@ namespace BlockBurgsters
         /// <summary>Le point (x, z) est-il sur un trottoir (dans un pâté de maisons) ?</summary>
         public bool OnSidewalk(float x, float z)
         {
-            float lx = (x - road) % Pitch, lz = (z - road) % Pitch;
-            return x > road && z > road && x < Total - road && z < Total - road && lx < block && lz < block;
+            return CityGrid.InBlock(x, z);
         }
 
         /// <summary>Hauteur où poser les pieds d'un piéton (trottoir ou chaussée).</summary>
@@ -163,8 +162,9 @@ namespace BlockBurgsters
             for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
             {
-                float x0 = road + i * Pitch + WalkInset, z0 = road + j * Pitch + WalkInset;
-                float x1 = road + i * Pitch + block - WalkInset, z1 = road + j * Pitch + block - WalkInset;
+                Vector3 c0 = CityGrid.Corner(i, j);
+                float x0 = c0.x + WalkInset, z0 = c0.z + WalkInset;
+                float x1 = c0.x + CityGrid.BlockW(i) - WalkInset, z1 = c0.z + CityGrid.BlockD(j) - WalkInset;
                 walkNodes.Add(new Vector3(x0, 0, z0)); walkNodes.Add(new Vector3(x1, 0, z0));
                 walkNodes.Add(new Vector3(x1, 0, z1)); walkNodes.Add(new Vector3(x0, 0, z1));
                 for (int c = 0; c < 4; c++) walkEdges.Add(new List<WalkEdge>());
@@ -173,7 +173,7 @@ namespace BlockBurgsters
             for (int j = 0; j < n; j++)
             {
                 // Le tour du pâté, dans les deux sens
-                Vector3 center = new Vector3(road + i * Pitch + block / 2f, 0f, road + j * Pitch + block / 2f);
+                Vector3 center = CityGrid.BlockCenter(i, j);
                 for (int c = 0; c < 4; c++)
                 {
                     int a = Corner(i, j, c), b = Corner(i, j, (c + 1) % 4);

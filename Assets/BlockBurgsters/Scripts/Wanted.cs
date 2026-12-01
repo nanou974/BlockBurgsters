@@ -372,9 +372,7 @@ namespace BlockBurgsters
 
         Vector2Int NearestNode(Vector3 p)
         {
-            int i = Mathf.Clamp(Mathf.RoundToInt((p.x - ts.road / 2f) / ts.Pitch), 0, ts.n);
-            int j = Mathf.Clamp(Mathf.RoundToInt((p.z - ts.road / 2f) / ts.Pitch), 0, ts.n);
-            return new Vector2Int(i, j);
+            return CityGrid.NearestNode(p);
         }
 
         void Steer(Vector3 waypoint)
