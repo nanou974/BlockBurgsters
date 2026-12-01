@@ -29,6 +29,22 @@ nom (`SoundBank.Rec("nom")`). S'il en manque un, il utilise un son de secours fa
 | `coup_visage` | Coup au visage | [Freesound 460509](https://freesound.org/s/460509/) | florianreichelt |
 | `caisse` | Tiroir-caisse de l'armurerie | [Freesound 209578](https://freesound.org/s/209578/) | Zott820 |
 | `argent` | Ramasser une liasse de billets | [Freesound 146723](https://freesound.org/s/146723/) | Leszek_Szary |
+| `helico` | Pales de l'hélicoptère | [Freesound 187678](https://freesound.org/s/187678/) | qubodup |
+| `avion` | Moteur de l'avion à hélice | [Freesound 440163](https://freesound.org/s/440163/) | Mozfoo |
+| `moto_ralenti`, `moto_regime` | Moteur de la moto | [Freesound 119455](https://freesound.org/s/119455/) | lmbubec |
+| `velo_roulement` | Roue libre du vélo | [Freesound 274481](https://freesound.org/s/274481/) | yurkobb |
+| `velo_sonnette` | Sonnette du vélo | [Freesound 330956](https://freesound.org/s/330956/) | nikiforov5000 |
+| `sirene_police` | Sirène de police | [Freesound 268221](https://freesound.org/s/268221/) | szpury |
+| `explosion` | Explosion | [Freesound 235968](https://freesound.org/s/235968/) | tommccann |
+| `explosion_2` | Explosion (2) | [Freesound 136765](https://freesound.org/s/136765/) | mitchelk |
+| `roquette` | Départ de roquette | [Freesound 182794](https://freesound.org/s/182794/) | qubodup |
+| `couteau` | Coup de couteau | [Freesound 471097](https://freesound.org/s/471097/) | spycrah |
+| `coeur` | Battements de cœur (santé basse) | [Freesound 273150](https://freesound.org/s/273150/) | michorvath |
+| `feu` | Feu qui brûle | [Freesound 249418](https://freesound.org/s/249418/) | midimagician |
+| `radio_police` | Radio de police | [Freesound 527781](https://freesound.org/s/527781/) | D.jones |
+| `arme_fusil` | Fusil d'assaut | [Freesound 160590](https://freesound.org/s/160590/) | Keatonmcq |
+| `arme_sniper` | Fusil de précision | [Freesound 163460](https://freesound.org/s/163460/) | LeMudCrab |
+| `chute_corps` | Chute d'un corps | [Freesound 417994](https://freesound.org/s/417994/) | DylanTheFish |
 
 ## Comment le moteur est rendu réaliste
 

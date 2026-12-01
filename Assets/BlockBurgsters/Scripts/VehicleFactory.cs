@@ -310,8 +310,18 @@ namespace BlockBurgsters
             src.time = Random.Range(0f, c.length * 0.9f);
         }
 
+        bool bellWas;
+
         void Update()
         {
+            // Vélo : le klaxon est une sonnette
+            bool bell = followSpeed && car.HornOn;
+            if (bell && !bellWas)
+            {
+                var b = SoundBank.Rec("velo_sonnette");
+                if (b != null) SoundBank.PlayAt(b, transform.position + Vector3.up, 0.7f, 1f, 0.5f);
+            }
+            bellWas = bell;
             float level = followSpeed ? Mathf.Clamp01(car.SpeedKmh / (car.maxSpeed * 3.6f)) : car.EnginePower;
             src.volume = volume * Mathf.Clamp01(level * 1.4f);
             src.pitch = Mathf.Lerp(minPitch, maxPitch, level) * Time.timeScale;
