@@ -109,6 +109,8 @@ namespace BlockBurgsters
             ShopKind? shop = null;
             if (!park && i == 0 && j == 0) shop = ShopKind.Garage;
             else if (!park && n >= 3 && ((i == n - 1 && j == 0) || (i == 0 && j == n - 1))) shop = ShopKind.Armurerie;
+            else if (!park && n >= 3 && i == n / 2 && j == n - 1) shop = ShopKind.Hopital;
+            else if (!park && n >= 3 && i == n - 1 && j == n / 2) shop = ShopKind.Police;
             shopFace = shop.HasValue ? Vector3.left : Vector3.zero;
             if (park) BuildPark(blockRoot, corner);
             else BuildBuildings(blockRoot, corner);
@@ -247,6 +249,7 @@ namespace BlockBurgsters
             float zc = corner.z + (garage ? 22f : block * 0.3f);  // milieu de la devanture
             float width = garage ? 5.4f : 5f;
             float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
+            if (kind == ShopKind.Hopital || kind == ShopKind.Police) { BuildPublicBuilding(parent, corner, kind); return; }
             var root = new GameObject(garage ? "Garage" : "Armurerie").transform;
             root.SetParent(parent, false);
             root.position = new Vector3(fx, y0, zc);
@@ -306,6 +309,59 @@ namespace BlockBurgsters
             zone.carSpot = new Vector3(corner.x - 1.15f, 0f, zc);
             zone.carYaw = 0f;
             Reserve(new Vector3(fx - 1.05f, 0, zc - width / 2f - 0.3f), new Vector3(fx, 0, zc + width / 2f + 0.3f), 0f);
+        }
+
+        /// <summary>
+        /// Façade de la clinique Sainte-Bloc (on s'y réveille après « HORS LIGNE ») ou du commissariat
+        /// (on en ressort après une arrestation). Pas de menu : ce sont des points de réapparition.
+        /// </summary>
+        void BuildPublicBuilding(Transform parent, Vector3 corner, ShopKind kind)
+        {
+            bool hospital = kind == ShopKind.Hopital;
+            float fx = corner.x + SidewalkWidth;
+            float zc = corner.z + block * 0.45f;
+            float width = 7f;
+            float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
+            var root = new GameObject(hospital ? "Clinique" : "Commissariat").transform;
+            root.SetParent(parent, false);
+            root.position = new Vector3(fx, y0, zc);
+
+            Color frame = VoxelKit.Hex(hospital ? "#E8ECEF" : "#1F2B4D");
+            Color accent = VoxelKit.Hex(hospital ? "#FF3B4E" : "#2A6BFF");
+            VoxelKit.Cube("Devanture", root, new Vector3(0f, 1.6f, 0f), new Vector3(1f, 5.2f, width), frame);
+            // Grandes portes vitrées et marquise
+            var glass = VoxelKit.Glass(VoxelKit.Hex(hospital ? "#9FD8E8" : "#5C7FB5"), 0.5f);
+            VoxelKit.Cube("Portes", root, new Vector3(-0.53f, 1.2f, 0f), new Vector3(0.06f, 2.4f, 2.4f), glass, false);
+            VoxelKit.Cube("Montant", root, new Vector3(-0.56f, 1.2f, 0f), new Vector3(0.05f, 2.4f, 0.08f), Color.Lerp(frame, Color.black, 0.3f), false);
+            VoxelKit.Cube("Marquise", root, new Vector3(-1.2f, 2.9f, 0f), new Vector3(1.6f, 0.15f, 4f), Color.Lerp(frame, Color.black, 0.15f), false);
+            foreach (float s in new[] { -2.4f, 2.4f })
+                VoxelKit.Cube("Fenetre", root, new Vector3(-0.52f, 1.5f, s), new Vector3(0.05f, 1.4f, 1.6f),
+                              VoxelKit.Glow(VoxelKit.Hex(hospital ? "#DFF6FF" : "#BFD3FF"), 0.6f), false);
+            if (hospital)
+            {
+                // Grande croix rouge lumineuse
+                var red = VoxelKit.Glow(accent, 3f);
+                VoxelKit.Cube("Croix", root, new Vector3(-0.62f, 4.1f, -2.6f), new Vector3(0.1f, 1.1f, 0.36f), red, false);
+                VoxelKit.Cube("Croix", root, new Vector3(-0.62f, 4.1f, -2.6f), new Vector3(0.1f, 0.36f, 1.1f), red, false);
+                // Bande rouge « urgences » au-dessus de la porte
+                VoxelKit.Cube("Bande", root, new Vector3(-0.52f, 2.55f, 0f), new Vector3(0.05f, 0.25f, width - 0.4f), accent, false);
+            }
+            else
+            {
+                // Lampes bleues de chaque côté de l'entrée
+                foreach (float s in new[] { -1.5f, 1.5f })
+                    VoxelKit.Cube("Lampe", root, new Vector3(-0.65f, 2.2f, s), new Vector3(0.25f, 0.4f, 0.25f), VoxelKit.Glow(accent, 3f), false);
+                VoxelKit.Cube("Bande", root, new Vector3(-0.52f, 2.55f, 0f), new Vector3(0.05f, 0.25f, width - 0.4f), VoxelKit.Hex("#E8E9EE"), false);
+            }
+            VoxelKit.Cube("Enseigne", root, new Vector3(-0.6f, 4.1f, 0.6f), new Vector3(0.15f, 0.8f, width - 2f), VoxelKit.Hex("#14161C"), false);
+            Label(root, new Vector3(-0.69f, 4.1f, 0.6f), hospital ? "CLINIQUE SAINTE-BLOC" : "POLICE DE BLOCKBURG", hospital ? VoxelKit.Hex("#FF6B7A") : VoxelKit.Hex("#6FA8FF"), 0.06f);
+
+            var zone = root.gameObject.AddComponent<ShopZone>();
+            zone.kind = kind;
+            zone.title = hospital ? "Clinique Sainte-Bloc" : "Commissariat";
+            zone.door = new Vector3(fx - 1.2f, y0, zc);
+            zone.carSpot = new Vector3(corner.x - 1.15f, 0f, zc);
+            Reserve(new Vector3(fx - 2.1f, 0, zc - width / 2f - 0.3f), new Vector3(fx, 0, zc + width / 2f + 0.3f), 0f);
         }
 
         static Font labelFont;

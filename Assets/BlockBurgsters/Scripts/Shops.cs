@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BlockBurgsters
 {
-    public enum ShopKind { Armurerie, Garage }
+    public enum ShopKind { Armurerie, Garage, Hopital, Police }
 
     /// <summary>Devant la porte d'une boutique : le joueur peut entrer (Y / E).</summary>
     public class ShopZone : MonoBehaviour
@@ -27,6 +27,7 @@ namespace BlockBurgsters
         {
             foreach (var z in All)
             {
+                if (z.kind != ShopKind.Armurerie && z.kind != ShopKind.Garage) continue;   // pas de menu à l'hôpital ni au poste
                 Vector3 d = z.door - p; d.y = 0f;
                 if (d.magnitude < radius && Mathf.Abs(z.door.y - p.y) < 2f) return z;
             }
@@ -42,6 +43,13 @@ namespace BlockBurgsters
                 Vector3 d = z.carSpot - p; d.y = 0f;
                 if (d.magnitude < radius) return z;
             }
+            return null;
+        }
+
+        /// <summary>Le premier bâtiment de ce type (hôpital, commissariat…).</summary>
+        public static ShopZone Find(ShopKind kind)
+        {
+            foreach (var z in All) if (z.kind == kind) return z;
             return null;
         }
 
@@ -107,6 +115,9 @@ namespace BlockBurgsters
                     else
                         items.Add(new Item { label = w.name + " (déjà à toi)", right = "", enabled = false });
                 }
+                float armor = PlayerHealth.I != null ? PlayerHealth.I.armor : 0f;
+                items.Add(new Item { label = armor >= PlayerHealth.MaxArmor ? "Gilet pare-balles (déjà au complet)" : $"Gilet pare-balles (tu as {Mathf.RoundToInt(armor)} %)",
+                                     right = "$" + ArmorPrice, enabled = armor < PlayerHealth.MaxArmor, act = BuyArmor });
             }
             else
             {
@@ -128,6 +139,17 @@ namespace BlockBurgsters
             SaveGame.Save();
             PlayCash();
             Say(w.name + " achetée ! Elle est dans ta main (roue des armes : LB + stick droit).", false);
+        }
+
+        const int ArmorPrice = 250;
+
+        void BuyArmor()
+        {
+            if (PlayerHealth.I == null) return;
+            if (!Wallet.Spend(ArmorPrice)) { Say("Pas assez d'argent !", true); return; }
+            PlayerHealth.I.AddArmor(PlayerHealth.MaxArmor);
+            PlayCash();
+            Say("Gilet pare-balles enfilé : il encaisse une bonne partie des balles.", false);
         }
 
         void BuyAmmo(WeaponDef w)
@@ -182,6 +204,7 @@ namespace BlockBurgsters
             "taxi" => "Taxi",
             "moto" => "Zigzag (moto)",
             "velo" => "Pédalo (vélo)",
+            "police" => "Intercepteur (police)",
             _ => "Fulmina (sportive)",
         };
 
@@ -193,6 +216,7 @@ namespace BlockBurgsters
                 case "petoche": return CarFactory.CreateOldCar(pos, yaw, paint);
                 case "moto": return CarFactory.CreateMoto(pos, yaw, paint);
                 case "velo": return CarFactory.CreateBicycle(pos, yaw, paint);
+                case "police": return CarFactory.CreatePoliceCar(pos, yaw);
                 default: return CarFactory.CreateSportsCar(pos, yaw, paint);
             }
         }

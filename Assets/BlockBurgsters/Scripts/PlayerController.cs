@@ -74,11 +74,24 @@ namespace BlockBurgsters
         {
             cam = FindFirstObjectByType<ThirdPersonCamera>();
             if (GetComponent<PlayerCombat>() == null) gameObject.AddComponent<PlayerCombat>();
+            if (GetComponent<PlayerHealth>() == null) gameObject.AddComponent<PlayerHealth>();
         }
 
         void Update()
         {
             if (busy) return; // en train de monter ou descendre
+            if (PlayerHealth.Down)
+            {
+                // Mort ou arrêté : plus de contrôle, on retombe juste au sol
+                NearbyCar = null; NearbyShop = null; NearbyLadder = null; NearbyGarage = null;
+                if (controller.enabled && CurrentCar == null)
+                {
+                    velocity.y = controller.isGrounded ? -2f : velocity.y + gravity * Time.deltaTime;
+                    controller.Move((knockback + Vector3.up * velocity.y) * Time.deltaTime);
+                    knockback = Vector3.MoveTowards(knockback, Vector3.zero, 18f * Time.deltaTime);
+                }
+                return;
+            }
             if (ShopMenu.IsOpen || Time.frameCount <= ShopMenu.ClosedFrame + 1) { NearbyCar = null; NearbyShop = null; AnimateLimbsStanding(0.2f); return; }   // dans une boutique
 
             if (CurrentCar != null)
@@ -374,6 +387,7 @@ namespace BlockBurgsters
         {
             dir.y = 0f;
             knockback = dir.normalized * 4.5f;
+            if (PlayerHealth.I != null) PlayerHealth.I.Damage(7f, transform.position - dir);
             var clip = SoundBank.Rec("coup_visage");
             if (clip != null) SoundBank.PlayAt(clip, transform.position + Vector3.up * 1.3f, 0.8f, Random.Range(0.9f, 1.05f), 0.5f);
             else SoundBank.PlayAt(SoundBank.Thud(), transform.position + Vector3.up * 1.3f, 0.7f, Random.Range(1.3f, 1.6f));
@@ -403,6 +417,13 @@ namespace BlockBurgsters
 
             if (controller.isGrounded)
             {
+                // Grosse chute sans parachute : ça fait mal (à partir de ~4 m)
+                if (velocity.y < -13f && PlayerHealth.I != null)
+                {
+                    PlayerHealth.I.Damage((-velocity.y - 13f) * 9f, transform.position + Vector3.down);
+                    var thud = SoundBank.Rec("chute_corps");
+                    if (thud != null) SoundBank.PlayAt(thud, transform.position, 0.6f, 1f, 0.5f);
+                }
                 if (velocity.y < 0f) velocity.y = -2f; // reste collé au sol
                 if (ParachuteOpen) SetParachute(false);
                 if (BBInput.JumpPressed) velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
@@ -729,7 +750,7 @@ namespace BlockBurgsters
             NearbyCar = null;
             // Voiture conduite par un PNJ : on la vole ! Il freine, puis on le sort de là.
             var ai = car.GetComponent<TrafficDriver>();
-            if (ai != null) ai.StopForCarjack();
+            if (ai != null) { ai.StopForCarjack(); Wanted.OnCarjack(transform.position); }
 
             // 1. Marcher jusqu'à la portière (2 secondes maximum)
             for (float time = 0f; time < 3f; time += Time.deltaTime)
@@ -759,6 +780,8 @@ namespace BlockBurgsters
             // 3. Ouvrir la portière
             yield return StartCoroutine(car.SwingDoor(true));
             if (ai != null) ai.EjectDriver(transform.position);
+            var police = car.GetComponent<PoliceDriver>();
+            if (police != null) police.OnPlayerTakes();
 
             // 4. Se glisser sur le siège
             controller.enabled = false;
@@ -848,6 +871,60 @@ namespace BlockBurgsters
             SaveGame.Save();
             SoundBank.PlayAt(SoundBank.Door(false), car.transform.position, 0.6f, 0.7f);
             Destroy(car.gameObject);
+        }
+
+        // ---------------- Mort, arrestation, réveil ----------------
+
+        /// <summary>Interrompt tout ce qu'on était en train de faire (monter en voiture, coup, échelle…).</summary>
+        void CancelEverything()
+        {
+            StopAllCoroutines();
+            if (CurrentCar == null && transform.parent != null) transform.SetParent(null, true);
+            transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            seatTarget = null;
+            climbing = null;
+            busy = false;
+            attackTime = -1f;
+            if (ParachuteOpen) SetParachute(false);
+            controller.enabled = true;
+            EnsureVisual();
+            ResetVisual();
+        }
+
+        /// <summary>Hors ligne : on s'effondre au sol.</summary>
+        public void Collapse()
+        {
+            CancelEverything();
+            visual.localRotation = Quaternion.Euler(-88f, 0f, 0f);
+            visual.localPosition = new Vector3(0f, 0.15f, 0f);
+            Set(leftLeg, -10f, 1f); Set(rightLeg, 10f, 1f);
+            Set(leftKnee, 10f, 1f); Set(rightKnee, 25f, 1f);
+            Set(leftArm, -150f, 1f); Set(rightArm, -150f, 1f);
+            Set(leftElbow, -10f, 1f); Set(rightElbow, -20f, 1f);
+        }
+
+        /// <summary>Arrêté : à genoux, les mains sur la tête.</summary>
+        public void Kneel()
+        {
+            CancelEverything();
+            visual.localPosition = new Vector3(0f, -0.42f, 0f);
+            Set(leftLeg, -10f, 1f); Set(rightLeg, -10f, 1f);
+            Set(leftKnee, 95f, 1f); Set(rightKnee, 95f, 1f);
+            Set(leftArm, -165f, 1f); Set(rightArm, -165f, 1f);
+            Set(leftElbow, -120f, 1f); Set(rightElbow, -120f, 1f);
+        }
+
+        /// <summary>On se réveille à l'hôpital (ou on ressort du commissariat).</summary>
+        public void Respawn(Vector3 position)
+        {
+            CancelEverything();
+            controller.enabled = false;
+            transform.position = position;
+            controller.enabled = true;
+            velocity = Vector3.zero;
+            knockback = Vector3.zero;
+            AnimateLimbsStanding(1f);
+            if (cam != null) cam.SetTarget(transform, cam.defaultDistance, cam.defaultHeight);
         }
 
         void AnimateLimbsStanding(float blend)

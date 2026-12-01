@@ -27,6 +27,14 @@
 - **Les armes** (modèles originaux de Blockburg) : batte « Cogne-Bloc » ($150, frappe avec X comme un coup de poing mais aussi fort qu'un coup de pied), pistolet « Pétoire 9 » ($400, coup par coup), fusil à pompe « Gros Bruit » ($900, 8 plombs, dévastateur de près), mitraillette « Arrosoir » ($1 200, en rafale). Avec une arme à feu, LT (clic droit) vise par-dessus l'épaule avec un réticule, et RT (clic gauche) tire. Sans viser, on tire à la hanche et l'arme vise toute seule le passant le plus proche devant soi, mais moins précisément. Balles traçantes, flamme au bout du canon, vrais enregistrements de coups de feu, clic quand le chargeur est vide. Au coup de feu, les passants détalent (quelques influenceurs filment de loin) ; une balle dans une voiture PNJ peut tuer son conducteur.
 - **Deux armureries « Pan! Pan! »** : devantures avec auvent rayé et enseigne lumineuse, au coin sud-est et au coin nord-ouest du quartier (façades côté ouest). E / Y sur le marquage jaune devant la porte ouvre le menu : acheter une arme (livrée avec un chargeur) ou des munitions. Croix / flèches pour choisir, A / Entrée pour acheter, B / E pour sortir.
 - **Le garage de Dylan** : au premier pâté, juste à côté du point de départ (rideau métallique, enseigne bleue). En voiture, garé devant le rideau, E / Y range la voiture (4 places, couleur gardée, même une voiture volée). À pied, E / Y devant le rideau ouvre la liste : choisir une voiture la fait sortir le long du trottoir.
+- **La santé de Dylan** : barre verte en bas à gauche (et bleue pour le gilet pare-balles). Coups, balles, explosions, accidents violents, voiture qui te fauche, chute de plus de ~4 m : tout fait mal. L'écran rougit quand tu prends un coup, et sous 25 % le cœur bat fort. La santé remonte toute seule jusqu'à la moitié si tu ne prends plus de coups.
+- **« HORS LIGNE »** : à 0, Dylan s'effondre, le temps ralentit, et il se réveille devant la **clinique Sainte-Bloc** (croix rouge, au nord du quartier) avec des frais médicaux (10 % de ton argent, $500 maximum). Le gilet est perdu.
+- **Le gilet pare-balles** : $250 à l'armurerie. Il encaisse 70 % des dégâts jusqu'à être usé.
+- **La police et les étoiles de recherche** (en haut à droite, sous l'argent) : tuer un passant, tirer en ville, provoquer une explosion = recherché. Frapper un passant ou voler une voiture ne compte que si un policier te voit. Vu par un policier : c'est immédiat ; vu seulement par des passants, ils appellent la police et l'étoile arrive 3 s plus tard. Agresser un policier = 2 étoiles, en tuer un = 3 étoiles (puis une de plus à chaque fois), voler une voiture de police = 2 étoiles.
+  - **1 étoile** : une voiture de police arrive, sirène et gyrophares. Les policiers descendent et courent t'arrêter : s'ils restent collés à toi un instant (barre bleue « menottes »), c'est **« ARRÊTÉ »** et tu ressors du **commissariat** (à l'est du quartier) avec une amende (10 %, $800 maximum).
+  - **2 étoiles** : ils dégainent et tirent. **3 étoiles** : plus de voitures, ils tirent depuis la voiture, et un **hélicoptère de police** tourne au-dessus de toi avec son projecteur. **4 étoiles** : un tireur d'élite dans l'hélico. Jusqu'à 4 voitures à 5 étoiles.
+  - **Semer la police** : sors du cercle de recherche autour du dernier endroit où l'on t'a vu, et cache-toi. Les étoiles clignotent quand la police ne te voit plus ; reste caché quelques secondes (plus longtemps avec beaucoup d'étoiles) et elles disparaissent.
+  - Les voitures de police (**Intercepteur**, blanc et bleu marine) peuvent être volées et rangées au garage. Les policiers repartent en voiture si tu t'enfuis en voiture.
 - **Des bruitages de bagarre enregistrés** : coup dans le vide, coup au visage, coup sur un obstacle.
 - **Du mobilier urbain en micro-voxels** : lampadaires et arbres en alternance tous les 4 m, potelets aux coins, bancs, bouches d'incendie, passages piétons à chaque carrefour.
 - **La sensation de vitesse** : en voiture, le champ de vision s'élargit, la caméra recule, tremble légèrement à haute vitesse, et un flou de mouvement apparaît (réglages sur *Main Camera > Third Person Camera*).
@@ -134,6 +142,10 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/PlayerCombat.cs` | Roue des armes, arme en main, visée et tir |
 | `Scripts/Shops.cs` | Zones des boutiques et menus de l'armurerie et du garage |
 | `Scripts/MoneyPickup.cs` | Porte-monnaie et liasses de billets à ramasser |
+| `Scripts/PlayerHealth.cs` | Santé, gilet, « HORS LIGNE », « ARRÊTÉ », réveil à la clinique ou au commissariat |
+| `Scripts/Wanted.cs` | Étoiles de recherche, renforts de police, pilotes des voitures et de l'hélico de police |
+| `Scripts/PedestrianCop.cs` | Les policiers à pied : arrestation, tirs |
+| `Scripts/PoliceFactory.cs` | Voiture et hélicoptère de police |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
 | `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |

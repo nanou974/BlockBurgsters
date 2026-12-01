@@ -44,7 +44,7 @@ namespace BlockBurgsters
             camera_ = cam != null ? cam.GetComponent<Camera>() : Camera.main;
         }
 
-        bool CanUseWeapons => pc.CurrentCar == null && !pc.IsClimbing && !pc.ParachuteOpen && !pc.Busy && !ShopMenu.IsOpen;
+        bool CanUseWeapons => pc.CurrentCar == null && !pc.IsClimbing && !pc.ParachuteOpen && !pc.Busy && !ShopMenu.IsOpen && !PlayerHealth.Down;
 
         void Update()
         {
@@ -161,7 +161,7 @@ namespace BlockBurgsters
 
         void LateUpdate()
         {
-            if (pc.CurrentCar != null || pc.IsClimbing || pc.Busy) return;
+            if (pc.CurrentCar != null || pc.IsClimbing || pc.Busy || PlayerHealth.Down) return;
             var w = Inventory.CurrentDef;
             if (!w.IsGun || pc.IsAttacking) return;
 
@@ -285,7 +285,7 @@ namespace BlockBurgsters
             var clip = SoundBank.Rec(w.sound);
             if (clip != null) SoundBank.PlayAt(clip, muzzle, 1f, Random.Range(0.95f, 1.05f), 0.25f);
             if (cam != null) cam.Shake(w.pellets > 1 ? 0.22f : w.automatic ? 0.06f : 0.1f);
-            if (Time.time - lastAlarm > 0.5f) { lastAlarm = Time.time; Pedestrian.Gunshot(muzzle, transform); }
+            if (Time.time - lastAlarm > 0.5f) { lastAlarm = Time.time; Pedestrian.Gunshot(muzzle, transform); Wanted.OnGunshot(muzzle); }
         }
 
         /// <summary>Premier obstacle sur la trajectoire (on ignore le joueur et les zones invisibles, sauf les passants).</summary>
@@ -335,7 +335,7 @@ namespace BlockBurgsters
 
         static Material tracerMat;
 
-        void Tracer(Vector3 a, Vector3 b)
+        public static void Tracer(Vector3 a, Vector3 b)
         {
             var go = new GameObject("Trace");
             var lr = go.AddComponent<LineRenderer>();
@@ -349,7 +349,7 @@ namespace BlockBurgsters
             Destroy(go, 0.05f);
         }
 
-        void MuzzleFlash(Vector3 at, Vector3 dir)
+        public static void MuzzleFlash(Vector3 at, Vector3 dir)
         {
             var go = VoxelKit.Cube("Flamme", null, at + dir * 0.08f, Vector3.one * Random.Range(0.1f, 0.16f),
                                    VoxelKit.Glow(VoxelKit.Hex("#FFC94A"), 6f), false);

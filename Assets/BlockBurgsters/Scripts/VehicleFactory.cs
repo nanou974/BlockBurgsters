@@ -143,12 +143,12 @@ namespace BlockBurgsters
         // ---------------- Hélicoptère ----------------
 
         /// <summary>« La Libellule » : hélicoptère léger violet et blanc, 4 places.</summary>
-        public static CarController CreateHeli(Vector3 position, float yaw)
+        public static CarController CreateHeli(Vector3 position, float yaw, Color? paint = null)
         {
             var go = CreateBase("Libellule (helicoptere)", position, yaw, new Vector3(1.9f, 1.9f, 4.2f));
             go.GetComponent<BoxCollider>().center = new Vector3(0f, 0.3f + 0.95f, 0.1f);
             Transform t = go.transform;
-            Color body = VoxelKit.Hex("#7B5CFF"), white = VoxelKit.Hex("#F3F0E8"), dark = VoxelKit.Hex("#1B1D24"), metal = VoxelKit.Hex("#8C939E");
+            Color body = paint ?? VoxelKit.Hex("#7B5CFF"), white = VoxelKit.Hex("#F3F0E8"), dark = VoxelKit.Hex("#1B1D24"), metal = VoxelKit.Hex("#8C939E");
             var glass = VoxelKit.Glass(VoxelKit.Hex("#5C8FB5"), 0.3f);
 
             Part(t, "Plancher", new Vector3(0, 0.62f, 0.3f), new Vector3(1.8f, 0.16f, 3.0f), dark);
