@@ -23,6 +23,19 @@ namespace BlockBurgsters
 
         /// <summary>Heure du jeu (0..24).</summary>
         public float Hour { get; private set; }
+        /// <summary>Nombre de jours écoulés depuis le début de la partie.</summary>
+        public int Day { get; private set; }
+        /// <summary>Heures de jeu écoulées depuis le début (pour les délais : braquages…).</summary>
+        public float TotalHours => Day * 24f + Hour;
+        /// <summary>Minuit : un nouveau jour commence (recettes des propriétés…).</summary>
+        public static event System.Action NewDay;
+
+        /// <summary>Faire passer le temps (dormir à la planque, F6).</summary>
+        public void Advance(float hours)
+        {
+            Hour += hours;
+            while (Hour >= 24f) { Hour -= 24f; Day++; nextWeatherHour -= 24f; NewDay?.Invoke(); }
+        }
         /// <summary>0 = plein jour, 1 = pleine nuit.</summary>
         public float Night { get; private set; }
         public Weather Current { get; private set; } = Weather.Beau;
@@ -72,11 +85,10 @@ namespace BlockBurgsters
 
         void Update()
         {
-            if (BBInput.TimeSkipPressed) Hour = (Hour + 3f) % 24f;
+            if (BBInput.TimeSkipPressed) Advance(3f);
             if (BBInput.WeatherPressed) SetWeather((Weather)(((int)Current + 1) % 4));
 
-            Hour += Time.deltaTime * 24f / (dayMinutes * 60f);
-            if (Hour >= 24f) { Hour -= 24f; nextWeatherHour -= 24f; }
+            Advance(Time.deltaTime * 24f / (dayMinutes * 60f));
             if (Hour >= nextWeatherHour) RandomWeather();
 
             // Météo en douceur

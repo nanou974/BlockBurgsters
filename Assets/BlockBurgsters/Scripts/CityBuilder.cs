@@ -111,6 +111,7 @@ namespace BlockBurgsters
             else if (!park && n >= 3 && ((i == n - 1 && j == 0) || (i == 0 && j == n - 1))) shop = ShopKind.Armurerie;
             else if (!park && n >= 3 && i == n / 2 && j == n - 1) shop = ShopKind.Hopital;
             else if (!park && n >= 3 && i == n - 1 && j == n / 2) shop = ShopKind.Police;
+            else if (!park && n >= 5) shop = BusinessAt(i, j, out propId);
             shopFace = shop.HasValue ? Vector3.left : Vector3.zero;
             // Centre-ville : des tours ; en périphérie : des immeubles bas
             float fromCenter = new Vector2(i - (n - 1) / 2f, j - (n - 1) / 2f).magnitude / Mathf.Max(1f, (n - 1) / 2f * 1.414f);
@@ -119,6 +120,7 @@ namespace BlockBurgsters
             else BuildBuildings(blockRoot, corner);
             if (shop.HasValue) BuildShop(blockRoot, corner, shop.Value);
             shopFace = Vector3.zero;
+            propId = null;
 
             BuildStreetFurniture(blockRoot, corner);
         }
@@ -244,6 +246,21 @@ namespace BlockBurgsters
         }
 
         Vector3 shopFace;   // façade réservée à une boutique dans le pâté en cours
+        string propId;      // propriété à vendre dans le pâté en cours
+
+        /// <summary>Planque, supérettes, banque et propriétés (grande ville seulement).</summary>
+        ShopKind? BusinessAt(int i, int j, out string prop)
+        {
+            prop = null;
+            if (i == 0 && j == 1) return ShopKind.Planque;
+            if ((i == 1 && j == 0) || (i == n - 2 && j == n - 1)) return ShopKind.Superette;
+            if (i == n / 2 && j == n / 2 - 1) return ShopKind.Banque;
+            if (i == 1 && j == n / 2) prop = "laverie";
+            else if (i == n - 2 && j == 1) prop = "snack";
+            else if (i == n - 2 && j == n - 2) prop = "club";
+            else if (i == 1 && j == n - 2) prop = "tour";
+            return prop != null ? ShopKind.Propriete : (ShopKind?)null;
+        }
 
         /// <summary>
         /// Devanture d'une boutique sur la façade ouest du pâté (côté rue) : armurerie ou garage.
@@ -257,6 +274,7 @@ namespace BlockBurgsters
             float width = garage ? 5.4f : 5f;
             float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
             if (kind == ShopKind.Hopital || kind == ShopKind.Police) { BuildPublicBuilding(parent, corner, kind); return; }
+            if (kind != ShopKind.Armurerie && kind != ShopKind.Garage) { BuildBusiness(parent, corner, kind); return; }
             var root = new GameObject(garage ? "Garage" : "Armurerie").transform;
             root.SetParent(parent, false);
             root.position = new Vector3(fx, y0, zc);
@@ -369,6 +387,88 @@ namespace BlockBurgsters
             zone.door = new Vector3(fx - 1.2f, y0, zc);
             zone.carSpot = new Vector3(corner.x - 1.15f, 0f, zc);
             Reserve(new Vector3(fx - 2.1f, 0, zc - width / 2f - 0.3f), new Vector3(fx, 0, zc + width / 2f + 0.3f), 0f);
+        }
+
+        /// <summary>Façade de la planque, d'une supérette, de la banque ou d'une propriété à vendre.</summary>
+        void BuildBusiness(Transform parent, Vector3 corner, ShopKind kind)
+        {
+            float fx = corner.x + SidewalkWidth;
+            float zc = corner.z + block * 0.5f;
+            float width = kind == ShopKind.Banque ? 9f : 6f;
+            float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
+            var prop = kind == ShopKind.Propriete ? Properties.Get(propId) : null;
+            string name, label; Color frame, accent;
+            switch (kind)
+            {
+                case ShopKind.Planque: name = "Planque de Dylan"; label = "PLANQUE"; frame = VoxelKit.Hex("#2B2F3A"); accent = VoxelKit.Hex("#4CFF7A"); break;
+                case ShopKind.Superette: name = "Bloc-Market 24/7"; label = "BLOC-MARKET 24/7"; frame = VoxelKit.Hex("#F3F4F7"); accent = VoxelKit.Hex("#2FD05A"); break;
+                case ShopKind.Banque: name = "Banque Cubique de Blockburg"; label = "BANQUE CUBIQUE"; frame = VoxelKit.Hex("#E9E4D8"); accent = VoxelKit.Hex("#FFCC33"); break;
+                default: name = prop != null ? prop.name : "Propriété"; label = prop != null ? prop.name.ToUpper() : "PROPRIÉTÉ"; frame = VoxelKit.Hex("#3A2E4A"); accent = VoxelKit.Hex("#FF5CD6"); break;
+            }
+            var root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            root.position = new Vector3(fx, y0, zc);
+
+            VoxelKit.Cube("Devanture", root, new Vector3(0f, 1.6f, 0f), new Vector3(1f, 5.2f, width), frame);
+            Color dark = Color.Lerp(frame, Color.black, 0.45f);
+            switch (kind)
+            {
+                case ShopKind.Planque:
+                    // Porte blindée, digicode, petite lampe
+                    VoxelKit.Cube("Porte", root, new Vector3(-0.53f, 1.1f, 0f), new Vector3(0.06f, 2.2f, 1.1f), VoxelKit.Hex("#5B636F"), false, 0.6f);
+                    VoxelKit.Cube("Digicode", root, new Vector3(-0.56f, 1.3f, 0.8f), new Vector3(0.04f, 0.25f, 0.18f), VoxelKit.Glow(accent, 1.5f), false);
+                    VoxelKit.Cube("Lampe", root, new Vector3(-0.65f, 2.5f, 0f), new Vector3(0.2f, 0.15f, 0.4f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 2f), false);
+                    break;
+                case ShopKind.Superette:
+                    VoxelKit.Cube("Vitrine", root, new Vector3(-0.52f, 1.3f, 0f), new Vector3(0.05f, 2.4f, width - 0.6f), VoxelKit.Glow(VoxelKit.Hex("#E8FFF0"), 0.7f), false);
+                    VoxelKit.Cube("Porte", root, new Vector3(-0.55f, 1.15f, 0f), new Vector3(0.04f, 2.3f, 1.3f), VoxelKit.Glass(VoxelKit.Hex("#9FD8C8"), 0.5f), false);
+                    for (int k = 0; k < 6; k++)
+                    {
+                        var st = VoxelKit.Cube("Auvent", root, new Vector3(-1.05f, 3.05f, -width / 2f + (k + 0.5f) * width / 6f),
+                                               new Vector3(1.2f, 0.1f, width / 6f), VoxelKit.Hex(k % 2 == 0 ? "#2FD05A" : "#F7F3EA"), false);
+                        st.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+                    }
+                    break;
+                case ShopKind.Banque:
+                    // Colonnes, marches et grande porte du coffre
+                    foreach (float s in new[] { -3.6f, -1.8f, 1.8f, 3.6f })
+                        VoxelKit.Cube("Colonne", root, new Vector3(-0.85f, 2f, s), new Vector3(0.6f, 4f, 0.6f), VoxelKit.Hex("#F5F1E6"));
+                    VoxelKit.Cube("Fronton", root, new Vector3(-0.85f, 4.25f, 0f), new Vector3(0.8f, 0.5f, width), VoxelKit.Hex("#F5F1E6"));
+                    VoxelKit.Cube("Porte", root, new Vector3(-0.53f, 1.3f, 0f), new Vector3(0.06f, 2.6f, 1.8f), VoxelKit.Hex("#8C6A2A"), false, 0.7f);
+                    VoxelKit.Cube("Poignee", root, new Vector3(-0.58f, 1.3f, 0.6f), new Vector3(0.06f, 0.3f, 0.06f), VoxelKit.Hex("#FFD34A"), false, 0.9f);
+                    break;
+                default:
+                    VoxelKit.Cube("Porte", root, new Vector3(-0.53f, 1.15f, 0f), new Vector3(0.06f, 2.3f, 1.4f), dark, false);
+                    foreach (float s in new[] { -2f, 2f })
+                        VoxelKit.Cube("Vitrine", root, new Vector3(-0.52f, 1.5f, s), new Vector3(0.05f, 1.6f, 1.4f), VoxelKit.Glow(accent, 0.6f), false);
+                    break;
+            }
+            VoxelKit.Cube("Enseigne", root, new Vector3(-0.6f, kind == ShopKind.Banque ? 4.9f : 3.9f, 0f), new Vector3(0.15f, 0.8f, width - 0.6f), VoxelKit.Hex("#14161C"), false);
+            VoxelKit.Cube("Neon", root, new Vector3(-0.6f, kind == ShopKind.Banque ? 4.45f : 3.45f, 0f), new Vector3(0.17f, 0.06f, width - 0.6f), VoxelKit.Glow(accent, 3f), false);
+            Label(root, new Vector3(-0.69f, kind == ShopKind.Banque ? 4.9f : 3.9f, 0f), label, accent, Mathf.Min(0.07f, 0.9f / Mathf.Max(8, label.Length)));
+            VoxelKit.Cube("Marquage", root, new Vector3(-0.95f, 0.02f, 0f), new Vector3(0.7f, 0.03f, 1.2f), VoxelKit.Glow(accent, 1.5f), false);
+
+            var zone = root.gameObject.AddComponent<ShopZone>();
+            zone.kind = kind;
+            zone.title = name;
+            zone.propId = propId;
+            zone.door = new Vector3(fx - 1.2f, y0, zc);
+            zone.carSpot = new Vector3(corner.x - 1.15f, 0f, zc);
+            if (kind == ShopKind.Propriete)
+            {
+                // Panneau « À VENDRE » (ou « À TOI » une fois achetée)
+                var sale = new GameObject("AVendre").transform;
+                sale.SetParent(root, false);
+                VoxelKit.Cube("Panneau", sale, new Vector3(-0.62f, 2.7f, -width / 2f + 1.1f), new Vector3(0.08f, 0.6f, 1.6f), VoxelKit.Hex("#E8324A"), false);
+                Label(sale, new Vector3(-0.67f, 2.7f, -width / 2f + 1.1f), "À VENDRE", Color.white, 0.035f);
+                var mine = new GameObject("ATOI").transform;
+                mine.SetParent(root, false);
+                VoxelKit.Cube("Panneau", mine, new Vector3(-0.62f, 2.7f, -width / 2f + 1.1f), new Vector3(0.08f, 0.6f, 1.6f), VoxelKit.Hex("#2FD05A"), false);
+                Label(mine, new Vector3(-0.67f, 2.7f, -width / 2f + 1.1f), "À TOI", Color.white, 0.04f);
+                mine.gameObject.SetActive(false);
+                zone.forSale = sale.gameObject; zone.ownedSign = mine.gameObject;
+            }
+            Reserve(new Vector3(fx - 1.6f, 0, zc - width / 2f - 0.3f), new Vector3(fx, 0, zc + width / 2f + 0.3f), 0f);
         }
 
         static Font labelFont;
