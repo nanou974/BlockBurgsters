@@ -60,6 +60,112 @@ namespace BlockBurgsters
     }
 
     /// <summary>
+    /// Le hall du garage : les voitures rangées (Inventory.Garage) y sont garées pour de vrai, une par place.
+    /// Monte dans l'une d'elles et sors du garage : elle n'est plus rangée. Rentre une voiture dans l'allée
+    /// et appuie sur E (Y) : elle va se garer à une place libre.
+    /// </summary>
+    public class GarageHall : MonoBehaviour
+    {
+        public static GarageHall I;
+        public Vector3 center;
+        public float leaveRadius = 10f;
+        public Vector3[] bays = new Vector3[0];
+        public float yaw = 270f;
+
+        class Parked { public string key; public CarController car; public int bay; }
+        readonly List<Parked> parked = new List<Parked>();
+        float nextSync;
+
+        void Awake() { if (I == null) I = this; }
+        void OnDestroy() { if (I == this) I = null; }
+
+        /// <summary>Cette voiture est-elle une des voitures garées dans le hall ?</summary>
+        public static bool Holds(CarController car)
+        {
+            if (I == null || car == null) return false;
+            foreach (var p in I.parked) if (p.car == car) return true;
+            return false;
+        }
+
+        void Update()
+        {
+            if (Time.time < nextSync) return;
+            nextSync = Time.time + 0.4f;
+            Sync();
+        }
+
+        void Sync()
+        {
+            bool changed = false;
+            // Voitures sorties du garage (ou détruites) : elles ne sont plus rangées
+            for (int i = parked.Count - 1; i >= 0; i--)
+            {
+                var p = parked[i];
+                bool gone = p.car == null || p.car.Wrecked;
+                if (!gone)
+                {
+                    Vector3 d = p.car.transform.position - center; d.y = 0f;
+                    gone = d.magnitude > leaveRadius;
+                }
+                if (!gone) continue;
+                int idx = Inventory.Garage.IndexOf(p.key);
+                if (idx >= 0) { Inventory.Garage.RemoveAt(idx); changed = true; }
+                parked.RemoveAt(i);
+            }
+            if (changed) SaveGame.Save();
+
+            // Les voitures rangées qui ne sont pas encore garées dans le hall (début de partie, voiture qu'on vient de ranger)
+            var want = new Dictionary<string, int>();
+            foreach (var key in Inventory.Garage) want[key] = (want.TryGetValue(key, out int c) ? c : 0) + 1;
+            var have = new Dictionary<string, int>();
+            for (int i = parked.Count - 1; i >= 0; i--)
+            {
+                var p = parked[i];
+                int h = (have.TryGetValue(p.key, out int c) ? c : 0) + 1;
+                want.TryGetValue(p.key, out int w);
+                if (h > w && !p.car.HasDriver)
+                {
+                    // Plus dans l'inventaire (partie effacée…) : on la retire
+                    Destroy(p.car.gameObject);
+                    parked.RemoveAt(i);
+                    continue;
+                }
+                have[p.key] = h;
+            }
+            foreach (var kv in want)
+            {
+                have.TryGetValue(kv.Key, out int h);
+                for (int n = h; n < kv.Value; n++)
+                {
+                    int bay = FreeBay();
+                    if (bay < 0) return;
+                    ShopMenu.ParseCar(kv.Key, out string model, out Color paint);
+                    var car = ShopMenu.SpawnCar(model, paint, bays[bay], yaw);
+                    car.name = "Voiture rangée : " + ShopMenu.ModelName(model);
+                    parked.Add(new Parked { key = kv.Key, car = car, bay = bay });
+                }
+            }
+        }
+
+        int FreeBay()
+        {
+            for (int b = 0; b < bays.Length; b++)
+            {
+                bool used = false;
+                foreach (var p in parked) if (p.bay == b) { used = true; break; }
+                if (used) continue;
+                // Une voiture (la nôtre, garée de travers) occupe peut-être déjà la place
+                if (Physics.CheckBox(bays[b] + Vector3.up * 0.6f, new Vector3(1.0f, 0.4f, 2.1f), Quaternion.Euler(0f, yaw, 0f), ~0, QueryTriggerInteraction.Ignore)) continue;
+                return b;
+            }
+            return -1;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay() { I = null; }
+    }
+
+    /// <summary>
     /// Menu des boutiques (armurerie : acheter armes et munitions ; garage : sortir une voiture).
     /// Croix / stick gauche / flèches pour choisir, A / Entrée pour valider, B / E / Retour pour sortir.
     /// </summary>
@@ -172,7 +278,10 @@ namespace BlockBurgsters
                 {
                     int index = k;
                     ParseCar(Inventory.Garage[k], out string model, out Color paint);
-                    items.Add(new Item { label = "Sortir : " + ModelName(model), right = "", enabled = true, act = () => TakeCar(index), swatch = paint });
+                    if (GarageHall.I != null)   // les voitures sont garées dans le hall : il suffit de monter dedans
+                        items.Add(new Item { label = $"Place {k + 1} : " + ModelName(model), right = "", enabled = false, swatch = paint });
+                    else
+                        items.Add(new Item { label = "Sortir : " + ModelName(model), right = "", enabled = true, act = () => TakeCar(index), swatch = paint });
                 }
             }
             items.Add(new Item { label = "Sortir de la boutique", right = "", enabled = true, act = Close });
@@ -367,7 +476,7 @@ namespace BlockBurgsters
 
             string sub = zone.kind switch
             {
-                ShopKind.Garage => $"Places : {Inventory.Garage.Count} / {Inventory.GarageSlots}. Pour ranger une voiture, gare-toi devant le rideau et appuie sur Y.",
+                ShopKind.Garage => $"Places : {Inventory.Garage.Count} / {Inventory.GarageSlots}. Monte dans une voiture pour partir avec. Pour en ranger une, entre en voiture dans l'allée et appuie sur E (Y).",
                 ShopKind.Planque => "Ta planque : dormir fait passer le temps et remet ta santé au maximum.",
                 ShopKind.Superette => "Ouvert 24 h / 24. Le caissier a un bouton d'alarme sous le comptoir…",
                 ShopKind.Banque => "Le coffre est plein. Braquer la banque, c'est le gros coup… et 4 étoiles à la sortie.",

@@ -10,7 +10,7 @@
 - **La météo** change toute seule : beau, nuageux, pluie (routes et trottoirs mouillés qui brillent, brouillard), orage (éclairs et tonnerre). F7 change la météo.
 - **La minicarte** en bas à gauche : elle tourne avec la caméra et dézoome quand tu roules vite. On y voit les boutiques (G garage, A armurerie, H clinique, P commissariat), l'aérodrome, les policiers qui clignotent et la zone de recherche rouge. L'heure et la météo sont affichées en haut. **M** (manette : Start) ouvre la grande carte de Blockburg avec sa légende.
 - **Les bâtiments** (étape 5), tous repérés sur la carte :
-  - **Ta planque** (Q, juste au nord du point de départ) : E / Y devant la porte pour dormir 6 heures (santé au maximum, impossible si la police te cherche) ou sauvegarder.
+  - **Ta planque** (Q, juste au nord du point de départ) : un petit studio de hacker où l'on entre (lit, trois écrans, canapé, télé, frigo). E / Y au pied du lit pour dormir 6 heures (santé au maximum, impossible si la police te cherche) ou sauvegarder.
   - **Deux supérettes Bloc-Market 24/7** (S) : barre « Cubi-Choc » ($15, +40 santé) ou menu « Bloc-Burger » ($40, santé au maximum). Avec une arme à feu en main, tu peux **braquer la caisse** : reste 9 s près de la porte, le caissier remplit le sac ($400 à $900), mais il a déclenché l'alarme (1 étoile, puis 2). On ne peut pas rebraquer le même magasin avant 24 heures de jeu.
   - **La Banque Cubique** (B, au centre-ville) : le gros coup. Il faut tenir 30 s près de la porte avec 3 étoiles sur le dos ; le butin est de $12 000 à $20 000 et tu ressors avec 4 étoiles. Une fois toutes les 48 heures de jeu.
   - **Quatre propriétés à vendre** ($, panneau rouge « À VENDRE ») : laverie « Mousse-Bloc » ($12 000, +$700 par jour), snack « Le Cube » ($25 000, +$1 500), club « Néon BlockTok » ($60 000, +$3 800), tour « Prestige Cubique » ($150 000, +$9 500). Une fois achetée, le panneau devient vert « À TOI », et la recette tombe chaque jour à minuit. Les propriétés sont sauvegardées.
@@ -42,7 +42,7 @@
   - **Grenades « Pétard-Cube »** ($300 les 3) : RT les lance en cloche vers l'endroit visé ; elles rebondissent et explosent au bout de 3 s (voyant rouge qui clignote de plus en plus vite).
 - **Les véhicules s'abîment** : balles, gros chocs et explosions les endommagent. Fumée grise, puis noire ; à bout, le moteur prend feu et la voiture saute 4 s plus tard (sors vite !). Une explosion abîme les véhicules autour : réaction en chaîne possible. Les avions et hélicoptères explosent tout de suite.
 - **Deux armureries « Pan! Pan! »** : de vraies boutiques où l'on entre (porte ouverte côté ouest, au coin sud-est et au coin nord-ouest du quartier). Dedans : carrelage en damier, étagères de munitions, râtelier d'armes et le vendeur derrière son comptoir. Approche-toi du comptoir et appuie sur E / Y pour parler au vendeur : ça ouvre le menu : acheter une arme (livrée avec un chargeur) ou des munitions. Croix / flèches pour choisir, A / Entrée pour acheter, B / E pour sortir.
-- **Le garage de Dylan** : au premier pâté, juste à côté du point de départ (rideau métallique, enseigne bleue). En voiture, garé devant le rideau, E / Y range la voiture (4 places, couleur gardée, même une voiture volée). À pied, E / Y devant le rideau ouvre la liste : choisir une voiture la fait sortir le long du trottoir.
+- **Le garage de Dylan** : au premier pâté, juste à côté du point de départ (rideau relevé, enseigne bleue). C'est un grand hall où l'on entre à pied ou en voiture. Les voitures rangées y sont garées pour de vrai, sur 4 places numérotées : monte dans l'une d'elles et sors, elle n'est plus rangée. Pour en ranger une, entre en voiture dans l'allée et appuie sur E / Y : elle va se garer à une place libre (couleur gardée, même une voiture volée). Le petit bureau à l'entrée affiche la liste.
 - **La santé de Dylan** : barre verte en bas à gauche (et bleue pour le gilet pare-balles). Coups, balles, explosions, accidents violents, voiture qui te fauche, chute de plus de ~4 m : tout fait mal. L'écran rougit quand tu prends un coup, et sous 25 % le cœur bat fort. La santé remonte toute seule jusqu'à la moitié si tu ne prends plus de coups.
 - **« HORS LIGNE »** : à 0, Dylan s'effondre, le temps ralentit, et il se réveille devant la **clinique Sainte-Bloc** (croix rouge, au nord du quartier) avec des frais médicaux (10 % de ton argent, $500 maximum). Le gilet est perdu.
 - **Le gilet pare-balles** : $250 à l'armurerie. Il encaisse 70 % des dégâts jusqu'à être usé.
@@ -100,7 +100,7 @@
 | Souris / molette | Tourner la caméra / zoomer |
 | Tab maintenu + souris (ou 1 à 5) | Roue des armes |
 | Clic droit / clic gauche | Viser / tirer (arme à feu en main) ; sinon coup de pied / coup de poing |
-| E devant une boutique | Entrer (armurerie, garage) ; en voiture devant le garage : ranger la voiture |
+| E dans une boutique | Parler au vendeur (armurerie), dormir (planque), voir ses voitures (garage) ; en voiture dans le garage : ranger la voiture |
 | F9 | Effacer la sauvegarde |
 | Échap / clic | Libérer / reprendre la souris |
 | H | Cacher l'aide à l'écran |
