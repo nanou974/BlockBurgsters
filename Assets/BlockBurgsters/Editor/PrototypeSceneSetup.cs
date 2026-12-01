@@ -26,6 +26,12 @@ namespace BlockBurgsters.EditorTools
             {
                 if (!File.Exists(ScenePath) && !EditorApplication.isPlayingOrWillChangePlaymode)
                     CreateAndOpenScene();
+                // Play lance toujours le prototype, même si une autre scène (ou une scène vide « Untitled ») est ouverte
+                EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
+                // Unity a rouvert une scène vide : on rouvre celle du prototype
+                var active = EditorSceneManager.GetActiveScene();
+                if (!EditorApplication.isPlayingOrWillChangePlaymode && string.IsNullOrEmpty(active.path) && !active.isDirty && File.Exists(ScenePath))
+                    EditorSceneManager.OpenScene(ScenePath);
             };
         }
 
