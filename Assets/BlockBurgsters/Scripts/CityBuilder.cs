@@ -74,7 +74,8 @@ namespace BlockBurgsters
             CityTerrain.Sheet("Herbe", root, Total - o, o, Total + m, Total - o, 4f, -0.03f, grass, true);
 
             // Murets invisibles au bord pour ne pas tomber de la carte (assez hauts pour les collines)
-            float h = 40f, t = 1f, L = Total + 200f, off = L / 2;
+            // (au milieu de l'eau, au-delà de la plage : voir Island.cs)
+            float h = 40f, t = 1f, L = Total + 2f * (Island.Margin + 26f), off = L / 2;
             Vector3 c = new Vector3(Total / 2, 0f, Total / 2);
             Wall(c + new Vector3(off, 0, 0), new Vector3(t, h, L));
             Wall(c + new Vector3(-off, 0, 0), new Vector3(t, h, L));

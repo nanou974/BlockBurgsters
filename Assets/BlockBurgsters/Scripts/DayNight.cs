@@ -123,8 +123,9 @@ namespace BlockBurgsters
             RenderSettings.ambientGroundColor = Color.Lerp(DayGround, NightGround, Night);
             Color fog = Color.Lerp(Color.Lerp(DayFog, RainFog, Mathf.Max(grey, rain * 0.8f)), NightFog, Night);
             RenderSettings.fogColor = Color.Lerp(fog, DuskTint, dusk * 0.2f);
-            RenderSettings.fogStartDistance = Mathf.Lerp(70f, 25f, rain);
-            RenderSettings.fogEndDistance = Mathf.Lerp(300f, 150f, Mathf.Max(rain, Night * 0.3f));
+            // Brouillard lointain : on voit l'océan et les îlots jusqu'à l'horizon (moins la nuit et sous la pluie)
+            RenderSettings.fogStartDistance = Mathf.Lerp(140f, 25f, rain);
+            RenderSettings.fogEndDistance = Mathf.Lerp(1400f, 160f, Mathf.Max(rain, Night * 0.45f));
             if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
                 RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(1.3f, 0.15f, Night) * (1f - cloud * 0.35f) + flash * 2f);
 

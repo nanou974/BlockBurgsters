@@ -37,6 +37,7 @@ namespace BlockBurgsters
             CityTerrain.SetFlatZone(Airfield.FlatZone(total));   // la piste de l'aérodrome est plate
             var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
             builder.Build();
+            Island.Build(city, total);   // la plage, l'océan et les îlots au loin
             Properties.RefreshSigns();   // panneaux « À VENDRE » / « À TOI »
             gameObject.AddComponent<Robbery>();
 
@@ -130,7 +131,7 @@ namespace BlockBurgsters
             }
             camera.clearFlags = CameraClearFlags.Skybox;
             camera.nearClipPlane = 0.1f;
-            camera.farClipPlane = 500f;
+            camera.farClipPlane = 2500f;   // on voit les îlots et l'horizon
             camera.fieldOfView = 65f;
             var tpc = camera.GetComponent<ThirdPersonCamera>();
             if (tpc == null) tpc = camera.gameObject.AddComponent<ThirdPersonCamera>();
