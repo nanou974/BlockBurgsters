@@ -180,10 +180,17 @@ namespace BlockBurgsters
             Vector3 f = TrafficSystem.Dir3(d), r = TrafficSystem.Dir3(TrafficSystem.Right(d));
             Vector3 a = ts.Node(from);
             float seg = (ts.Node(to) - a).magnitude;
-            // Un peu après le carrefour (loin des portes des boutiques, qui sont au milieu des façades)
-            Vector3 lanePt = a + f * (seg * 0.34f) + r * TrafficSystem.Lane;
+            // Un peu après le carrefour (loin des portes des boutiques, qui sont au milieu des façades),
+            // et jamais sur l'avenue en diagonale
+            float frac = 0.34f;
+            foreach (float fr in new[] { 0.34f, 0.62f, 0.5f, 0.75f })
+            {
+                Vector3 test = a + f * (seg * fr) + r * (ts.road / 2f + 1.7f);
+                if (CityGrid.AvenueDistance(test) > CityGrid.AvenueHalf + 4f) { frac = fr; break; }
+            }
+            Vector3 lanePt = a + f * (seg * frac) + r * TrafficSystem.Lane;
             line.stops.Add(lanePt);
-            Vector3 shelter = a + f * (seg * 0.34f) + r * (ts.road / 2f + 1.7f);
+            Vector3 shelter = a + f * (seg * frac) + r * (ts.road / 2f + 1.7f);
             float y = CityTerrain.Height(shelter.x, shelter.z) + 0.15f;
             shelter.y = y;
 

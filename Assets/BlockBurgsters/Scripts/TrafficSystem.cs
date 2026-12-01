@@ -42,6 +42,21 @@ namespace BlockBurgsters
         /// <summary>La droite quand on roule dans la direction d (on roule à droite).</summary>
         public static Vector2Int Right(Vector2Int d) => new Vector2Int(d.y, -d.x);
 
+        /// <summary>Direction réelle (à plat, unitaire) de la rue qui part du carrefour k vers k + d (diagonale comprise).</summary>
+        public Vector3 SegDir(Vector2Int k, Vector2Int d)
+        {
+            if (!InGrid(k) || !InGrid(k + d)) return Dir3(d).normalized;
+            Vector3 v = Node(k + d) - Node(k); v.y = 0f;
+            return v.normalized;
+        }
+        /// <summary>La droite d'une direction (on roule à droite).</summary>
+        public static Vector3 RightOf(Vector3 f) => new Vector3(f.z, 0f, -f.x);
+        public static readonly Vector2Int[] AllDirs =
+        {
+            new Vector2Int(1, 0), new Vector2Int(-1, 0), new Vector2Int(0, 1), new Vector2Int(0, -1),
+            new Vector2Int(1, 1), new Vector2Int(-1, -1),
+        };
+
         /// <summary>Le point (x, z) est-il sur un trottoir (dans un pâté de maisons) ?</summary>
         public bool OnSidewalk(float x, float z)
         {
@@ -91,6 +106,7 @@ namespace BlockBurgsters
                     Vector3 pole = c - f * o + r * o;
                     // Pas de feu au milieu d'une sortie d'échelle ou d'escalier
                     if (!OnSidewalk(pole.x, pole.z)) continue;
+                    if (CityGrid.AvenueDistance(pole) < CityGrid.AvenueHalf + 1f) continue;   // pas au milieu de l'avenue
                     TrafficLightPole.Create(root, CityTerrain.OnGround(pole, 0.15f), f, r, o - Lane, d.x != 0);
                 }
             }

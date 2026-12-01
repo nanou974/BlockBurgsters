@@ -83,6 +83,17 @@ namespace BlockBurgsters
                 Color b = park ? Park : Color.Lerp(Build, VoxelKit.Hex("#B7A6CC"), center);
                 Fill(x0 + 3f, z0 + 3f, x0 + bw - 3f, z0 + bd - 3f, b);
             }
+            // L'avenue en diagonale (Bloc-Broadway)
+            var av = CityGrid.Avenue;
+            for (int k = 0; k < av.Length - 1; k++)
+            {
+                float len = (av[k + 1] - av[k]).magnitude;
+                for (float t = 0f; t <= len; t += 1f)
+                {
+                    Vector2 q = Vector2.Lerp(av[k], av[k + 1], t / len);
+                    Fill(q.x - 4f, q.y - 4f, q.x + 4f, q.y + 4f, Road);
+                }
+            }
             // Ligne pointillée au milieu des rues (pour la lisibilité)
             for (int k = 0; k <= n; k++)
             {

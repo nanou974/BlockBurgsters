@@ -24,6 +24,96 @@ namespace BlockBurgsters
             N = blocksPerSide; Road = road;
             X = Axis(ShapeX, averageBlock);
             Z = Axis(ShapeZ, averageBlock);
+            BuildAvenue();
+        }
+
+        // ---------------- L'avenue en diagonale (« Bloc-Broadway ») ----------------
+
+        /// <summary>Carrefours traversés par l'avenue, du sud-ouest au nord-est (carrefours en étoile).</summary>
+        public static Vector2Int[] AvenueNodes = new Vector2Int[0];
+        /// <summary>Tracé complet de l'avenue (x, z), d'une plage à l'autre en passant par AvenueNodes.</summary>
+        public static Vector2[] Avenue = new Vector2[0];
+        public const float AvenueHalf = 5f;   // demi-largeur de la chaussée
+
+        static void BuildAvenue()
+        {
+            var nodes = new System.Collections.Generic.List<Vector2Int>();
+            for (int k = Mathf.Max(0, N - 3); k <= N; k++)
+            {
+                var v = new Vector2Int(k - Mathf.Max(0, N - 3), k);
+                if (v.x <= N && v.y <= N) nodes.Add(v);
+            }
+            AvenueNodes = nodes.ToArray();
+            if (AvenueNodes.Length < 2) { Avenue = new Vector2[0]; return; }
+            var pts = new System.Collections.Generic.List<Vector2>();
+            Vector2 P(Vector2Int k) => new Vector2(X[k.x], Z[k.y]);
+            Vector2 first = P(AvenueNodes[0]), second = P(AvenueNodes[1]);
+            Vector2 last = P(AvenueNodes[AvenueNodes.Length - 1]), before = P(AvenueNodes[AvenueNodes.Length - 2]);
+            float reach = Island.Margin - 3f;   // jusqu'au bord de la plage
+            pts.Add(Extend(first, (first - second).normalized, -reach, Total + reach));
+            foreach (var k in AvenueNodes) pts.Add(P(k));
+            pts.Add(Extend(last, (last - before).normalized, -reach, Total + reach));
+            Avenue = pts.ToArray();
+        }
+
+        /// <summary>Prolonge la demi-droite (p, d) jusqu'au bord du carré [lo, hi].</summary>
+        static Vector2 Extend(Vector2 p, Vector2 d, float lo, float hi)
+        {
+            float t = 9999f;
+            if (d.x > 0.001f) t = Mathf.Min(t, (hi - p.x) / d.x);
+            if (d.x < -0.001f) t = Mathf.Min(t, (lo - p.x) / d.x);
+            if (d.y > 0.001f) t = Mathf.Min(t, (hi - p.y) / d.y);
+            if (d.y < -0.001f) t = Mathf.Min(t, (lo - p.y) / d.y);
+            return p + d * t;
+        }
+
+        /// <summary>Distance (à plat) du point à l'axe de l'avenue.</summary>
+        public static float AvenueDistance(float x, float z)
+        {
+            float best = 9999f;
+            var p = new Vector2(x, z);
+            for (int k = 0; k < Avenue.Length - 1; k++)
+            {
+                Vector2 a = Avenue[k], ab = Avenue[k + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.001f, ab.sqrMagnitude));
+                best = Mathf.Min(best, (a + ab * t - p).magnitude);
+            }
+            return best;
+        }
+        public static float AvenueDistance(Vector3 p) => AvenueDistance(p.x, p.z);
+
+        /// <summary>Le rectangle (x0, z0)-(x1, z1) passe-t-il à moins de « margin » de l'axe de l'avenue ?</summary>
+        public static bool RectNearAvenue(float x0, float z0, float x1, float z1, float margin)
+        {
+            for (int k = 0; k < Avenue.Length - 1; k++)
+            {
+                Vector2 a = Avenue[k], b = Avenue[k + 1];
+                int steps = Mathf.CeilToInt((b - a).magnitude);
+                for (int s = 0; s <= steps; s++)
+                {
+                    Vector2 q = Vector2.Lerp(a, b, s / (float)steps);
+                    float dx = Mathf.Max(x0 - q.x, 0f, q.x - x1), dz = Mathf.Max(z0 - q.y, 0f, q.y - z1);
+                    if (dx * dx + dz * dz < margin * margin) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Position du carrefour k sur l'avenue (-1 s'il n'en fait pas partie).</summary>
+        public static int AvenueIndex(Vector2Int k)
+        {
+            for (int i = 0; i < AvenueNodes.Length; i++) if (AvenueNodes[i] == k) return i;
+            return -1;
+        }
+
+        /// <summary>Y a-t-il une rue du carrefour k vers k + d ? (rues de la grille, ou l'avenue en diagonale)</summary>
+        public static bool Linked(Vector2Int k, Vector2Int d)
+        {
+            var to = k + d;
+            if (to.x < 0 || to.y < 0 || to.x > N || to.y > N || k.x < 0 || k.y < 0 || k.x > N || k.y > N) return false;
+            if (d.x == 0 || d.y == 0) return Mathf.Abs(d.x + d.y) == 1;
+            int a = AvenueIndex(k), b = AvenueIndex(to);
+            return a >= 0 && b >= 0 && Mathf.Abs(a - b) == 1;
         }
 
         static float[] Axis(float[] shape, float block)
@@ -42,7 +132,7 @@ namespace BlockBurgsters
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { X = new float[0]; Z = new float[0]; }
+        static void ResetOnPlay() { X = new float[0]; Z = new float[0]; Avenue = new Vector2[0]; AvenueNodes = new Vector2Int[0]; }
 
         // ---------------- Carrefours et pâtés ----------------
 
