@@ -215,6 +215,7 @@ namespace BlockBurgsters
             else if (!park && n >= 3 && i == n - 1 && j == n / 2) shop = ShopKind.Police;
             else if (!park && n >= 5) shop = BusinessAt(i, j, out propId);
             shopFace = shop.HasValue ? Vector3.left : Vector3.zero;
+            gunShopZ = shop == ShopKind.Armurerie ? corner.z + bd * 0.5f : -1f;
             // Centre-ville : des tours ; en périphérie : des immeubles bas
             float fromCenter = new Vector2(i - (n - 1) / 2f, j - (n - 1) / 2f).magnitude / Mathf.Max(1f, (n - 1) / 2f * 1.414f);
             heightScale = Mathf.Lerp(1.45f, 0.55f, fromCenter);
@@ -222,6 +223,7 @@ namespace BlockBurgsters
             else BuildBuildings(blockRoot, corner);
             if (shop.HasValue) BuildShop(blockRoot, corner, shop.Value);
             shopFace = Vector3.zero;
+            gunShopZ = -1f;
             propId = null;
 
             BuildStreetFurniture(blockRoot, corner);
@@ -237,6 +239,16 @@ namespace BlockBurgsters
             Vector3 origin = corner + new Vector3(SidewalkWidth, SidewalkHeight, SidewalkWidth);
             innerMin = new Vector2(origin.x, origin.z);
             innerMax = innerMin + new Vector2(iw, id);
+            if (gunShopZ > 0f)
+            {
+                // L'armurerie est une vraie boutique où l'on entre : une annexe basse côté rue ouest,
+                // encadrée de deux petits immeubles ; le reste du pâté est construit plus loin.
+                float zLo = gunShopZ - GunShopW / 2f - 0.5f, zHi = gunShopZ + GunShopW / 2f + 0.5f;
+                if (zLo - origin.z >= 3f) Building(parent, origin, new Vector2(GunShopD, zLo - origin.z), Floors(3, 7));
+                if (origin.z + id - zHi >= 3f) Building(parent, new Vector3(origin.x, origin.y, zHi), new Vector2(GunShopD, origin.z + id - zHi), Floors(3, 7));
+                origin.x += GunShopD + 0.5f;
+                iw -= GunShopD + 0.5f;
+            }
             float hw = iw / 2, hd = id / 2;
             float clear = CityGrid.AvenueHalf + SidewalkWidth + 0.5f;   // l'avenue et ses trottoirs
             if (CityGrid.RectNearAvenue(origin.x, origin.z, origin.x + iw, origin.z + id, clear))
@@ -372,6 +384,8 @@ namespace BlockBurgsters
         }
 
         Vector3 shopFace;   // façade réservée à une boutique dans le pâté en cours
+        float gunShopZ = -1f;   // armurerie du pâté en cours : milieu de sa devanture (z), sinon -1
+        const float GunShopD = 9f, GunShopW = 8f;   // intérieur de l'armurerie : profondeur, largeur
         string propId;      // propriété à vendre dans le pâté en cours
 
         /// <summary>Planque, supérettes, banque et propriétés (grande ville seulement).</summary>
@@ -396,11 +410,12 @@ namespace BlockBurgsters
         {
             bool garage = kind == ShopKind.Garage;
             float fx = corner.x + SidewalkWidth;                  // plan de la façade
-            float zc = corner.z + (garage ? 22f : bd * 0.3f);     // milieu de la devanture
+            float zc = corner.z + (garage ? 22f : kind == ShopKind.Armurerie ? bd * 0.5f : bd * 0.3f);   // milieu de la devanture
             float width = garage ? 5.4f : 5f;
             float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
             if (kind == ShopKind.Hopital || kind == ShopKind.Police) { BuildPublicBuilding(parent, corner, kind); return; }
             if (kind != ShopKind.Armurerie && kind != ShopKind.Garage) { BuildBusiness(parent, corner, kind); return; }
+            if (kind == ShopKind.Armurerie) { BuildGunShop(parent, fx, zc, y0); return; }
             var root = new GameObject(garage ? "Garage" : "Armurerie").transform;
             root.SetParent(parent, false);
             root.position = new Vector3(fx, y0, zc);
@@ -460,6 +475,182 @@ namespace BlockBurgsters
             zone.carSpot = new Vector3(corner.x - 1.15f, 0f, zc);
             zone.carYaw = 0f;
             Reserve(new Vector3(fx - 1.05f, 0, zc - width / 2f - 0.3f), new Vector3(fx, 0, zc + width / 2f + 0.3f), 0f);
+        }
+
+        /// <summary>
+        /// L'armurerie « Pan! Pan! » : une vraie boutique où l'on entre par une porte ouverte.
+        /// Dedans : carrelage, présentoirs, un mur d'armes derrière le comptoir et le vendeur.
+        /// On lui parle (E / Y) devant le comptoir pour ouvrir le menu d'achat.
+        /// Repère local : x vers l'intérieur (est), la façade est en x = 0, le sol de la rue en y = 0.
+        /// </summary>
+        void BuildGunShop(Transform parent, float fx, float zc, float y0)
+        {
+            const float D = GunShopD, W = GunShopW, H = 4.6f;
+            var root = new GameObject("Armurerie").transform;
+            root.SetParent(parent, false);
+            root.position = new Vector3(fx, y0, zc);
+            var t = root;
+
+            // Le plancher passe au-dessus du trottoir partout dedans (même en pente) ; les murs s'enfoncent dessous
+            CityTerrain.MinMax(fx - 0.5f, zc - W / 2f, fx + D, zc + W / 2f, out float gMin, out float gMax);
+            float f = Mathf.Max(0f, gMax + SidewalkHeight - y0) + 0.05f;   // dessus du plancher
+            float b = gMin + SidewalkHeight - y0 - 0.8f;                     // bas des murs (enterré)
+            float top = f + H;
+
+            Color brick = VoxelKit.Hex("#3A2A2C"), trim = VoxelKit.Hex("#1E1719");
+            void Wall(string name, float x0, float x1, float z0, float z1, float ya, float yb, Color c) =>
+                VoxelKit.Cube(name, t, new Vector3((x0 + x1) / 2f, (ya + yb) / 2f, (z0 + z1) / 2f), new Vector3(x1 - x0, yb - ya, z1 - z0), c);
+
+            // ---------- Gros œuvre ----------
+            const float door = 0.85f, doorH = 2.6f;
+            Wall("Facade", -0.5f, 0f, -W / 2f, -door, b, top, brick);
+            Wall("Facade", -0.5f, 0f, door, W / 2f, b, top, brick);
+            Wall("Linteau", -0.5f, 0f, -door, door, f + doorH, top, brick);
+            Wall("Seuil", -0.5f, 0f, -door, door, b, f, trim);
+            Wall("MurSud", -0.5f, D, -W / 2f, -W / 2f + 0.3f, b, top, brick);
+            Wall("MurNord", -0.5f, D, W / 2f - 0.3f, W / 2f, b, top, brick);
+            Wall("MurFond", D - 0.3f, D, -W / 2f, W / 2f, b, top, brick);
+            Wall("Plancher", 0f, D - 0.3f, -W / 2f + 0.3f, W / 2f - 0.3f, b, f, VoxelKit.Hex("#2B2B30"));
+            Wall("Plafond", -0.5f, D, -W / 2f, W / 2f, top, top + 0.4f, VoxelKit.Hex("#2A2224"));
+            // Acrotère et petits blocs techniques sur le toit
+            Wall("Acrotere", -0.6f, D, -W / 2f, W / 2f, top + 0.4f, top + 0.8f, trim);
+            VoxelKit.Cube("Clim", t, new Vector3(D * 0.6f, top + 1.1f, 1.5f), new Vector3(1.4f, 0.7f, 1.2f), VoxelKit.Hex("#9AA1AB"));
+            // Marches devant la porte si la rue est en contrebas
+            int steps = Mathf.CeilToInt(f / 0.22f);
+            for (int k = 1; k < steps; k++)
+                Wall("Marche", -0.5f - k * 0.32f, -0.5f - (k - 1) * 0.32f, -door - 0.2f, door + 0.2f, b, f * (steps - k) / steps, trim);
+
+            // ---------- Devanture ----------
+            // Encadrement de porte doré, et deux vitrines éclairées avec des silhouettes d'armes
+            VoxelKit.Cube("Chambranle", t, new Vector3(-0.52f, f + doorH / 2f, -door - 0.06f), new Vector3(0.08f, doorH, 0.12f), VoxelKit.Hex("#D9B24A"), false, 0.8f);
+            VoxelKit.Cube("Chambranle", t, new Vector3(-0.52f, f + doorH / 2f, door + 0.06f), new Vector3(0.08f, doorH, 0.12f), VoxelKit.Hex("#D9B24A"), false, 0.8f);
+            VoxelKit.Cube("Chambranle", t, new Vector3(-0.52f, f + doorH + 0.06f, 0f), new Vector3(0.08f, 0.12f, door * 2f + 0.24f), VoxelKit.Hex("#D9B24A"), false, 0.8f);
+            foreach (float s in new[] { -2.5f, 2.5f })
+            {
+                VoxelKit.Cube("Vitrine", t, new Vector3(-0.52f, f + 1.5f, s), new Vector3(0.05f, 1.7f, 2.2f),
+                              VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.8f), false);
+                VoxelKit.Cube("Silhouette", t, new Vector3(-0.56f, f + 1.65f, s), new Vector3(0.03f, 0.14f, 1.3f), VoxelKit.Hex("#1B1D24"), false);
+                VoxelKit.Cube("Silhouette", t, new Vector3(-0.56f, f + 1.5f, s - 0.45f), new Vector3(0.03f, 0.32f, 0.14f), VoxelKit.Hex("#1B1D24"), false);
+                VoxelKit.Cube("Silhouette", t, new Vector3(-0.56f, f + 1.15f, s + 0.2f), new Vector3(0.03f, 0.1f, 0.8f), VoxelKit.Hex("#1B1D24"), false);
+            }
+            // Auvent rayé rouge et blanc au-dessus de la porte et des vitrines
+            int stripes = 12;
+            float awn = W - 1f;
+            for (int k = 0; k < stripes; k++)
+            {
+                var st = VoxelKit.Cube("Auvent", t, new Vector3(-1.05f, f + 3.05f, -awn / 2f + (k + 0.5f) * awn / stripes),
+                                       new Vector3(1.2f, 0.1f, awn / stripes), VoxelKit.Hex(k % 2 == 0 ? "#E8324A" : "#F7F3EA"), false);
+                st.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+            }
+            Color neon = VoxelKit.Hex("#FF4F5E");
+            VoxelKit.Cube("Enseigne", t, new Vector3(-0.6f, f + 3.85f, 0f), new Vector3(0.15f, 0.8f, W - 1.4f), VoxelKit.Hex("#14161C"), false);
+            VoxelKit.Cube("Neon", t, new Vector3(-0.6f, f + 3.42f, 0f), new Vector3(0.17f, 0.06f, W - 1.4f), VoxelKit.Glow(neon, 3f), false);
+            Label(t, new Vector3(-0.69f, f + 3.85f, 0f), "ARMURERIE PAN! PAN!", neon, 0.085f);
+            VoxelKit.Cube("Marquage", t, new Vector3(-0.95f, 0.02f, 0f), new Vector3(0.7f, 0.03f, door * 2f),
+                          VoxelKit.Glow(VoxelKit.Hex("#FFE14F"), 1.5f), false);
+
+            // ---------- Intérieur ----------
+            // Carrelage en damier
+            for (int a = 0; a < Mathf.FloorToInt(D - 0.3f); a++)
+            for (int cc = 0; cc < Mathf.FloorToInt(W - 0.6f); cc++)
+                VoxelKit.Cube("Carreau", t, new Vector3(a + 0.5f, f + 0.005f, -W / 2f + 0.3f + cc + 0.5f), new Vector3(0.98f, 0.01f, 0.98f),
+                              VoxelKit.Hex((a + cc) % 2 == 0 ? "#D9D2C3" : "#3B3436"), false, 0.4f);
+            // Lambris en bois sur le bas des murs, papier peint bordeaux au-dessus
+            Color wood = VoxelKit.Hex("#6B4630"), paper = VoxelKit.Hex("#5A1E2A");
+            foreach (float s in new[] { -1f, 1f })
+            {
+                float zi = s * (W / 2f - 0.31f);
+                VoxelKit.Cube("Lambris", t, new Vector3(D / 2f, f + 0.6f, zi), new Vector3(D - 0.6f, 1.2f, 0.02f), wood, false);
+                VoxelKit.Cube("Papier", t, new Vector3(D / 2f, f + 2.9f, zi), new Vector3(D - 0.6f, 3.4f, 0.02f), paper, false);
+            }
+            VoxelKit.Cube("Lambris", t, new Vector3(D - 0.31f, f + 0.6f, 0f), new Vector3(0.02f, 1.2f, W - 0.6f), wood, false);
+            VoxelKit.Cube("Papier", t, new Vector3(D - 0.31f, f + 2.9f, 0f), new Vector3(0.02f, 3.4f, W - 0.6f), paper, false);
+            VoxelKit.Cube("PapierFacade", t, new Vector3(0.01f, f + 2.9f, 0f), new Vector3(0.02f, 3.4f, W - 0.6f), paper, false);
+
+            // Comptoir (laisse un passage côté nord pour le vendeur) avec une vitrine à pistolets sur le dessus
+            float cx = D - 2.6f, cz0 = -W / 2f + 0.3f, cz1 = W / 2f - 1.4f;
+            Wall("Comptoir", cx - 0.4f, cx + 0.4f, cz0, cz1, f, f + 1.0f, wood);
+            VoxelKit.Cube("Plateau", t, new Vector3(cx, f + 1.04f, (cz0 + cz1) / 2f), new Vector3(0.95f, 0.08f, cz1 - cz0 + 0.1f), VoxelKit.Hex("#2A1C14"), true, 0.6f);
+            var caseMat = VoxelKit.Glass(VoxelKit.Hex("#CFEFFF"), 0.25f);
+            VoxelKit.Cube("Presentoir", t, new Vector3(cx, f + 1.28f, -0.8f), new Vector3(0.7f, 0.4f, 2.4f), caseMat, false);
+            for (int k = 0; k < 3; k++)
+            {
+                float z = -1.6f + k * 0.8f;
+                VoxelKit.Cube("Pistolet", t, new Vector3(cx, f + 1.12f, z), new Vector3(0.22f, 0.05f, 0.3f), VoxelKit.Hex("#1B1D24"), false, 0.7f);
+                VoxelKit.Cube("Crosse", t, new Vector3(cx + 0.08f, f + 1.12f, z - 0.12f), new Vector3(0.1f, 0.05f, 0.14f), VoxelKit.Hex("#6B4630"), false);
+            }
+            VoxelKit.Cube("Caisse", t, new Vector3(cx, f + 1.22f, 1.3f), new Vector3(0.5f, 0.28f, 0.45f), VoxelKit.Hex("#30343C"));
+            VoxelKit.Cube("EcranCaisse", t, new Vector3(cx - 0.1f, f + 1.48f, 1.3f), new Vector3(0.05f, 0.22f, 0.35f), VoxelKit.Glow(VoxelKit.Hex("#5BFF9E"), 1.2f), false);
+            VoxelKit.Cube("Sonnette", t, new Vector3(cx - 0.25f, f + 1.11f, 0.5f), new Vector3(0.1f, 0.06f, 0.1f), VoxelKit.Hex("#D9B24A"), false, 0.9f);
+
+            // Râtelier d'armes derrière le comptoir : panneau perforé, fusils de toutes les couleurs
+            VoxelKit.Cube("Ratelier", t, new Vector3(D - 0.36f, f + 2.2f, -0.4f), new Vector3(0.06f, 2.2f, W - 2f), VoxelKit.Hex("#C9B79A"), false);
+            string[] gunCol = { "#1B1D24", "#2F3B2A", "#1B1D24", "#5C3A2A", "#22E8FF", "#1B1D24", "#FF4FD8" };
+            for (int row = 0; row < 3; row++)
+            for (int k = 0; k < 3; k++)
+            {
+                float y = f + 1.45f + row * 0.7f, z = -2.7f + k * 2.0f + (row % 2) * 0.4f;
+                Color gc = VoxelKit.Hex(gunCol[(row * 3 + k) % gunCol.Length]);
+                VoxelKit.Cube("Fusil", t, new Vector3(D - 0.42f, y, z), new Vector3(0.06f, 0.1f, 1.4f), gc, false, 0.6f);
+                VoxelKit.Cube("Crosse", t, new Vector3(D - 0.42f, y - 0.07f, z - 0.62f), new Vector3(0.06f, 0.22f, 0.3f), VoxelKit.Hex("#6B4630"), false);
+                VoxelKit.Cube("Chargeur", t, new Vector3(D - 0.42f, y - 0.12f, z + 0.05f), new Vector3(0.06f, 0.2f, 0.1f), VoxelKit.Hex("#30343C"), false);
+            }
+            // Le gros lance-pétards, en vedette tout en haut
+            VoxelKit.Cube("Tube", t, new Vector3(D - 0.45f, f + 3.6f, -0.4f), new Vector3(0.18f, 0.18f, 1.8f), VoxelKit.Hex("#4E5B3A"), false);
+            VoxelKit.Cube("Ogive", t, new Vector3(D - 0.45f, f + 3.6f, 0.6f), new Vector3(0.2f, 0.2f, 0.25f), VoxelKit.Hex("#E8324A"), false);
+            Label(t, new Vector3(D - 0.4f, f + 4.15f, -0.4f), "PAS DE QUESTIONS, PAS DE FACTURE", VoxelKit.Hex("#FFE14F"), 0.035f);
+
+            // Étagères à munitions le long du mur sud, boîtes colorées
+            string[] boxCol = { "#4E5B3A", "#C8342F", "#D9B24A", "#3B4A6B", "#8A5A3A" };
+            for (int lvl = 0; lvl < 3; lvl++)
+            {
+                float y = f + 0.5f + lvl * 0.7f;
+                Wall("Etagere", 0.6f, cx - 0.9f, -W / 2f + 0.3f, -W / 2f + 0.8f, y - 0.03f, y + 0.03f, VoxelKit.Hex("#4A4F57"));
+                for (float x = 0.8f; x < cx - 1.1f; x += 0.45f)
+                {
+                    if (Random.value < 0.2f) continue;
+                    float bh = Random.Range(0.18f, 0.32f);
+                    VoxelKit.Cube("Munitions", t, new Vector3(x, y + 0.03f + bh / 2f, -W / 2f + 0.55f), new Vector3(0.36f, bh, 0.38f),
+                                  VoxelKit.Hex(boxCol[Random.Range(0, boxCol.Length)]), false);
+                }
+            }
+            // Côté nord : un présentoir de gilets, une cible de stand de tir et un panneau lumineux
+            VoxelKit.Cube("Mannequin", t, new Vector3(2.2f, f + 0.9f, W / 2f - 0.9f), new Vector3(0.12f, 1.8f, 0.12f), VoxelKit.Hex("#30343C"));
+            VoxelKit.Cube("Gilet", t, new Vector3(2.2f, f + 1.4f, W / 2f - 0.9f), new Vector3(0.45f, 0.6f, 0.3f), VoxelKit.Hex("#2F3B2A"), false);
+            VoxelKit.Cube("Cible", t, new Vector3(4.2f, f + 1.9f, W / 2f - 0.33f), new Vector3(1.0f, 1.0f, 0.02f), VoxelKit.Hex("#F7F3EA"), false);
+            VoxelKit.Cube("Cible", t, new Vector3(4.2f, f + 1.9f, W / 2f - 0.34f), new Vector3(0.6f, 0.6f, 0.02f), VoxelKit.Hex("#C8342F"), false);
+            VoxelKit.Cube("Cible", t, new Vector3(4.2f, f + 1.9f, W / 2f - 0.35f), new Vector3(0.2f, 0.2f, 0.02f), VoxelKit.Hex("#F7F3EA"), false);
+            VoxelKit.Cube("Banc", t, new Vector3(1.6f, f + 0.25f, W / 2f - 0.9f + 0.0f), new Vector3(0.4f, 0.5f, 0.5f), VoxelKit.Hex("#30343C"));
+
+            // Éclairage : néons au plafond et une lampe qui éclaire toute la pièce
+            for (int k = 0; k < 2; k++)
+                VoxelKit.Cube("Plafonnier", t, new Vector3(2.2f + k * 3.6f, top - 0.05f, 0f), new Vector3(0.3f, 0.06f, W - 2.5f),
+                              VoxelKit.Glow(VoxelKit.Hex("#FFF2D6"), 2.2f), false);
+            var lampGo = new GameObject("Lumiere");
+            lampGo.transform.SetParent(t, false);
+            lampGo.transform.localPosition = new Vector3(D / 2f, top - 0.6f, 0f);
+            var lamp = lampGo.AddComponent<Light>();
+            lamp.type = LightType.Point;
+            lamp.range = 11f;
+            lamp.intensity = 2.2f;
+            lamp.color = new Color(1f, 0.9f, 0.75f);
+            lamp.shadows = LightShadows.None;
+
+            // ---------- Le vendeur ----------
+            var seller = NpcFactory.CreateRandom(root.TransformPoint(new Vector3(D - 1.5f, f, 0.2f)));
+            seller.name = "Vendeur de l'armurerie";
+            seller.transform.SetParent(t, true);
+            seller.transform.rotation = Quaternion.LookRotation(Vector3.left);
+            seller.Shopkeeper();
+
+            // ---------- Zone d'interaction : devant le comptoir, face au vendeur ----------
+            var zone = root.gameObject.AddComponent<ShopZone>();
+            zone.kind = ShopKind.Armurerie;
+            zone.title = "Armurerie Pan! Pan!";
+            zone.prompt = "parler au vendeur";
+            zone.door = root.TransformPoint(new Vector3(cx - 1.4f, f, 0.2f));
+            zone.carSpot = new Vector3(fx - 4.15f, 0f, zc);
+            Reserve(new Vector3(fx - 1.6f, 0, zc - W / 2f - 0.3f), new Vector3(fx, 0, zc + W / 2f + 0.3f), 0f);
         }
 
         /// <summary>

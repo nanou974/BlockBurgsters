@@ -12,6 +12,7 @@ namespace BlockBurgsters
 
         public ShopKind kind;
         public string title;
+        public string prompt;         // action affichée (« parler au vendeur ») ; sinon « entrer »
         public Vector3 door;          // point devant la porte, sur le trottoir
         public Vector3 carSpot;       // garage : où sort la voiture (x, z ; la hauteur suit le sol)
         public float carYaw;
@@ -373,7 +374,7 @@ namespace BlockBurgsters
                 ShopKind.Propriete => Properties.Get(zone.propId)?.desc ?? "",
                 ShopKind.ArretBus => $"Cubobus : ticket ${Transit.BusPrice}. Choisis ton arrêt (ou attends le bus et monte… à ta façon).",
                 ShopKind.Metro => $"BlocMétro : ticket ${Transit.MetroPrice}. Rapide, propre, presque à l'heure.",
-                _ => "Chaque arme achetée est livrée avec un chargeur.",
+                _ => "Le vendeur : « Salut l'ami ! Chaque arme est livrée avec un chargeur. Pas de questions, pas de facture. »",
             };
             GUI.Label(new Rect(r.x + 20, r.y + 50, w - 40, 40), sub, small);
 
