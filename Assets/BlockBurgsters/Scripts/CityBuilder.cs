@@ -181,22 +181,7 @@ namespace BlockBurgsters
             CityTerrain.Sheet("Bitume", root, 0f, 0f, Total, Total, 2f, 0f,
                               VoxelKit.Solid(VoxelKit.Hex("#4A4E57"), 0.3f), true);
 
-            // Herbe tout autour (4 bandes qui passent un peu sous la route), pour ne pas finir dans le vide
-            var grass = VoxelKit.Solid(VoxelKit.Hex("#7DCB6A"));
-            float m = 100f, o = 4f;
-            CityTerrain.Sheet("Herbe", root, -m, -m, Total + m, o, 4f, -0.03f, grass, true);
-            CityTerrain.Sheet("Herbe", root, -m, Total - o, Total + m, Total + m, 4f, -0.03f, grass, true);
-            CityTerrain.Sheet("Herbe", root, -m, o, o, Total - o, 4f, -0.03f, grass, true);
-            CityTerrain.Sheet("Herbe", root, Total - o, o, Total + m, Total - o, 4f, -0.03f, grass, true);
-
-            // Murets invisibles au bord pour ne pas tomber de la carte (assez hauts pour les collines)
-            // (au milieu de l'eau, au-delà de la plage : voir Island.cs)
-            float h = 40f, t = 1f, L = Total + 2f * (Island.Margin + 26f), off = L / 2;
-            Vector3 c = new Vector3(Total / 2, 0f, Total / 2);
-            Wall(c + new Vector3(off, 0, 0), new Vector3(t, h, L));
-            Wall(c + new Vector3(-off, 0, 0), new Vector3(t, h, L));
-            Wall(c + new Vector3(0, 0, off), new Vector3(L, h, t));
-            Wall(c + new Vector3(0, 0, -off), new Vector3(L, h, t));
+            // L'herbe, les collines et la plage de l'île : voir Island.cs (plus de murets : la mer entoure l'île)
         }
 
         /// <summary>Hauteur du dessus du trottoir au point p.</summary>

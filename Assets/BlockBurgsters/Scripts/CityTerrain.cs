@@ -15,7 +15,7 @@ namespace BlockBurgsters
         /// <summary>Hauteur du sol (route) au point (x, z), en mètres.</summary>
         public static float Height(float x, float z)
         {
-            float h = Raw(x, z);
+            float h = Raw(x, z) + Island.Mountain(x, z);   // collines de la ville + massif de l'île
             if (flatZone.width > 0f)
             {
                 // Zone aplanie (l'aérodrome) : le sol rejoint en douceur une hauteur constante
@@ -26,7 +26,7 @@ namespace BlockBurgsters
                 w = w * w * (3f - 2f * w);
                 h = Mathf.Lerp(h, flatHeight, w);
             }
-            return h;
+            return Island.Coast(x, z, h);   // plages et fond marin
         }
 
         static float Raw(float x, float z)

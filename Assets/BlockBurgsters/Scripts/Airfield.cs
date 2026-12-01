@@ -94,8 +94,8 @@ namespace BlockBurgsters
             Vector3 plane2 = new Vector3(hx - 2f, 0f, hz);
             VehicleSpawnPoint.Create(root, () => CarFactory.CreatePlane(CityTerrain.OnGround(plane2, 0.6f), -90f), plane2);
 
-            CarController.WorldCenter = new Vector3(total / 2f, 0f, total / 2f);
-            CarController.WorldRadius = 420f;
+            CarController.WorldCenter = Island.Center;
+            CarController.WorldRadius = Island.MaxR + 300f;
         }
 
         static GameObject Flat(Transform parent, string name, Vector3 pos, Vector3 size, Material mat)

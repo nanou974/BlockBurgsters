@@ -36,6 +36,8 @@ namespace BlockBurgsters
             float total = blocksPerSide * pitch + roadWidth;
             CityGrid.Setup(blocksPerSide, blockSize, roadWidth);   // les rues (pâtés de tailles variées)
             CityTerrain.SetFlatZone(Airfield.FlatZone(total));   // la piste de l'aérodrome est plate
+            Island.Plan(total, hills);   // le contour de l'île, la mer et le massif (avant de construire quoi que ce soit)
+            CoastRoads.Plan();           // les routes hors de la ville (pour ne rien poser dessus)
             var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
             builder.Build();
             Island.Build(city, total);   // la plage, l'océan et les îlots au loin

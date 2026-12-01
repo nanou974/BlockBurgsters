@@ -127,7 +127,7 @@ namespace BlockBurgsters
             RenderSettings.fogStartDistance = Mathf.Lerp(140f, 25f, rain);
             RenderSettings.fogEndDistance = Mathf.Lerp(1400f, 160f, Mathf.Max(rain, Night * 0.45f));
             if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
-                RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(1.3f, 0.15f, Night) * (1f - cloud * 0.35f) + flash * 2f);
+                RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(1.3f, 0.5f, Night) * (1f - cloud * 0.35f) + flash * 2f);
 
             // Néons plus éclatants la nuit, fenêtres allumées
             float glow = 1f + Night * 1.2f;
