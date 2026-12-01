@@ -51,8 +51,8 @@ namespace BlockBurgsters
             CarFactory.CreateSportsCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 4f), 0.6f), 0f);
             CarFactory.CreateOldCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 12f), 0.6f), 0f);
             // …sa moto et son vélo un peu plus loin
-            CarFactory.CreateMoto(CityTerrain.OnGround(new Vector3(parkX + 0.4f, 0f, roadWidth + 16.5f), 0.6f), 0f);
-            CarFactory.CreateBicycle(CityTerrain.OnGround(new Vector3(parkX + 0.5f, 0f, roadWidth + 27f), 0.6f), 0f);
+            CarFactory.CreateMoto(CityTerrain.OnGround(new Vector3(parkX + 0.4f, 0f, roadWidth + 25f), 0.6f), 0f);   // (après le garage, pour ne pas bloquer son entrée)
+            CarFactory.CreateBicycle(CityTerrain.OnGround(new Vector3(parkX + 0.5f, 0f, roadWidth + 28f), 0.6f), 0f);
 
             // L'aérodrome, à l'est de la ville : avions et hélicoptère
             Airfield.Build(city, total, roadWidth, pitch);
