@@ -97,6 +97,17 @@ namespace BlockBurgsters
                 Color b = park ? Park : Color.Lerp(Build, VoxelKit.Hex("#B7A6CC"), center);
                 Fill(x0 + 3f, z0 + 3f, x0 + bw - 3f, z0 + bd - 3f, b);
             }
+            // Les chemins de terre (pointillés marron)
+            foreach (var pts in CoastRoads.Paths)
+                for (int k = 0; k < pts.Length - 1; k++)
+                {
+                    float len = (pts[k + 1] - pts[k]).magnitude;
+                    for (float t = 0f; t <= len; t += 1f)
+                    {
+                        Vector2 q = Vector2.Lerp(pts[k], pts[k + 1], t / Mathf.Max(0.01f, len));
+                        if (Mathf.Repeat(k * 4f + t, 6f) < 3.5f) Fill(q.x - 0.9f, q.y - 0.9f, q.x + 0.9f, q.y + 0.9f, VoxelKit.Hex("#9A7446"));
+                    }
+                }
             // La Corniche, les routes vers la côte, le rond-point et les impasses
             foreach (var (pts, half) in CoastRoads.Roads)
                 for (int k = 0; k < pts.Length - 1; k++)

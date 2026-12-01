@@ -245,6 +245,13 @@ namespace BlockBurgsters
         {
             if (DistToKeep(p.x, p.y) < 6f) return true;
             if (CityGrid.AvenueDistance(p.x, p.y) < 9f) return true;
+            foreach (var pts in CoastRoads.Paths)
+                for (int k = 0; k < pts.Length - 1; k++)
+                {
+                    Vector2 a = pts[k], ab = pts[k + 1] - a;
+                    float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.01f, ab.sqrMagnitude));
+                    if ((a + ab * u - p).magnitude < 3f) return true;
+                }
             foreach (var (pts, half) in CoastRoads.Roads)
                 for (int k = 0; k < pts.Length - 1; k++)
                 {
@@ -376,7 +383,7 @@ namespace BlockBurgsters
             StaticBatchingUtility.Combine(t.gameObject);
         }
 
-        static void Palm(Transform parent, Vector3 at, float yaw, float height, bool isStatic = false)
+        public static void Palm(Transform parent, Vector3 at, float yaw, float height, bool isStatic = false)
         {
             var p = new GameObject("Palmier").transform;
             p.SetParent(parent, true);

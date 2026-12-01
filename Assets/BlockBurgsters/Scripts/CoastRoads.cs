@@ -21,16 +21,18 @@ namespace BlockBurgsters
         public static readonly List<(Vector2 c, float r)> Circles = new List<(Vector2, float)>();
         /// <summary>Abscisses des routes qui partent vers le sud (le métro aérien ne pose pas de pilier dessus).</summary>
         public static readonly List<float> SouthRoadsX = new List<float>();
+        /// <summary>Chemins de terre dans les collines (à pied, à moto, en tout-terrain…).</summary>
+        public static readonly List<Vector2[]> Paths = new List<Vector2[]>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Viaduct = new Vector2[0]; Lacets = new Vector2[0]; }
+        static void ResetOnPlay() { Paths.Clear(); Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Viaduct = new Vector2[0]; Lacets = new Vector2[0]; }
 
         static Material asphalt;
 
         /// <summary>Calcule les tracés (avant de construire la ville : rien ne doit être posé dessus).</summary>
         public static void Plan()
         {
-            Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Viaduct = new Vector2[0]; Lacets = new Vector2[0];
+            Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Paths.Clear(); Viaduct = new Vector2[0]; Lacets = new Vector2[0];
             float total = CityGrid.Total;
             int n = CityGrid.N;
 
@@ -83,6 +85,16 @@ namespace BlockBurgsters
                 via.Add(Island.CoastPoint((mid + d) * Mathf.Deg2Rad, Mathf.Lerp(48f, -85f, out1)));
             }
             Viaduct = via.ToArray();
+
+            // Chemins de terre : du belvédère au sommet, à travers les collines vers le second piton, et jusqu'à la côte sud
+            Vector2 peak2 = Island.C + new Vector2(230f, -130f);
+            Paths.Add(Wiggle(Belvedere, top, 9f, 0.3f));
+            Vector2 mid2 = Lacets[Mathf.Min(Lacets.Length - 1, 100)];
+            Paths.Add(Wiggle(mid2, Vector2.Lerp(mid2, peak2, 0.85f), 14f, 2.4f));
+            Vector2 coast2 = OnRing(ring, p => true, p => (p - peak2).sqrMagnitude);
+            Paths.Add(Wiggle(coast2, Vector2.Lerp(coast2, peak2, 0.8f), 10f, 1.1f));
+            Vector2 south = OnRing(ring, p => true, p => (p - (top + new Vector2(-40f, -400f))).sqrMagnitude);
+            Paths.Add(Wiggle(top, south, 16f, 0.8f));
         }
 
         /// <summary>Tracé de la voie rapide sur viaduc (sa hauteur est calculée à part).</summary>
@@ -137,6 +149,42 @@ namespace BlockBurgsters
             DeadEndSign(root, Roads[4].pts[0], Roads[4].pts[2]);
             BuildBelvedere(root, Belvedere, Lacets.Length > 2 ? (Lacets[Lacets.Length - 1] - Lacets[Lacets.Length - 3]).normalized : Vector2.up);
             BuildViaduct(root);
+            BuildPaths(root);
+        }
+
+        /// <summary>Les chemins de terre : une piste battue, des piquets en bois, un panneau au départ.</summary>
+        static void BuildPaths(Transform parent)
+        {
+            var root = new GameObject("Chemins de terre").transform;
+            root.SetParent(parent, false);
+            var dirt = VoxelKit.Solid(VoxelKit.Hex("#8A6A45"), 0.05f);
+            Color wood = VoxelKit.Hex("#6B4630");
+            for (int p = 0; p < Paths.Count; p++)
+            {
+                var pts = Paths[p];
+                var go = Ribbon(root, "Sentier", pts, 1.3f, Lift + 0.02f);
+                go.GetComponent<MeshRenderer>().sharedMaterial = dirt;
+                // Piquets tous les ~10 m, d'un côté puis de l'autre
+                float acc = 0f; int n = 0;
+                for (int k = 1; k < pts.Length; k++)
+                {
+                    acc += (pts[k] - pts[k - 1]).magnitude;
+                    if (acc < 10f) continue;
+                    acc = 0f; n++;
+                    Vector2 d = (pts[k] - pts[k - 1]).normalized, side = new Vector2(d.y, -d.x) * (n % 2 == 0 ? 1.8f : -1.8f);
+                    Vector2 q = pts[k] + side;
+                    float h = CityTerrain.Height(q.x, q.y);
+                    if (h < Island.SeaLevel + 0.5f) continue;
+                    VoxelKit.Cube("Piquet", root, new Vector3(q.x, h + 0.45f, q.y), new Vector3(0.14f, 0.9f, 0.14f), wood, false);
+                }
+                // Panneau en bois au départ du chemin
+                Vector2 s0 = pts[0], s1 = pts[Mathf.Min(2, pts.Length - 1)];
+                Vector2 dd = (s1 - s0).normalized, sp = s0 + new Vector2(dd.y, -dd.x) * 2.2f;
+                float hs = CityTerrain.Height(sp.x, sp.y);
+                VoxelKit.Cube("PoteauSentier", root, new Vector3(sp.x, hs + 0.8f, sp.y), new Vector3(0.14f, 1.6f, 0.14f), wood, false);
+                var plank = VoxelKit.Cube("PlancheSentier", root, new Vector3(sp.x, hs + 1.45f, sp.y), new Vector3(1.0f, 0.3f, 0.06f), VoxelKit.Hex("#B08A5A"), false);
+                plank.transform.rotation = Quaternion.LookRotation(new Vector3(dd.x, 0f, dd.y)) * Quaternion.Euler(0f, 90f, 0f);
+            }
         }
 
         // ---------------- Le viaduc de la Route du Large ----------------

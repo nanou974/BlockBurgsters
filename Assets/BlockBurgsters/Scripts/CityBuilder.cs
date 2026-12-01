@@ -61,6 +61,51 @@ namespace BlockBurgsters
             }
             BuildRoadMarkings();
             BuildAvenue();
+            BuildBoulevard();
+        }
+
+        /// <summary>
+        /// Le Boulevard des Influenceurs : la rue est-ouest du milieu de la ville, avec un terre-plein central
+        /// planté de palmiers et de fleurs (il s'arrête avant chaque carrefour pour laisser tourner).
+        /// </summary>
+        void BuildBoulevard()
+        {
+            int j = Mathf.Min(2, n);
+            float z = CityGrid.Z[j];
+            var t = new GameObject("Boulevard des Influenceurs").transform;
+            t.SetParent(root, false);
+            Color curb = VoxelKit.Hex("#C9CCD3"), grass = VoxelKit.Hex("#5FA84E");
+            string[] flowers = { "#FF4FD8", "#FFD23F", "#FF8A00", "#F7F3EA" };
+            for (int i = 0; i < n; i++)
+            {
+                float a = CityGrid.X[i] + road / 2f + 4f, b = CityGrid.X[i + 1] - road / 2f - 4f;
+                if (b - a < 4f) continue;
+                if (CityGrid.RectNearAvenue(a, z - 0.7f, b, z + 0.7f, CityGrid.AvenueHalf + 0.5f)) continue;
+                int chunks = Mathf.CeilToInt((b - a) / 3f);
+                float step = (b - a) / chunks;
+                for (int k = 0; k < chunks; k++)
+                {
+                    float xm = a + (k + 0.5f) * step, h = CityTerrain.Height(xm, z);
+                    VoxelKit.Cube("TerrePlein", t, new Vector3(xm, h - 0.06f, z), new Vector3(step + 0.02f, 0.6f, 1.3f), curb);
+                    VoxelKit.Cube("Pelouse", t, new Vector3(xm, h + 0.25f, z), new Vector3(step + 0.02f, 0.04f, 1.0f), grass, false);
+                    if (k % 3 == 1) Island.Palm(t, new Vector3(xm, h + 0.25f, z), Random.Range(0f, 360f), Random.Range(4.5f, 6.5f));
+                    else
+                        for (int f = 0; f < 3; f++)
+                            VoxelKit.Cube("Fleurs", t, new Vector3(xm + Random.Range(-1f, 1f), h + 0.33f, z + Random.Range(-0.3f, 0.3f)), new Vector3(0.25f, 0.14f, 0.25f),
+                                          VoxelKit.Hex(flowers[Random.Range(0, flowers.Length)]), false);
+                }
+                // Balises aux deux bouts du terre-plein, et le nom du boulevard
+                foreach (float x in new[] { a, b })
+                {
+                    float h = CityTerrain.Height(x, z);
+                    VoxelKit.Cube("Balise", t, new Vector3(x, h + 0.45f, z), new Vector3(0.3f, 0.9f, 0.3f), VoxelKit.Hex("#FFD23F"));
+                    VoxelKit.Cube("Catadioptre", t, new Vector3(x, h + 0.7f, z), new Vector3(0.32f, 0.15f, 0.32f), VoxelKit.Glow(VoxelKit.Hex("#FF8A00"), 1.5f), false);
+                }
+                float hs = CityTerrain.Height(a + 1.2f, z);
+                VoxelKit.Cube("PoteauNom", t, new Vector3(a + 1.2f, hs + 1.3f, z), new Vector3(0.08f, 2.2f, 0.08f), VoxelKit.Hex("#9AA1AB"), false);
+                VoxelKit.Cube("PlaqueNom", t, new Vector3(a + 1.2f, hs + 2.3f, z), new Vector3(0.05f, 0.4f, 1.9f), VoxelKit.Hex("#2E6BE6"), false);
+                Label(t, new Vector3(a + 1.17f, hs + 2.3f, z), "BD DES INFLUENCEURS", Color.white, 0.022f);
+            }
         }
 
         // ---------------- L'avenue en diagonale (« Bloc-Broadway ») ----------------
@@ -272,28 +317,100 @@ namespace BlockBurgsters
                 // Une grande tour
                 Building(parent, origin, new Vector2(iw, id), Floors(24, 40));
             }
-            else if (layout == 1)
-            {
-                // Deux bâtiments côte à côte
-                // (coupés dans le sens de la longueur du pâté)
-                if (iw >= id)
-                {
-                    Building(parent, origin, new Vector2(hw - 0.5f, id), Floors(8, 22));
-                    Building(parent, origin + new Vector3(hw + 0.5f, 0, 0), new Vector2(hw - 0.5f, id), Floors(8, 30));
-                }
-                else
-                {
-                    Building(parent, origin, new Vector2(iw, hd - 0.5f), Floors(8, 22));
-                    Building(parent, origin + new Vector3(0, 0, hd + 0.5f), new Vector2(iw, hd - 0.5f), Floors(8, 30));
-                }
-            }
             else
             {
-                // Quatre petits immeubles
-                for (int a = 0; a < 2; a++)
-                for (int b = 0; b < 2; b++)
-                    Building(parent, origin + new Vector3(a * (hw + 0.5f), 0, b * (hd + 0.5f)),
-                             new Vector2(hw - 0.5f, hd - 0.5f), Floors(5, 16));
+                // Deux ou quatre bâtiments, séparés par un simple interstice… ou par une vraie ruelle
+                // (pas de ruelle qui débouche sur la devanture d'une boutique, côté ouest)
+                bool splitX = layout == 2 || iw >= id, splitZ = layout == 2 || iw < id;
+                float gx = splitX && hw >= 9f && Random.value < 0.6f ? 4f : 1f;
+                float gz = splitZ && hd >= 9f && shopFace == Vector3.zero && Random.value < 0.6f ? 4f : 1f;
+                float wA = splitX ? hw - gx / 2f : iw, dA = splitZ ? hd - gz / 2f : id;
+                for (int a = 0; a < (splitX ? 2 : 1); a++)
+                for (int b = 0; b < (splitZ ? 2 : 1); b++)
+                    Building(parent, origin + new Vector3(a * (hw + gx / 2f), 0, b * (hd + gz / 2f)), new Vector2(wA, dA),
+                             layout == 2 ? Floors(5, 16) : (a + b == 0 ? Floors(8, 22) : Floors(8, 30)));
+                if (gx > 1f) BuildAlley(parent, origin.x + hw - gx / 2f, origin.z, origin.x + hw + gx / 2f, origin.z + id, true);
+                if (gz > 1f) BuildAlley(parent, origin.x, origin.z + hd - gz / 2f, origin.x + iw, origin.z + hd + gz / 2f, false);
+            }
+        }
+
+        /// <summary>
+        /// Une ruelle entre deux immeubles (alongZ : elle va du trottoir sud au trottoir nord, sinon d'ouest en est).
+        /// Pavés, bennes, cartons, flaques, tags et guirlande. Parfois c'est une impasse (fermée par un mur),
+        /// parfois un passage couvert (une passerelle relie les deux immeubles au-dessus).
+        /// </summary>
+        void BuildAlley(Transform parent, float x0, float z0, float x1, float z1, bool alongZ)
+        {
+            var t = new GameObject(alongZ ? "Ruelle (nord-sud)" : "Ruelle (est-ouest)").transform;
+            t.SetParent(parent, false);
+            CityTerrain.Sheet("Paves", t, x0 + 0.05f, z0, x1 - 0.05f, z1, 2f, SidewalkHeight + 0.02f, VoxelKit.Solid(VoxelKit.Hex("#6E6A66"), 0.25f), false);
+            float len = alongZ ? z1 - z0 : x1 - x0, wid = alongZ ? x1 - x0 : z1 - z0;
+            Vector3 P(float u, float v, float up)   // u : le long de la ruelle (0..len), v : en travers (-wid/2..wid/2)
+            {
+                float x = alongZ ? (x0 + x1) / 2f + v : x0 + u, z = alongZ ? z0 + u : (z0 + z1) / 2f + v;
+                return new Vector3(x, Walk(new Vector3(x, 0f, z)) + up, z);
+            }
+            Vector3 Size(float l, float h, float w) => alongZ ? new Vector3(w, h, l) : new Vector3(l, h, w);
+            int kind = Random.Range(0, 3);   // 0 : ruelle, 1 : impasse, 2 : passage couvert
+            // Caniveau au milieu
+            VoxelKit.Cube("Caniveau", t, P(len / 2f, 0f, 0.03f), Size(len - 0.4f, 0.02f, 0.25f), VoxelKit.Hex("#4A4744"), false);
+            // Bennes, cartons, sacs, flaques (contre les murs, jamais au milieu)
+            Color[] binCol = { VoxelKit.Hex("#2F6B3A"), VoxelKit.Hex("#3B4A6B"), VoxelKit.Hex("#8A3A2A") };
+            for (float u = 2.5f; u < len - 2.5f; u += Random.Range(3.5f, 6f))
+            {
+                float side = Random.value < 0.5f ? -1f : 1f, v = side * (wid / 2f - 0.55f);
+                switch (Random.Range(0, 4))
+                {
+                    case 0:
+                        VoxelKit.Cube("Benne", t, P(u, v, 0.55f), Size(1.6f, 1.1f, 0.9f), binCol[Random.Range(0, binCol.Length)]);
+                        VoxelKit.Cube("Couvercle", t, P(u, v, 1.13f), Size(1.65f, 0.06f, 0.95f), VoxelKit.Hex("#1B1D24"), false);
+                        break;
+                    case 1:
+                        for (int k = 0; k < 3; k++)
+                            VoxelKit.Cube("Carton", t, P(u + k * 0.15f, v, 0.25f + k * 0.45f), Size(0.6f, 0.45f, 0.55f), VoxelKit.Hex(k % 2 == 0 ? "#B08A5A" : "#9C7A4E"), k == 0);
+                        break;
+                    case 2:
+                        for (int k = 0; k < 3; k++)
+                            VoxelKit.Cube("Sac", t, P(u + k * 0.4f - 0.4f, v, 0.2f), Size(0.4f, 0.4f, 0.4f), VoxelKit.Hex("#1F2228"), false, 0.6f);
+                        break;
+                    default:
+                        VoxelKit.Cube("Flaque", t, P(u, v * 0.3f, 0.035f), Size(1.4f, 0.01f, 0.9f), VoxelKit.Glass(VoxelKit.Hex("#9FB8D8"), 0.55f), false);
+                        break;
+                }
+            }
+            // Tags sur les murs
+            string[] tagCol = { "#FF4FD8", "#22E8FF", "#C6FF3D", "#FF8A00", "#FFD23F" };
+            for (int k = 0; k < 3; k++)
+            {
+                float u = Random.Range(2f, len - 2f), side = k % 2 == 0 ? -1f : 1f;
+                VoxelKit.Cube("Tag", t, P(u, side * (wid / 2f - 0.02f), 1.4f), Size(Random.Range(1.2f, 2.4f), Random.Range(0.6f, 1.1f), 0.02f),
+                              VoxelKit.Hex(tagCol[Random.Range(0, tagCol.Length)]), false);
+            }
+            // Guirlande d'ampoules en zigzag au-dessus de la ruelle
+            for (float u = 1f; u < len - 1f; u += 1.2f)
+            {
+                float v = Mathf.PingPong(u * 0.9f, wid - 1f) - (wid - 1f) / 2f;
+                VoxelKit.Cube("Ampoule", t, P(u, v, 4.2f - Mathf.Abs(v) * 0.15f), new Vector3(0.12f, 0.12f, 0.12f), VoxelKit.Glow(VoxelKit.Hex("#FFE6A8"), 3f), false);
+            }
+            if (kind == 1)
+            {
+                // Impasse : un vieux mur au fond, et un panneau à l'entrée
+                VoxelKit.Cube("MurImpasse", t, P(len - 0.3f, 0f, 1.6f), Size(0.4f, 3.2f, wid), VoxelKit.Hex("#7A5A4A"));
+                var sign = new GameObject("Panneau impasse").transform;
+                sign.SetParent(t, false);
+                sign.position = P(0.6f, -(wid / 2f - 0.3f), 0f);
+                VoxelKit.Cube("Poteau", sign, new Vector3(0f, 1.1f, 0f), new Vector3(0.08f, 2.2f, 0.08f), VoxelKit.Hex("#9AA1AB"), false);
+                VoxelKit.Cube("Plaque", sign, new Vector3(0f, 2.15f, 0f), new Vector3(0.7f, 0.7f, 0.7f) * 0.6f + Vector3.zero, VoxelKit.Hex("#2E6BE6"), false);
+                VoxelKit.Cube("Barre", sign, new Vector3(0f, 2.15f, 0f), new Vector3(0.44f, 0.08f, 0.44f), VoxelKit.Hex("#E8324A"), false);
+                VoxelKit.Cube("Barre", sign, new Vector3(0f, 2.29f, 0f), new Vector3(0.1f, 0.2f, 0.1f), Color.white, false);
+            }
+            else if (kind == 2)
+            {
+                // Passage couvert : une passerelle vitrée relie les deux immeubles (on peut marcher dessus)
+                float u = len * Random.Range(0.35f, 0.65f), h = Random.Range(6f, 9f);
+                VoxelKit.Cube("Passerelle", t, P(u, 0f, h), Size(3f, 2.6f, wid + 0.4f), VoxelKit.Hex("#3A3F4A"));
+                foreach (float side in new[] { -1.52f, 1.52f })
+                    VoxelKit.Cube("Vitres", t, P(u + side, 0f, h + 0.2f), Size(0.04f, 1.2f, wid - 0.4f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.7f), false);
             }
         }
 
