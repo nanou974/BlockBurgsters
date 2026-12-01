@@ -226,9 +226,11 @@ namespace BlockBurgsters
             Quaternion to = Quaternion.Euler(0, open ? doorOpenAngle : 0f, 0);
             for (float t = 0; t < 1f; t += Time.deltaTime / duration)
             {
+                if (door == null) yield break;   // portière arrachée ou véhicule détruit pendant le mouvement
                 door.localRotation = Quaternion.Slerp(from, to, Mathf.SmoothStep(0, 1, t));
                 yield return null;
             }
+            if (door == null) yield break;
             door.localRotation = to;
             if (!open) SoundBank.PlayAt(SoundBank.Door(false), door.position, 0.8f);
         }

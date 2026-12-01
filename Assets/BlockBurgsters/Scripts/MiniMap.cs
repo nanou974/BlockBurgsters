@@ -125,7 +125,6 @@ namespace BlockBurgsters
         {
             var area = new Rect(20f, Screen.height - 60f - 180f, 230f, 180f);
             Vector3 me = player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
-            float yaw = cam != null ? cam.transform.eulerAngles.y : 0f;
             float speed = player.CurrentCar != null ? player.CurrentCar.SpeedKmh : 0f;
             float scale = Mathf.Lerp(1.7f, 0.9f, Mathf.Clamp01(speed / 120f));   // pixels par mètre (on dézoome en roulant vite)
             if (player.CurrentCar != null && player.CurrentCar.IsAircraft) scale = 0.6f;
@@ -135,29 +134,13 @@ namespace BlockBurgsters
             GUI.DrawTexture(new Rect(area.x - 3, area.y - 3, area.width + 6, area.height + 6), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
+            // Carte orientée nord en haut : un simple morceau du plan autour du joueur.
+            // (L'ancienne version tournée, dessinée avec GL, s'affichait à l'envers dans certains cas.)
             Vector2 center = area.center;
-            float a = yaw * Mathf.Deg2Rad, cs = Mathf.Cos(a), sn = Mathf.Sin(a);
-            if (Event.current.type == EventType.Repaint)
-            {
-                // Quadrilatère dont les coins vont chercher le plan tourné autour du joueur
-                Vector2[] corners = { new Vector2(area.xMin, area.yMin), new Vector2(area.xMax, area.yMin), new Vector2(area.xMax, area.yMax), new Vector2(area.xMin, area.yMax) };
-                GL.PushMatrix();
-                GL.LoadPixelMatrix();
-                glMat.SetPass(0);
-                GL.Begin(GL.QUADS);
-                GL.Color(Color.white);
-                foreach (var c in corners)
-                {
-                    Vector2 s = c - center;
-                    float mx = cs * s.x - sn * s.y, my = sn * s.x + cs * s.y;
-                    Vector3 w = me + new Vector3(mx / scale, 0f, -my / scale);
-                    Vector2 uv = UV(w);
-                    GL.TexCoord2(uv.x, uv.y);
-                    GL.Vertex3(c.x, Screen.height - c.y, 0f);
-                }
-                GL.End();
-                GL.PopMatrix();
-            }
+            const float cs = 1f, sn = 0f;
+            Vector2 uvc = UV(me);
+            float uw = area.width / scale / width, uh = area.height / scale / height;
+            GUI.DrawTextureWithTexCoords(area, map, new Rect(uvc.x - uw / 2f, uvc.y - uh / 2f, uw, uh));
 
             // Points d'intérêt (collés au bord s'ils sont hors de la minicarte)
             Vector2 ToScreen(Vector3 world, out bool inside)
@@ -206,7 +189,7 @@ namespace BlockBurgsters
             }
 
             // Le joueur : une flèche blanche dans le sens où il regarde
-            float heading = (player.CurrentCar != null ? player.CurrentCar.transform.eulerAngles.y : player.transform.eulerAngles.y) - yaw;
+            float heading = player.CurrentCar != null ? player.CurrentCar.transform.eulerAngles.y : player.transform.eulerAngles.y;
             Arrow(center, heading, 16f);
 
             // Heure et météo
