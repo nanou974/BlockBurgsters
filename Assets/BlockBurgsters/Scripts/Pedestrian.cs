@@ -14,14 +14,14 @@ namespace BlockBurgsters
     /// Tout le monde fuit une voiture qui fonce sur lui. Renversé par une voiture,
     /// on vole, on tombe, on se relève… et on est furieux (ou terrifié).
     /// </summary>
-    public class Pedestrian : MonoBehaviour
+    public partial class Pedestrian : MonoBehaviour
     {
-        public enum Mood { Calme, Presse, Peureux, Raleur, Influenceur }
-        enum State { Walk, WaitLight, Phone, Look, Flee, Angry, Knocked, Lying, GetUp, Seated, Hurt, Fight, Film, Dead }
+        public enum Mood { Calme, Presse, Peureux, Raleur, Influenceur, Policier }
+        enum State { Walk, WaitLight, Phone, Look, Flee, Angry, Knocked, Lying, GetUp, Seated, Hurt, Fight, Film, Dead, Cop }
 
         public static readonly List<Pedestrian> All = new List<Pedestrian>();
         public static readonly List<Pedestrian> Bodies = new List<Pedestrian>();   // passants morts, encore au sol
-        void OnDestroy() { Bodies.Remove(this); }
+        void OnDestroy() { Bodies.Remove(this); Cops.Remove(this); }
         void OnEnable() { All.Add(this); }
         void OnDisable() { All.Remove(this); }
 
@@ -75,6 +75,7 @@ namespace BlockBurgsters
 
         void SetState(State s, float duration = 0f)
         {
+            if (IsCop && s == State.Walk) s = State.Cop;   // un policier ne flâne pas : il reprend son travail
             if (s == State.Knocked) fallYaw = transform.eulerAngles.y;
             state = s; stateTime = 0f; stateEnd = duration;
             if (phone != null) phone.SetActive(s == State.Phone || s == State.Film || (s == State.WaitLight && mood == Mood.Influenceur));
@@ -166,6 +167,7 @@ namespace BlockBurgsters
                     if (stateTime > stateEnd) AfterHit();
                     break;
                 case State.Fight: FightUpdate(dt); break;
+                case State.Cop: CopUpdate(dt); break;
                 case State.Flee: FleeUpdate(dt); break;
                 case State.Knocked: FlyUpdate(dt); break;
                 case State.Lying:
@@ -177,7 +179,7 @@ namespace BlockBurgsters
                     // Le corps disparaît au bout d'un moment, quand le joueur ne regarde plus ; un autre passant le remplace
                     if (stateTime > 30f && (player == null || (player.transform.position - transform.position).sqrMagnitude > 30f * 30f))
                     {
-                        ts.SpawnPedestrians(1, player != null ? player.transform.position : transform.position, 45f);
+                        if (!IsCop) ts.SpawnPedestrians(1, player != null ? player.transform.position : transform.position, 45f);
                         Destroy(gameObject);
                     }
                     break;
@@ -297,7 +299,7 @@ namespace BlockBurgsters
                         return;
                     }
                 }
-                if (car.HornOn && dist < 15f)
+                if (car.HornOn && dist < 15f && !IsCop)
                 {
                     anyHorn = true;
                     if (!hornHeard && (state == State.Walk || state == State.Phone || state == State.WaitLight))
@@ -312,7 +314,7 @@ namespace BlockBurgsters
             hornHeard = anyHorn;
 
             // Le joueur (à pied) nous bouscule
-            if (player != null && player.CurrentCar == null && (state == State.Walk || state == State.Phone || state == State.WaitLight))
+            if (!IsCop && player != null && player.CurrentCar == null && (state == State.Walk || state == State.Phone || state == State.WaitLight))
             {
                 Vector3 rel = Flat(me - player.transform.position);
                 if (rel.magnitude < 0.75f && Mathf.Abs(me.y - player.transform.position.y) < 1.5f)
@@ -365,6 +367,7 @@ namespace BlockBurgsters
             dir = Flat(dir).normalized;
             if (state == State.Dead) { bodyBounce = strong ? 0.25f : 0.15f; MoveSafe(dir * (strong ? 0.3f : 0.12f)); return; }
             threat = attacker;
+            if (ByPlayer(attacker)) { Wanted.OnAssault(this); if (IsCop) copAggro = true; }
             // Frappé à terre : ça fait mal, mais il ne revole pas
             if (state == State.Knocked || state == State.Lying || state == State.GetUp)
             {
@@ -407,6 +410,7 @@ namespace BlockBurgsters
             if (state == State.Dead) { bodyBounce = 0.2f; return; }
             threat = attacker;
             bool killed = Damage(damage);
+            if (!killed && ByPlayer(attacker)) { Wanted.OnAssault(this); if (IsCop) copAggro = true; }
             if (state == State.Knocked || state == State.Lying || state == State.GetUp)
             {
                 bodyBounce = 0.2f;
@@ -420,7 +424,8 @@ namespace BlockBurgsters
                 SetState(State.Knocked);
                 return;
             }
-            // Blessé : il détale (même le râleur)
+            // Blessé : il détale (même le râleur) ; le policier, lui, riposte
+            if (IsCop) { SetState(State.Cop); return; }
             if (attacker != null) Flee(attacker.position, Random.Range(5f, 8f));
         }
 
@@ -429,7 +434,7 @@ namespace BlockBurgsters
         {
             foreach (var p in All.ToArray())
             {
-                if (p.ts == null) continue;
+                if (p.ts == null || p.IsCop) continue;
                 if (p.state == State.Dead || p.state == State.Seated || p.state == State.Knocked
                     || p.state == State.Lying || p.state == State.GetUp) continue;
                 float d = (p.transform.position - where).magnitude;
@@ -452,6 +457,7 @@ namespace BlockBurgsters
         /// <summary>Après un coup : chacun réagit selon son caractère.</summary>
         void AfterHit()
         {
+            if (IsCop) { copAggro = true; SetState(State.Cop); return; }
             bool fights = mood == Mood.Raleur || (mood == Mood.Presse && Random.value < 0.5f) || (mood == Mood.Calme && Random.value < 0.2f);
             if (fights && player != null && player.CurrentCar == null) { threat = player.transform; SetState(State.Fight, Random.Range(5f, 8f)); }
             else if (mood == Mood.Presse || mood == Mood.Raleur) SetState(State.Angry, 2.5f);
@@ -463,7 +469,7 @@ namespace BlockBurgsters
         {
             foreach (var p in All)
             {
-                if (p == this || p.ts == null) continue;
+                if (p == this || p.ts == null || p.IsCop) continue;
                 if (p.state != State.Walk && p.state != State.Phone && p.state != State.WaitLight) continue;
                 if ((p.transform.position - transform.position).sqrMagnitude > 12f * 12f) continue;
                 p.threat = attacker;
@@ -485,7 +491,7 @@ namespace BlockBurgsters
         {
             foreach (var p in All)
             {
-                if (p.ts == null) continue;
+                if (p.ts == null || p.IsCop) continue;
                 bool idle = p.state == State.Walk || p.state == State.Phone || p.state == State.WaitLight || p.state == State.Look;
                 if (!idle) continue;
                 float d = (p.transform.position - where).magnitude;
@@ -558,6 +564,7 @@ namespace BlockBurgsters
             Vector3 v = car.Velocity;
             if (v.magnitude < 3f) return;
             Damage(v.magnitude * 6f);   // ~60 km/h : mortel
+            if (car.PlayerDriving && !dying) Wanted.OnAssault(this);
             if (state == State.Lying) { if (dying) Die(); return; }   // écrasé au sol
             threat = car.transform;
             Vector3 horiz = Vector3.ClampMagnitude(Flat(v) * 0.6f, 7f);
@@ -606,6 +613,8 @@ namespace BlockBurgsters
         {
             if (state == State.Dead) return;
             SetState(State.Dead);
+            if (ByPlayer(threat)) Wanted.OnKill(this);
+            if (copGun != null) copGun.SetActive(false);
             transform.rotation = Quaternion.Euler(-88f, fallYaw, 0);
             if (trigger != null) trigger.enabled = false;   // les voitures ne s'arrêtent plus pour lui
             All.Remove(this);
@@ -772,6 +781,11 @@ namespace BlockBurgsters
                     Set(leftArm, -70f, blend); Set(rightArm, -70f, blend);
                     Set(leftElbow, -120f, blend); Set(rightElbow, -120f, blend);
                     if (head != null) head.localRotation = Quaternion.Euler(-20f, 0, Mathf.Sin(stateTime * 20f) * 8f);
+                    break;
+                case State.Cop when copAiming:
+                    // Arme pointée à deux mains vers le joueur
+                    Set(rightArm, -88f, Mathf.Max(blend, 0.5f), -8f); Set(rightElbow, -4f, Mathf.Max(blend, 0.5f));
+                    Set(leftArm, -80f, Mathf.Max(blend, 0.5f), 28f); Set(leftElbow, -30f, Mathf.Max(blend, 0.5f));
                     break;
                 case State.Fight:
                     {

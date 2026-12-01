@@ -21,6 +21,15 @@ namespace BlockBurgsters
             return Create(position, mood, false);
         }
 
+        /// <summary>Un policier de Blockburg : uniforme bleu marine, casquette, insigne, pistolet.</summary>
+        public static Pedestrian CreateCop(Vector3 position)
+        {
+            var ped = Create(position, Pedestrian.Mood.Policier, false);
+            ped.gameObject.name = "Policier";
+            ped.RegisterCop();
+            return ped;
+        }
+
         /// <summary>Le chauffeur des taxis autonomes : un gros smiley jaune.</summary>
         public static Pedestrian CreateSmiley(Vector3 position) => Create(position, Pedestrian.Mood.Calme, true);
 
@@ -42,7 +51,7 @@ namespace BlockBurgsters
             Color skin = Hex(Pick(Skins)), hair = Hex(Pick(Hairs));
             Color top = Hex(Pick(Tops)), pants = Hex(Pick(Pants));
             Color shoes = Hex(Random.value < 0.5f ? "#F2F2F2" : "#2A2A2A");
-            bool hood = false, suit = false, shades = false, grey = false, cap = Random.value < 0.25f;
+            bool hood = false, suit = false, shades = false, grey = false, police = false, cap = Random.value < 0.25f;
             switch (mood)
             {
                 case Pedestrian.Mood.Influenceur:
@@ -54,6 +63,8 @@ namespace BlockBurgsters
                     hair = Hex(Pick(new[] { "#BFC3C9", "#9EA3AA", "#E6E6E6" })); grey = true; break;
                 case Pedestrian.Mood.Peureux:
                     hood = true; cap = false; break;
+                case Pedestrian.Mood.Policier:
+                    top = Hex("#22325E"); pants = Hex("#18213D"); shoes = Hex("#111111"); cap = false; police = true; break;
             }
             if (smiley) { top = Hex("#2E3440"); pants = Hex("#2E3440"); skin = Hex("#FFD23F"); }
 
@@ -81,7 +92,15 @@ namespace BlockBurgsters
                 VoxelKit.Cube("Poche", t, new Vector3(0, 1.08f, 0.113f), new Vector3(0.26f, 0.1f, 0.01f), top * 0.85f, false);
                 Rounded("Capuche", t, new Vector3(0, 1.43f, -0.12f), new Vector3(0.34f, 0.12f, 0.12f), top * 0.9f, 0.03f);
             }
-            if (Random.value < 0.3f && !suit)
+            if (police)
+            {
+                // Insigne doré, ceinturon, écusson « POLICE » dans le dos
+                VoxelKit.Cube("Insigne", t, new Vector3(-0.1f, 1.3f, 0.113f), new Vector3(0.07f, 0.08f, 0.01f), VoxelKit.Glow(Hex("#FFD23F"), 0.6f), false);
+                VoxelKit.Cube("Ceinturon", t, new Vector3(0, 1.0f, 0), new Vector3(0.41f, 0.06f, 0.23f), Hex("#111111"), false);
+                VoxelKit.Cube("Ecusson", t, new Vector3(0, 1.3f, -0.113f), new Vector3(0.26f, 0.07f, 0.01f), Hex("#E8E9EE"), false);
+                VoxelKit.Cube("Radio", t, new Vector3(0.14f, 1.36f, 0.115f), new Vector3(0.05f, 0.09f, 0.02f), Hex("#111111"), false);
+            }
+            else if (Random.value < 0.3f && !suit)
             {
                 // Sac à dos
                 Rounded("Sac", t, new Vector3(0, 1.2f, -0.17f), new Vector3(0.3f, 0.34f, 0.12f), Hex(Pick(Tops)), 0.03f);
@@ -106,6 +125,18 @@ namespace BlockBurgsters
                     VoxelKit.Cube("Ecran", phone, new Vector3(0, 0, 0.011f), new Vector3(0.075f, 0.13f, 0.005f), VoxelKit.Glow(Hex("#7FD6FF"), 1.2f), false);
                     phone.gameObject.SetActive(false);
                     ped.phone = phone.gameObject;
+                    if (police)
+                    {
+                        // Pistolet de service (sorti seulement quand il tire)
+                        var gun = new GameObject("Pistolet").transform;
+                        gun.SetParent(elbow, false);
+                        gun.localPosition = new Vector3(0, -0.3f, 0.07f);
+                        gun.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                        VoxelKit.Cube("Canon", gun, new Vector3(0, 0, 0.06f), new Vector3(0.05f, 0.06f, 0.2f), Hex("#1A1A1A"), false);
+                        VoxelKit.Cube("Crosse", gun, new Vector3(0, -0.06f, -0.02f), new Vector3(0.045f, 0.11f, 0.06f), Hex("#2A2A2A"), false);
+                        gun.gameObject.SetActive(false);
+                        ped.copGun = gun.gameObject;
+                    }
                 }
             }
             // ---------- Tête ----------
@@ -139,7 +170,16 @@ namespace BlockBurgsters
                 VoxelKit.Cube("Bouche", head, new Vector3(0, 0.08f, 0.183f), new Vector3(0.1f, 0.025f, 0.01f), Hex("#8A3B3B"), false);
 
                 int style = Random.Range(0, 4);
-                if (cap)
+                if (police)
+                {
+                    // Casquette plate de policier, bandeau à damier et petit insigne
+                    Color navy = Hex("#18213D");
+                    VoxelKit.Cube("Casquette", head, new Vector3(0, 0.43f, 0), new Vector3(0.44f, 0.1f, 0.42f), navy, false);
+                    VoxelKit.Cube("Bandeau", head, new Vector3(0, 0.37f, 0), new Vector3(0.41f, 0.05f, 0.39f), Hex("#E8E9EE"), false);
+                    VoxelKit.Cube("Visiere", head, new Vector3(0, 0.36f, 0.23f), new Vector3(0.36f, 0.03f, 0.13f), Hex("#0C0F1A"), false);
+                    VoxelKit.Cube("Plaque", head, new Vector3(0, 0.43f, 0.215f), new Vector3(0.07f, 0.06f, 0.01f), VoxelKit.Glow(Hex("#FFD23F"), 0.6f), false);
+                }
+                else if (cap)
                 {
                     Color cc = Hex(Pick(Tops));
                     VoxelKit.Cube("Casquette", head, new Vector3(0, 0.42f, -0.01f), new Vector3(0.4f, 0.1f, 0.38f), cc, false);

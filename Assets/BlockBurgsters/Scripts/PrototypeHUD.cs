@@ -22,6 +22,30 @@ namespace BlockBurgsters
             if (BBInput.HelpPressed) showHelp = !showHelp;
         }
 
+        /// <summary>Niveau de recherche : 5 étoiles sous l'arme, pleines = recherché ; elles clignotent quand la police a perdu ta trace.</summary>
+        void DrawWanted()
+        {
+            if (Wanted.Stars <= 0 && Time.time - Wanted.LastChangeTime > 3f) return;
+            var star = StarIcon.Get();
+            const float size = 30f, gap = 4f;
+            float x0 = Screen.width - 16f - 5 * (size + gap), y = 112f;
+            bool blink = !Wanted.SeenNow && Wanted.Stars > 0 && Mathf.Repeat(Time.time * 2f, 1f) < 0.45f;
+            bool flash = Time.time - Wanted.LastChangeTime < 1.2f && Mathf.Repeat(Time.time * 6f, 1f) < 0.5f;
+            for (int i = 0; i < 5; i++)
+            {
+                Rect r = new Rect(x0 + i * (size + gap), y, size, size);
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                GUI.DrawTexture(new Rect(r.x + 2, r.y + 2, size, size), star);
+                bool on = i < Wanted.Stars;
+                GUI.color = !on ? new Color(1f, 1f, 1f, 0.22f)
+                          : flash ? Color.white
+                          : blink ? new Color(1f, 0.85f, 0.3f, 0.35f)
+                          : new Color(1f, 0.82f, 0.2f);
+                GUI.DrawTexture(r, star);
+            }
+            GUI.color = Color.white;
+        }
+
         void OnGUI()
         {
             if (box == null)
@@ -81,6 +105,20 @@ namespace BlockBurgsters
                 var loss = new GUIStyle(money) { fontSize = 20 };
                 loss.normal.textColor = new Color(1f, 0.4f, 0.4f, 1f - lost / 2f);
                 GUI.Label(new Rect(Screen.width - 276, 46 + lost * 8f, 260, 30), "-$" + Wallet.LastLoss, loss);
+            }
+            DrawWanted();
+            // Policier qui menotte le joueur : barre « arrestation »
+            float arrest = Pedestrian.ArrestProgress;
+            if (arrest > 0.02f && !PlayerHealth.Down)
+            {
+                float w = 260f, x = (Screen.width - w) / 2f, y = Screen.height * 0.62f;
+                GUI.color = new Color(0f, 0f, 0f, 0.6f);
+                GUI.DrawTexture(new Rect(x - 3, y - 3, w + 6, 18), Texture2D.whiteTexture);
+                GUI.color = new Color(0.35f, 0.65f, 1f);
+                GUI.DrawTexture(new Rect(x, y, w * arrest, 12), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                var st = new GUIStyle(big) { alignment = TextAnchor.MiddleCenter, fontSize = 18 };
+                GUI.Label(new Rect(0, y - 30, Screen.width, 26), "Un policier te passe les menottes : cours !", st);
             }
             if (ShopMenu.IsOpen) return;
             if (player.CurrentCar != null && player.NearbyGarage != null)

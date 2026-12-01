@@ -100,13 +100,19 @@ namespace BlockBurgsters
         [HideInInspector] public Vector2 aiInput;     // x = volant (-1..1), y = pédale (-1 frein .. 1 accélérateur)
         [HideInInspector] public bool aiHold;         // le PNJ veut rester arrêté (frein de parking)
         [HideInInspector] public bool aiHorn;
-        public bool IsAI => driver == null && ai != null;
+        /// <summary>Conduit par un autre pilote automatique (police) qui remplit aiInput / aiLift.</summary>
+        [HideInInspector] public bool aiDriven;
+        [HideInInspector] public float aiLift;
+        bool HasAI => ai != null || aiDriven;
+        public bool IsAI => driver == null && HasAI;
         /// <summary>Le moteur tourne : quelqu'un (joueur ou PNJ) est au volant.</summary>
-        public bool EngineOn => !Wrecked && (driver != null || ai != null);
+        public bool EngineOn => !Wrecked && (driver != null || HasAI);
+        /// <summary>Le joueur est au volant.</summary>
+        public bool PlayerDriving => driver != null;
         /// <summary>Appui sur l'accélérateur (0..1), joueur ou PNJ.</summary>
         public float Throttle => driver != null ? Mathf.Clamp01(Mathf.Abs(BBInput.Drive))
-                               : ai != null ? Mathf.Clamp01(aiInput.y) : 0f;
-        public bool HornOn => driver != null ? BBInput.Horn : ai != null && aiHorn;
+                               : HasAI ? Mathf.Clamp01(aiInput.y) : 0f;
+        public bool HornOn => driver != null ? BBInput.Horn : HasAI && aiHorn;
         public Vector3 Velocity => rb != null ? rb.linearVelocity : Vector3.zero;
         public bool IsBurningOut { get; private set; }
         public bool IsSkidding { get; private set; }
@@ -130,6 +136,9 @@ namespace BlockBurgsters
         void OnDisable() { All.Remove(this); }
 
         public void SetDriver(PlayerController p) { driver = p; }
+
+        /// <summary>Hélicoptère qui apparaît déjà en vol (pales lancées).</summary>
+        public void StartEngineInstant() { EnginePower = 1f; heading = transform.eulerAngles.y; }
 
         // ---------- Traces de gomme ----------
         readonly Dictionary<Transform, Vector3> lastSkidPoint = new Dictionary<Transform, Vector3>();
@@ -258,6 +267,18 @@ namespace BlockBurgsters
                 Explode();
                 return;
             }
+            // Un véhicule PNJ (ou sans conducteur) percute le joueur à pied
+            var victim = collision.collider.GetComponentInParent<PlayerController>();
+            if (victim != null && driver == null && victim.CurrentCar == null)
+            {
+                float v = collision.relativeVelocity.magnitude;
+                if (v > 4f && PlayerHealth.I != null)
+                {
+                    victim.TakeHit(rb.linearVelocity);
+                    PlayerHealth.I.Damage((v - 4f) * 5f, transform.position);
+                }
+                return;
+            }
             var breakable = collision.collider.GetComponentInParent<Breakable>();
             if (breakable == null)
             {
@@ -267,6 +288,9 @@ namespace BlockBurgsters
                 if (impact > 15f && ai != null)
                     ai.Crash(collision.contactCount > 0 ? collision.GetContact(0).point : transform.position);
                 if (impact > 10f) Pedestrian.Spectacle(transform.position, 22f);
+                // Gros choc au volant : le joueur est secoué (et blessé)
+                if (driver != null && impact > 18f && PlayerHealth.I != null)
+                    PlayerHealth.I.Damage((impact - 18f) * 4f, transform.position);
                 if (impact > 3f)
                 {
                     Vector3 at = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
@@ -384,7 +408,7 @@ namespace BlockBurgsters
             else
             {
                 // roue libre ; sans conducteur, la voiture freine (frein de parking)
-                bool parked = driver == null && (ai == null || aiHold);
+                bool parked = driver == null && (!HasAI || aiHold);
                 forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, (parked ? brakeForce * 0.6f : 3f) * dt);
             }
             if (handbrake) forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0, brakeForce * 0.5f * dt);
@@ -400,7 +424,7 @@ namespace BlockBurgsters
             // En pente, les pneus tiennent : la gravité ne fait pas glisser la voiture sur le côté…
             rb.AddForce(-Vector3.Project(Physics.gravity, transform.right), ForceMode.Acceleration);
             // …et une voiture garée (ou arrêtée par un PNJ) reste immobile, même dans une côte.
-            bool parkedNow = driver == null && (ai == null || aiHold);
+            bool parkedNow = driver == null && (!HasAI || aiHold);
             if (parkedNow && Mathf.Abs(forwardSpeed) < 1.5f)
             {
                 rb.AddForce(-Vector3.Project(Physics.gravity, transform.forward), ForceMode.Acceleration);
@@ -426,12 +450,12 @@ namespace BlockBurgsters
         void HeliPhysics()
         {
             float dt = Time.fixedDeltaTime;
-            bool on = driver != null;
+            bool on = driver != null || aiDriven;
             EnginePower = Mathf.MoveTowards(EnginePower, on ? 1f : 0f, dt * (on ? 0.35f : 0.12f));
             int contacts = Suspension();
             grounded = contacts > 0;
-            Vector2 mv = on ? Vector2.ClampMagnitude(BBInput.Move, 1f) : Vector2.zero;
-            float lift = on ? BBInput.Lift : 0f;
+            Vector2 mv = driver != null ? Vector2.ClampMagnitude(BBInput.Move, 1f) : aiDriven ? Vector2.ClampMagnitude(aiInput, 1f) : Vector2.zero;
+            float lift = driver != null ? BBInput.Lift : aiDriven ? Mathf.Clamp(aiLift, -1f, 1f) : 0f;
             bool flying = EnginePower > 0.85f && (!grounded || lift > 0.05f);
 
             if (flying)
@@ -557,7 +581,7 @@ namespace BlockBurgsters
         {
             if (Wrecked) return;
             Wrecked = true;
-            if (driver != null) driver.EjectFromVehicle(true);
+            if (driver != null) driver.EjectFromVehicle(true);   // l'explosion juste après le blesse
             driver = null;
             if (ai != null) ai.Crash(transform.position);
             Explosion.Spawn(rb.worldCenterOfMass, 8f, 1f, null);

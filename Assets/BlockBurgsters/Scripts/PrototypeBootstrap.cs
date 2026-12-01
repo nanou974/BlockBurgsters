@@ -61,6 +61,7 @@ namespace BlockBurgsters
             SetupCamera(player.transform);
             gameObject.AddComponent<PrototypeHUD>();
             gameObject.AddComponent<ShopMenu>();
+            gameObject.AddComponent<PoliceManager>();
             gameObject.AddComponent<CityAmbience>();
         }
 

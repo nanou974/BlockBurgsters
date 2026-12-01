@@ -20,6 +20,7 @@ namespace BlockBurgsters
             fx.AddComponent<ExplosionFx>().Init(radius);
 
             // Souffle et dégâts
+            bool hurtPlayer = false;
             foreach (var col in Physics.OverlapSphere(pos, radius, ~0, QueryTriggerInteraction.Collide))
             {
                 float d = Vector3.Distance(col.ClosestPoint(pos), pos);
@@ -33,9 +34,18 @@ namespace BlockBurgsters
                     rb.AddExplosionForce(rb.mass * 9f * power, pos, radius * 1.3f, 1.5f, ForceMode.Impulse);
                 if (car != null && car.ai != null && k > 0.3f) car.ai.Crash(pos);
                 var player = col.GetComponentInParent<PlayerController>();
-                if (player != null && player.CurrentCar == null) player.TakeHit(player.transform.position - pos);
+                if (player != null && player.CurrentCar == null && !hurtPlayer)
+                {
+                    hurtPlayer = true;
+                    player.TakeHit(player.transform.position - pos);
+                    if (PlayerHealth.I != null) PlayerHealth.I.Damage(20f + 100f * k * power, pos);
+                }
             }
             Pedestrian.Gunshot(pos, source);
+            // Une explosion causée par le joueur : la police arrive (2 étoiles)
+            var me = Object.FindFirstObjectByType<PlayerController>();
+            if (me != null && source != null && (source == me.transform || (me.CurrentCar != null && source == me.CurrentCar.transform)))
+                Wanted.Crime(pos, 2);
             Pedestrian.Spectacle(pos, 40f);
 
             var cam = Object.FindFirstObjectByType<ThirdPersonCamera>();
