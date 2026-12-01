@@ -361,7 +361,7 @@ namespace BlockBurgsters
         // ---------------- Bagarre ----------------
 
         /// <summary>Frappé par le joueur. Un coup de pied (strong) ou trois coups de poing : au tapis.</summary>
-        public void TakeHit(Vector3 dir, bool strong, Transform attacker)
+        public void TakeHit(Vector3 dir, bool strong, Transform attacker, float damageOverride = -1f)
         {
             if (state == State.Seated) return;
             dir = Flat(dir).normalized;
@@ -371,7 +371,7 @@ namespace BlockBurgsters
             // Frappé à terre : ça fait mal, mais il ne revole pas
             if (state == State.Knocked || state == State.Lying || state == State.GetUp)
             {
-                bool killed = Damage(strong ? 35f : 20f);
+                bool killed = Damage(damageOverride > 0f ? damageOverride : strong ? 35f : 20f);
                 if (state == State.Lying)
                 {
                     // Le corps tressaute sous le coup et reste au sol plus longtemps
@@ -382,7 +382,7 @@ namespace BlockBurgsters
                 if (killed && state != State.Knocked) Die();
                 return;
             }
-            if (Damage(strong ? 35f : 20f))
+            if (Damage(damageOverride > 0f ? damageOverride : strong ? 35f : 20f))
             {
                 flyVelocity = dir * 4f + Vector3.up * 2.5f;
                 SetState(State.Knocked);

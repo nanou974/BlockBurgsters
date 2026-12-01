@@ -110,7 +110,7 @@ namespace BlockBurgsters
                     if (!Inventory.Owned.Contains(w.id))
                         items.Add(new Item { label = "Acheter " + w.name, right = "$" + w.price, enabled = true, act = () => BuyWeapon(weapon) });
                     else if (w.IsGun)
-                        items.Add(new Item { label = $"Munitions {w.name} (+{w.ammoPack}, tu en as {Inventory.AmmoOf(w.id)})",
+                        items.Add(new Item { label = $"Recharge {w.name} (+{w.ammoPack} {w.ammoName}, tu en as {Inventory.AmmoOf(w.id)})",
                                              right = "$" + w.ammoPrice, enabled = true, act = () => BuyAmmo(weapon) });
                     else
                         items.Add(new Item { label = w.name + " (déjà à toi)", right = "", enabled = false });
@@ -160,7 +160,7 @@ namespace BlockBurgsters
             PlayCash();
             var clip = SoundBank.Rec("arme_recharge");
             if (clip != null) SoundBank.PlayAt(clip, zone.door + Vector3.up, 0.6f, 1f, 0f);
-            Say($"+{w.ammoPack} munitions pour {w.name}.", false);
+            Say($"+{w.ammoPack} {w.ammoName} pour {w.name}.", false);
         }
 
         void PlayCash()
@@ -250,7 +250,7 @@ namespace BlockBurgsters
                 small = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.MiddleLeft, wordWrap = true };
                 small.normal.textColor = new Color(0.8f, 0.82f, 0.9f);
             }
-            float w = 620f, rowH = 36f;
+            float w = 780f, rowH = 34f;
             float h = 150f + items.Count * rowH;
             var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             GUI.color = new Color(0f, 0f, 0f, 0.82f);

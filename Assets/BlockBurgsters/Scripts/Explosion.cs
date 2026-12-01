@@ -21,6 +21,7 @@ namespace BlockBurgsters
 
             // Souffle et dégâts
             bool hurtPlayer = false;
+            var hitCars = new System.Collections.Generic.HashSet<CarController>();
             foreach (var col in Physics.OverlapSphere(pos, radius, ~0, QueryTriggerInteraction.Collide))
             {
                 float d = Vector3.Distance(col.ClosestPoint(pos), pos);
@@ -33,6 +34,8 @@ namespace BlockBurgsters
                 if (rb != null && !rb.isKinematic)
                     rb.AddExplosionForce(rb.mass * 9f * power, pos, radius * 1.3f, 1.5f, ForceMode.Impulse);
                 if (car != null && car.ai != null && k > 0.3f) car.ai.Crash(pos);
+                // Les véhicules proches prennent feu… et peuvent sauter à leur tour (réaction en chaîne)
+                if (car != null && hitCars.Add(car)) car.TakeDamage(30f + 150f * k * power, source);
                 var player = col.GetComponentInParent<PlayerController>();
                 if (player != null && player.CurrentCar == null && !hurtPlayer)
                 {

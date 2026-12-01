@@ -12,6 +12,10 @@ namespace BlockBurgsters
         public float damage, fireDelay, range, spread;
         public int pellets = 1;       // plombs par tir (fusil à pompe)
         public bool melee, twoHanded, automatic;
+        public bool scoped;           // lunette (fusil de précision)
+        public bool rocket, thrown;   // lance-roquettes, grenades : projectiles qui explosent
+        public float blast;           // rayon de l'explosion
+        public string ammoName = "balles";
         public string sound;          // enregistrement dans Resources/Sons
         public bool IsGun => !melee;
     }
@@ -21,6 +25,7 @@ namespace BlockBurgsters
         public static readonly List<WeaponDef> All = new List<WeaponDef>
         {
             new WeaponDef { id = "poings", name = "Poings", desc = "Gratuit, toujours sur soi", melee = true },
+            new WeaponDef { id = "couteau", name = "Couteau « Tranche-Bloc »", desc = "Discret et mortel au corps à corps", price = 90, melee = true, damage = 55f },
             new WeaponDef { id = "batte", name = "Batte « Cogne-Bloc »", desc = "Frappe plus fort que les poings", price = 150, melee = true, damage = 45f },
             new WeaponDef { id = "petoire", name = "Pistolet « Pétoire 9 »", desc = "Précis, coup par coup", price = 400, ammoPrice = 40, ammoPack = 12,
                             damage = 34f, fireDelay = 0.28f, range = 60f, spread = 0.6f, sound = "arme_pistolet" },
@@ -28,6 +33,14 @@ namespace BlockBurgsters
                             damage = 16f, fireDelay = 0.085f, range = 45f, spread = 2.5f, automatic = true, twoHanded = true, sound = "arme_mitraillette" },
             new WeaponDef { id = "grosbruit", name = "Fusil à pompe « Gros Bruit »", desc = "Dévastateur de près", price = 900, ammoPrice = 80, ammoPack = 8,
                             damage = 14f, pellets = 8, fireDelay = 0.85f, range = 25f, spread = 6f, twoHanded = true, sound = "arme_pompe" },
+            new WeaponDef { id = "pavepave", name = "Fusil d'assaut « Pavé-Pavé »", desc = "Rafales précises, longue portée", price = 2500, ammoPrice = 120, ammoPack = 30,
+                            damage = 26f, fireDelay = 0.11f, range = 90f, spread = 1.2f, automatic = true, twoHanded = true, sound = "arme_fusil" },
+            new WeaponDef { id = "longuevue", name = "Fusil de précision « Longue-Vue »", desc = "Lunette x6, une balle suffit", price = 3500, ammoPrice = 150, ammoPack = 5,
+                            damage = 160f, fireDelay = 1.25f, range = 260f, spread = 0.03f, twoHanded = true, scoped = true, sound = "arme_sniper" },
+            new WeaponDef { id = "grospetard", name = "Lance-roquettes « Gros Pétard »", desc = "Fait sauter les voitures", price = 6000, ammoPrice = 400, ammoPack = 2,
+                            damage = 0f, fireDelay = 1.6f, range = 220f, spread = 0.4f, twoHanded = true, rocket = true, blast = 7f, sound = "roquette", ammoName = "roquettes" },
+            new WeaponDef { id = "petardcube", name = "Grenades « Pétard-Cube »", desc = "À lancer, explose au bout de 3 s", price = 300, ammoPrice = 200, ammoPack = 3,
+                            damage = 0f, fireDelay = 0.9f, range = 30f, thrown = true, blast = 6f, ammoName = "grenades" },
         };
 
         public static WeaponDef Get(string id) => All.Find(w => w.id == id) ?? All[0];
@@ -122,6 +135,36 @@ namespace BlockBurgsters
                     VoxelKit.Cube("Batte", root, new Vector3(0, 0, 0.45f), new Vector3(0.08f, 0.08f, 0.55f), VoxelKit.Hex("#D9A066"), false);
                     VoxelKit.Cube("Bout", root, new Vector3(0, 0, 0.74f), new Vector3(0.1f, 0.1f, 0.1f), VoxelKit.Hex("#C98E55"), false);
                     break;
+                case "couteau":
+                    VoxelKit.Cube("Manche", root, new Vector3(0, 0, 0.02f), new Vector3(0.04f, 0.05f, 0.12f), VoxelKit.Hex("#1B1D24"), false);
+                    VoxelKit.Cube("Garde", root, new Vector3(0, 0, 0.085f), new Vector3(0.05f, 0.08f, 0.015f), steel, false);
+                    VoxelKit.Cube("Lame", root, new Vector3(0, 0.005f, 0.18f), new Vector3(0.012f, 0.045f, 0.18f), VoxelKit.Hex("#D9DCE2"), false, 0.9f);
+                    break;
+                case "pavepave":
+                    VoxelKit.Cube("Poignee", root, new Vector3(0, -0.06f, -0.02f), new Vector3(0.05f, 0.12f, 0.06f), metal, false);
+                    VoxelKit.Cube("Corps", root, new Vector3(0, 0.04f, 0.1f), new Vector3(0.07f, 0.1f, 0.4f), VoxelKit.Hex("#4A5240"), false);
+                    VoxelKit.Cube("Chargeur", root, new Vector3(0, -0.11f, 0.14f), new Vector3(0.045f, 0.2f, 0.07f), metal, false);
+                    VoxelKit.Cube("Canon", root, new Vector3(0, 0.05f, 0.42f), new Vector3(0.03f, 0.03f, 0.26f), steel, false);
+                    VoxelKit.Cube("Crosse", root, new Vector3(0, 0.01f, -0.2f), new Vector3(0.05f, 0.1f, 0.22f), VoxelKit.Hex("#4A5240"), false);
+                    VoxelKit.Cube("Viseur", root, new Vector3(0, 0.11f, 0.12f), new Vector3(0.03f, 0.04f, 0.1f), metal, false);
+                    break;
+                case "longuevue":
+                    VoxelKit.Cube("Crosse", root, new Vector3(0, -0.01f, -0.22f), new Vector3(0.06f, 0.11f, 0.3f), grip, false);
+                    VoxelKit.Cube("Boitier", root, new Vector3(0, 0.03f, 0.06f), new Vector3(0.06f, 0.08f, 0.28f), grip, false);
+                    VoxelKit.Cube("Canon", root, new Vector3(0, 0.05f, 0.55f), new Vector3(0.03f, 0.03f, 0.7f), metal, false);
+                    VoxelKit.Cube("Lunette", root, new Vector3(0, 0.13f, 0.08f), new Vector3(0.05f, 0.05f, 0.3f), metal, false);
+                    VoxelKit.Cube("Verre", root, new Vector3(0, 0.13f, 0.235f), new Vector3(0.045f, 0.045f, 0.01f), VoxelKit.Glow(VoxelKit.Hex("#5CC8FF"), 1f), false);
+                    break;
+                case "grospetard":
+                    VoxelKit.Cube("Tube", root, new Vector3(0, 0.1f, 0.15f), new Vector3(0.14f, 0.14f, 1.0f), VoxelKit.Hex("#5A6B3A"), false);
+                    VoxelKit.Cube("Bouche", root, new Vector3(0, 0.1f, 0.66f), new Vector3(0.16f, 0.16f, 0.04f), metal, false);
+                    VoxelKit.Cube("Poignee", root, new Vector3(0, -0.04f, 0f), new Vector3(0.05f, 0.13f, 0.06f), metal, false);
+                    VoxelKit.Cube("Ogive", root, new Vector3(0, 0.1f, 0.72f), new Vector3(0.09f, 0.09f, 0.1f), VoxelKit.Hex("#E2401A"), false);
+                    break;
+                case "petardcube":
+                    VoxelKit.Cube("Grenade", root, new Vector3(0, 0, 0.04f), Vector3.one * 0.1f, VoxelKit.Hex("#3E4A2E"), false);
+                    VoxelKit.Cube("Goupille", root, new Vector3(0, 0.065f, 0.04f), new Vector3(0.03f, 0.03f, 0.03f), steel, false);
+                    break;
                 case "petoire":
                     VoxelKit.Cube("Crosse", root, new Vector3(0, -0.05f, -0.02f), new Vector3(0.05f, 0.13f, 0.07f), grip, false);
                     VoxelKit.Cube("Culasse", root, new Vector3(0, 0.04f, 0.06f), new Vector3(0.055f, 0.06f, 0.22f), metal, false);
@@ -145,6 +188,10 @@ namespace BlockBurgsters
         }
 
         /// <summary>Distance du bout du canon par rapport à la main.</summary>
-        public static float MuzzleZ(string id) => id == "grosbruit" ? 0.64f : id == "arrosoir" ? 0.37f : 0.22f;
+        public static float MuzzleZ(string id) => id switch
+        {
+            "grosbruit" => 0.64f, "arrosoir" => 0.37f, "pavepave" => 0.56f, "longuevue" => 0.9f, "grospetard" => 0.75f, "petardcube" => 0.05f,
+            _ => 0.22f,
+        };
     }
 }
