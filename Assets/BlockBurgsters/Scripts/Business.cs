@@ -84,9 +84,15 @@ namespace BlockBurgsters
         GUIStyle big, small;
         readonly Dictionary<ShopZone, float> lastRobbed = new Dictionary<ShopZone, float>();
 
+        /// <summary>Un braquage vient de réussir (pour les missions).</summary>
+        public static event System.Action<ShopZone> Completed;
+
         void Awake() { I = this; }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { I = null; }
+        static void ResetOnPlay() { I = null; Completed = null; }
+
+        /// <summary>Remet le compteur à zéro (une mission a besoin de ce coffre tout de suite).</summary>
+        public static void ClearCooldown(ShopZone z) { if (I != null && z != null) I.lastRobbed.Remove(z); }
 
         public static bool IsBank(ShopZone z) => z.kind == ShopKind.Banque;
 
@@ -149,7 +155,9 @@ namespace BlockBurgsters
             Wanted.Set(Mathf.Max(Wanted.Stars, bank ? 4 : 2), zone.door);
             Say(bank ? $"Coffre vidé : +${loot:N0} ! Sème la police !" : $"Caisse vidée : +${loot:N0} ! File !", true);
             SaveGame.Save();
+            var done = zone;
             zone = null;
+            Completed?.Invoke(done);
         }
 
         void OnGUI()

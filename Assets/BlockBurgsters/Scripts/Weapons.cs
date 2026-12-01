@@ -98,6 +98,11 @@ namespace BlockBurgsters
             foreach (var id in PlayerPrefs.GetString(Key + "props", "").Split(','))
                 if (id.Length > 0 && Properties.Get(id) != null) Properties.Owned.Add(id);
             Properties.RefreshSigns();
+            Career.Current = PlayerPrefs.GetInt(Key + "hero", 0) == 1 ? CharacterFactory.Hero.Victor : CharacterFactory.Hero.Dylan;
+            Career.DoneDylan = PlayerPrefs.GetInt(Key + "mis_d", 0);
+            Career.DoneVictor = PlayerPrefs.GetInt(Key + "mis_v", 0);
+            Career.Followers = PlayerPrefs.GetInt(Key + "fans", 1200);
+            Career.LastPostDay = PlayerPrefs.GetInt(Key + "post", -1);
         }
 
         public static void Save()
@@ -108,6 +113,11 @@ namespace BlockBurgsters
             PlayerPrefs.SetString(Key + "current", Inventory.Current);
             PlayerPrefs.SetString(Key + "garage", string.Join(";", Inventory.Garage));
             PlayerPrefs.SetString(Key + "props", string.Join(",", Properties.Owned));
+            PlayerPrefs.SetInt(Key + "hero", Career.Current == CharacterFactory.Hero.Victor ? 1 : 0);
+            PlayerPrefs.SetInt(Key + "mis_d", Career.DoneDylan);
+            PlayerPrefs.SetInt(Key + "mis_v", Career.DoneVictor);
+            PlayerPrefs.SetInt(Key + "fans", Career.Followers);
+            PlayerPrefs.SetInt(Key + "post", Career.LastPostDay);
             PlayerPrefs.Save();
             dirty = false;
         }
@@ -119,7 +129,7 @@ namespace BlockBurgsters
         /// <summary>Tout remettre à zéro (touche F9 en jeu, ou menu BlockBurgsters > Effacer la sauvegarde).</summary>
         public static void Erase()
         {
-            foreach (var k in new[] { "money", "weapons", "current", "garage", "props" }) PlayerPrefs.DeleteKey(Key + k);
+            foreach (var k in new[] { "money", "weapons", "current", "garage", "props", "hero", "mis_d", "mis_v", "fans", "post" }) PlayerPrefs.DeleteKey(Key + k);
             foreach (var w in Weapons.All) PlayerPrefs.DeleteKey(Key + "ammo_" + w.id);
             PlayerPrefs.Save();
         }

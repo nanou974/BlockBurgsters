@@ -12,11 +12,30 @@ namespace BlockBurgsters
     /// </summary>
     public static class BBInput
     {
+        /// <summary>Téléphone ouvert (ou tout juste refermé) : les commandes de jeu sont coupées.</summary>
+        public static bool Blocked => Phone.BlocksInput;
+
+        /// <summary>Téléphone : touche P, ou croix droite de la manette.</summary>
+        public static bool PhonePressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                var gp = Gamepad.current;
+                return (k != null && k.pKey.wasPressedThisFrame) || (gp != null && gp.dpad.right.wasPressedThisFrame);
+#else
+                return Input.GetKeyDown(KeyCode.P);
+#endif
+            }
+        }
+
         /// <summary>Déplacement : x = gauche/droite, y = avant/arrière (de -1 à 1).</summary>
         public static Vector2 Move
         {
             get
             {
+                if (Blocked) return default;
                 float x = 0f, y = 0f;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
@@ -68,6 +87,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
                 float y = Move.y;
 #if ENABLE_INPUT_SYSTEM
                 var g = Gamepad.current;
@@ -85,6 +105,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 if (k != null && (k.wKey.isPressed || k.upArrowKey.isPressed) && (k.sKey.isPressed || k.downArrowKey.isPressed))
@@ -116,6 +137,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current;
                 var gp = Gamepad.current;
@@ -131,6 +153,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
@@ -145,6 +168,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
@@ -160,6 +184,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
@@ -175,6 +200,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
@@ -190,6 +216,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current;
                 var gp = Gamepad.current;
@@ -206,6 +233,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current;
                 var gp = Gamepad.current;
@@ -222,6 +250,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current; var gp = Gamepad.current;
                 return (k != null && k.tabKey.isPressed) || (gp != null && gp.leftShoulder.isPressed);
@@ -238,6 +267,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
                 float v = 0f;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current; var gp = Gamepad.current;
@@ -274,6 +304,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 if (k == null) return 0;
@@ -306,6 +337,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current; var gp = Gamepad.current;
                 return (gp != null && gp.leftTrigger.ReadValue() > 0.3f)
@@ -321,6 +353,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current; var gp = Gamepad.current;
                 return (gp != null && gp.rightTrigger.ReadValue() > 0.3f)
@@ -398,6 +431,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var g = Gamepad.current;
@@ -413,6 +447,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
@@ -482,6 +517,7 @@ namespace BlockBurgsters
         {
             get
             {
+                if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
