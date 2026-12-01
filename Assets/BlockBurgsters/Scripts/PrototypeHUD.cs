@@ -155,7 +155,9 @@ namespace BlockBurgsters
             else if (player.NearbyShop != null)
             {
                 GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
-                          "Appuie sur E (Y) pour entrer : " + player.NearbyShop.title, big);
+                          player.NearbyShop.prompt != null
+                              ? "Appuie sur E (Y) pour " + player.NearbyShop.prompt + " : " + player.NearbyShop.title
+                              : "Appuie sur E (Y) pour entrer : " + player.NearbyShop.title, big);
             }
             else if (player.NearbyCar != null)
             {

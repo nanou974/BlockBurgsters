@@ -106,6 +106,15 @@ namespace BlockBurgsters
             Set(leftElbow, -35f, 1f); Set(rightElbow, -35f, 1f);
         }
 
+        /// <summary>Vendeur derrière son comptoir : il ne bouge pas, les mains posées sur le comptoir.</summary>
+        public void Shopkeeper()
+        {
+            ts = null;
+            state = State.Seated;   // immobile et intouchable, comme un chauffeur au volant
+            Set(leftArm, -35f, 1f); Set(rightArm, -35f, 1f);
+            Set(leftElbow, -45f, 1f); Set(rightElbow, -45f, 1f);
+        }
+
         /// <summary>Éjecté de sa voiture par le joueur : il tombe sur la chaussée, puis réagit.</summary>
         public void LeaveCar(Vector3 at, Vector3 thief)
         {
