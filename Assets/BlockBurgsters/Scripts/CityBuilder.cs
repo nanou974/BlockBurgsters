@@ -32,6 +32,7 @@ namespace BlockBurgsters
 
         bool IsReserved(Vector3 p)
         {
+            if (CityGrid.AvenueDistance(p) < CityGrid.AvenueHalf + 1.1f) return true;   // rien sur l'avenue en diagonale
             foreach (var r in reserved)
                 if (r.Contains(new Vector2(p.x, p.z))) return true;
             return false;
@@ -59,6 +60,119 @@ namespace BlockBurgsters
                 BuildCityBlock(corner, i, j);
             }
             BuildRoadMarkings();
+            BuildAvenue();
+        }
+
+        // ---------------- L'avenue en diagonale (« Bloc-Broadway ») ----------------
+
+        /// <summary>
+        /// Une grande avenue qui coupe la grille en diagonale, d'une plage à l'autre, comme Broadway à New York.
+        /// Elle passe par des carrefours « en étoile » (6 branches) et laisse des petites places triangulaires.
+        /// </summary>
+        void BuildAvenue()
+        {
+            var pts = CityGrid.Avenue;
+            if (pts.Length < 2) return;
+            var av = new GameObject("Avenue Bloc-Broadway").transform;
+            av.SetParent(root, false);
+            float hw = CityGrid.AvenueHalf;
+            const float Lift = 0.17f;   // juste au-dessus des trottoirs
+
+            // Chaussée : un ruban qui suit les collines, avec des virages en onglet aux coudes
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+            float dist = 0f;
+            for (int k = 0; k < pts.Length - 1; k++)
+            {
+                Vector2 a = pts[k], b = pts[k + 1];
+                int steps = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude / 2f));
+                for (int s = (k == 0 ? 0 : 1); s <= steps; s++)
+                {
+                    Vector2 q = Vector2.Lerp(a, b, s / (float)steps);
+                    Vector2 dir = (b - a).normalized;
+                    // au coude : la moyenne des deux directions
+                    if (s == steps && k < pts.Length - 2) dir = ((b - a).normalized + (pts[k + 2] - b).normalized).normalized;
+                    if (s == 0 && k > 0) dir = ((a - pts[k - 1]).normalized + (b - a).normalized).normalized;
+                    Vector2 side = new Vector2(dir.y, -dir.x) * hw;
+                    if (v.Count > 0) dist += (q - new Vector2(v[v.Count - 1].x + v[v.Count - 2].x, v[v.Count - 1].z + v[v.Count - 2].z) / 2f).magnitude;
+                    foreach (var o in new[] { q - side, q + side })
+                    {
+                        v.Add(new Vector3(o.x, CityTerrain.Height(o.x, o.y) + Lift, o.y));
+                        uv.Add(new Vector2(o == q - side ? 0f : 1f, dist));
+                    }
+                    if (v.Count >= 4)
+                    {
+                        int i0 = v.Count - 4;
+                        AddUp(v, tri, i0, i0 + 1, i0 + 2);
+                        AddUp(v, tri, i0 + 1, i0 + 3, i0 + 2);
+                    }
+                }
+            }
+            var mesh = new Mesh { name = "Avenue", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            var go = new GameObject("Chaussee");
+            go.transform.SetParent(av, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = VoxelKit.Solid(VoxelKit.Hex("#454952"), 0.3f);
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+
+            // Double ligne jaune au milieu, lampadaires de chaque côté, sauf dans les carrefours
+            Color yellow = VoxelKit.Hex("#FFD23F");
+            for (int k = 0; k < pts.Length - 1; k++)
+            {
+                Vector2 a = pts[k], b = pts[k + 1], dir = (b - a).normalized;
+                float len = (b - a).magnitude, yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
+                Vector2 side = new Vector2(dir.y, -dir.x);
+                for (float s = 2f; s < len - 2f; s += 4f)
+                {
+                    Vector2 q = a + dir * s;
+                    if (NearCrossing(q.x, q.y)) continue;
+                    foreach (float o in new[] { -0.18f, 0.18f })
+                    {
+                        Vector2 m = q + side * o;
+                        var mk = VoxelKit.Cube("Ligne", av, new Vector3(m.x, CityTerrain.Height(m.x, m.y) + Lift + 0.02f, m.y),
+                                               new Vector3(0.14f, 0.02f, 2.6f), yellow, false);
+                        mk.transform.rotation = CityTerrain.Tilt(m.x, m.y, yaw);
+                    }
+                }
+                for (float s = 7f; s < len - 3f; s += 14f)
+                {
+                    Vector2 q = a + dir * s;
+                    foreach (float o in new[] { -1f, 1f })
+                    {
+                        Vector2 l = q + side * o * (hw + 1.2f);
+                        if (NearCrossing(l.x, l.y) || OnGridRoad(l.x, l.y)) continue;
+                        float lampYaw = Mathf.Atan2(-side.x * o, -side.y * o) * Mathf.Rad2Deg;   // le bras vers la chaussée
+                        LampOnAvenue(av, new Vector3(l.x, 0f, l.y), lampYaw);
+                    }
+                }
+            }
+        }
+
+        static void AddUp(List<Vector3> v, List<int> tri, int a, int b, int c)
+        {
+            if (Vector3.Cross(v[b] - v[a], v[c] - v[a]).y >= 0f) { tri.Add(a); tri.Add(b); tri.Add(c); }
+            else { tri.Add(a); tri.Add(c); tri.Add(b); }
+        }
+
+        /// <summary>Sur une rue de la grille (chaussée) ?</summary>
+        bool OnGridRoad(float x, float z)
+        {
+            if (x < 0f || z < 0f || x > Total || z > Total) return false;
+            return CityGrid.BlockIndex(CityGrid.X, x) < 0 || CityGrid.BlockIndex(CityGrid.Z, z) < 0;
+        }
+
+        /// <summary>Près d'un carrefour de la grille ?</summary>
+        bool NearCrossing(float x, float z)
+        {
+            if (x < -2f || z < -2f || x > Total + 2f || z > Total + 2f) return false;
+            return Mathf.Abs(CityGrid.X[CityGrid.NearestX(x)] - x) < road / 2f + 1f || Mathf.Abs(CityGrid.Z[CityGrid.NearestZ(z)] - z) < road / 2f + 1f;
+        }
+
+        void LampOnAvenue(Transform parent, Vector3 p, float yaw)
+        {
+            // Lamp() refuse les points sur l'avenue : ceux-ci sont juste à côté, sur le bord
+            Lamp(parent, p, yaw);
         }
 
         void BuildGround()
@@ -112,7 +226,7 @@ namespace BlockBurgsters
             ShopKind? shop = null;
             if (!park && i == 0 && j == 0) shop = ShopKind.Garage;
             else if (!park && n >= 3 && ((i == n - 1 && j == 0) || (i == 0 && j == n - 1))) shop = ShopKind.Armurerie;
-            else if (!park && n >= 3 && i == n / 2 && j == n - 1) shop = ShopKind.Hopital;
+            else if (!park && n >= 3 && i == Mathf.Max(0, n / 2 - 1) && j == n - 1) shop = ShopKind.Hopital;   // (pas sur l'avenue)
             else if (!park && n >= 3 && i == n - 1 && j == n / 2) shop = ShopKind.Police;
             else if (!park && n >= 5) shop = BusinessAt(i, j, out propId);
             shopFace = shop.HasValue ? Vector3.left : Vector3.zero;
@@ -139,6 +253,21 @@ namespace BlockBurgsters
             innerMin = new Vector2(origin.x, origin.z);
             innerMax = innerMin + new Vector2(iw, id);
             float hw = iw / 2, hd = id / 2;
+            float clear = CityGrid.AvenueHalf + SidewalkWidth + 0.5f;   // l'avenue et ses trottoirs
+            if (CityGrid.RectNearAvenue(origin.x, origin.z, origin.x + iw, origin.z + id, clear))
+            {
+                // Pâté coupé par l'avenue : des immeubles en gradins de chaque côté, et une petite place triangulaire
+                const int Lots = 3;
+                float lw = iw / Lots, ld = id / Lots;
+                for (int a = 0; a < Lots; a++)
+                for (int b = 0; b < Lots; b++)
+                {
+                    Vector3 lc = origin + new Vector3(a * lw, 0, b * ld);
+                    if (CityGrid.RectNearAvenue(lc.x, lc.z, lc.x + lw - 0.5f, lc.z + ld - 0.5f, clear)) continue;
+                    Building(parent, lc, new Vector2(lw - 0.5f, ld - 0.5f), Floors(6, 22));
+                }
+                return;
+            }
             int layout = Random.Range(0, 3);
             if (heightScale > 1.2f && layout == 2) layout = Random.Range(0, 2);   // pas de petits immeubles en plein centre
             if (layout == 0)
@@ -270,7 +399,7 @@ namespace BlockBurgsters
             if (i == 1 && j == n / 2) prop = "laverie";
             else if (i == n - 2 && j == 1) prop = "snack";
             else if (i == n - 2 && j == n - 2) prop = "club";
-            else if (i == 1 && j == n - 2) prop = "tour";
+            else if (i == 1 && j == 1) prop = "tour";
             return prop != null ? ShopKind.Propriete : (ShopKind?)null;
         }
 

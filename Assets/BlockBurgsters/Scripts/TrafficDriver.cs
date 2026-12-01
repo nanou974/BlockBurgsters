@@ -96,9 +96,10 @@ namespace BlockBurgsters
             if (next < 0 || next > ts.n) { dir = -dir; s = -s; next = s > 0 ? Mathf.FloorToInt(a) + 1 : Mathf.CeilToInt(a) - 1; }
             next = Mathf.Clamp(next, 0, ts.n);
             nextNode = alongX ? new Vector2Int(next, lane) : new Vector2Int(lane, next);
+            OnAvenue(pos, fwd);
 
             // On rejoint la voie un peu plus loin devant
-            Vector3 node = ts.Node(nextNode), f = TrafficSystem.Dir3(dir), r = TrafficSystem.Dir3(TrafficSystem.Right(dir));
+            Vector3 node = ts.Node(nextNode), f = ts.SegDir(nextNode - dir, dir), r = TrafficSystem.RightOf(f);
             float along = Vector3.Dot(pos - node, f);
             Add(pos, cruiseSpeed);
             Add(node + f * Mathf.Min(along + 3f, -(road / 2f + 6f)) + r * TrafficSystem.Lane, cruiseSpeed);
@@ -106,44 +107,65 @@ namespace BlockBurgsters
             idx = 1;
         }
 
-        /// <summary>Ajoute au trajet : la ligne d'arrêt du prochain carrefour, puis le virage choisi.</summary>
+        /// <summary>Sur l'avenue en diagonale ? Alors on la suit (prochain carrefour en étoile devant nous).</summary>
+        void OnAvenue(Vector3 pos, Vector3 fwd)
+        {
+            var nodes = CityGrid.AvenueNodes;
+            if (nodes.Length < 2 || CityGrid.AvenueDistance(pos) > 4.5f) return;
+            for (int k = 0; k < nodes.Length - 1; k++)
+            {
+                Vector3 a = ts.Node(nodes[k]), b = ts.Node(nodes[k + 1]), ab = Flat(b - a);
+                float t = Vector3.Dot(Flat(pos - a), ab) / ab.sqrMagnitude;
+                if (t < -0.05f || t > 1.05f) continue;
+                if (Vector3.Dot(fwd, ab) >= 0f) { dir = nodes[k + 1] - nodes[k]; nextNode = nodes[k + 1]; }
+                else { dir = nodes[k] - nodes[k + 1]; nextNode = nodes[k]; }
+                return;
+            }
+        }
+
+        /// <summary>Ajoute au trajet : la ligne d'arrêt du prochain carrefour, puis la sortie choisie
+        /// (y compris l'avenue en diagonale, aux carrefours en étoile).</summary>
         void AppendIntersection()
         {
             float road = ts.road, lane = TrafficSystem.Lane;
-            Vector3 c = ts.Node(nextNode), f = TrafficSystem.Dir3(dir);
-            Vector2Int rightDir = TrafficSystem.Right(dir);
-            Vector3 r = TrafficSystem.Dir3(rightDir);
-            float stop = road / 2f + 5.5f + stopExtra;   // le centre de la voiture s'arrête ici : l'avant reste avant le passage piéton
-            float enter = road / 2f + 3f;
+            Vector3 c = ts.Node(nextNode);
+            Vector3 f = ts.SegDir(nextNode - dir, dir), r = TrafficSystem.RightOf(f);
+            bool diag = dir.x != 0 && dir.y != 0;
+            float stop = road / 2f + 5.5f + stopExtra + (diag ? 3f : 0f);   // l'avant reste avant le passage piéton
+            float enter = road / 2f + 3f + (diag ? 3f : 0f);
 
             Add(c - f * stop + r * lane, cruiseSpeed, dir.x != 0 ? 1 : 0);
 
-            // Choix de la sortie : tout droit (plus souvent), à gauche ou à droite, sans sortir de la ville
+            // Choix de la sortie : tout droit (plus souvent), ou une autre rue, sans sortir de la ville
             var options = new List<Vector2Int>();
-            if (ts.InGrid(nextNode + dir)) { options.Add(dir); options.Add(dir); }
-            if (ts.InGrid(nextNode + rightDir)) options.Add(rightDir);
-            if (ts.InGrid(nextNode - rightDir)) options.Add(-rightDir);
+            foreach (var d in TrafficSystem.AllDirs)
+            {
+                if (d == -dir || !CityGrid.Linked(nextNode, d)) continue;
+                options.Add(d);
+                if (d == dir) options.Add(d);
+            }
             Vector2Int d2 = options.Count > 0 ? options[Random.Range(0, options.Count)] : -dir;
             if (route != null)
             {
                 var want = route(nextNode, dir);
-                if (want.HasValue && want.Value != -dir && ts.InGrid(nextNode + want.Value)) d2 = want.Value;
+                if (want.HasValue && want.Value != -dir && CityGrid.Linked(nextNode, want.Value)) d2 = want.Value;
             }
 
-            if (d2 == dir)
+            Vector3 f2 = d2 == -dir ? -f : ts.SegDir(nextNode, d2), r2 = TrafficSystem.RightOf(f2);
+            float enter2 = road / 2f + 3f + (d2.x != 0 && d2.y != 0 ? 3f : 0f);
+            float turn = Vector3.SignedAngle(f, f2, Vector3.up);   // > 0 : à droite
+            if (Mathf.Abs(turn) < 20f)
             {
-                Add(c + f * enter + r * lane, cruiseSpeed);
+                // Tout droit (l'avenue peut faire un léger coude)
+                Add(c + f2 * enter2 + r2 * lane, cruiseSpeed);
             }
             else
             {
                 // Virage en courbe (Bézier) entre la voie d'arrivée et la voie de sortie
-                Vector3 f2 = TrafficSystem.Dir3(d2), r2 = TrafficSystem.Dir3(TrafficSystem.Right(d2));
-                bool right = d2 == rightDir;
-                float v = right ? rightTurnSpeed : leftTurnSpeed;
+                float v = turn > 0f ? rightTurnSpeed : leftTurnSpeed;
                 Vector3 p0 = c - f * enter + r * lane;
-                Vector3 p1 = c + r * lane + r2 * lane;
-                Vector3 p2 = c + f2 * enter + r2 * lane;
-                if (d2 == -dir) p1 = c + f * (road / 2f);   // demi-tour (ne devrait pas arriver)
+                Vector3 p2 = c + f2 * enter2 + r2 * lane;
+                Vector3 p1 = d2 == -dir ? c + f * (road / 2f) : Intersect(p0, f, p2, f2);
                 Add(p0, v);
                 for (int k = 1; k <= 6; k++)
                 {
@@ -153,6 +175,16 @@ namespace BlockBurgsters
             }
             nextNode += d2;
             dir = d2;
+        }
+
+        /// <summary>Croisement (à plat) des droites (a, da) et (b, db) : le point de contrôle du virage.</summary>
+        static Vector3 Intersect(Vector3 a, Vector3 da, Vector3 b, Vector3 db)
+        {
+            float cross = da.x * db.z - da.z * db.x;
+            if (Mathf.Abs(cross) < 0.1f) return (a + b) / 2f;
+            Vector3 ab = b - a;
+            float t = (ab.x * db.z - ab.z * db.x) / cross;
+            return a + da * t;
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
