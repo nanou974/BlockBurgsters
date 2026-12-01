@@ -94,6 +94,10 @@ namespace BlockBurgsters
             Inventory.Garage.Clear();
             foreach (var c in PlayerPrefs.GetString(Key + "garage", "").Split(';'))
                 if (c.Length > 0) Inventory.Garage.Add(c);
+            Properties.Owned.Clear();
+            foreach (var id in PlayerPrefs.GetString(Key + "props", "").Split(','))
+                if (id.Length > 0 && Properties.Get(id) != null) Properties.Owned.Add(id);
+            Properties.RefreshSigns();
         }
 
         public static void Save()
@@ -103,6 +107,7 @@ namespace BlockBurgsters
             foreach (var kv in Inventory.Ammo) PlayerPrefs.SetInt(Key + "ammo_" + kv.Key, kv.Value);
             PlayerPrefs.SetString(Key + "current", Inventory.Current);
             PlayerPrefs.SetString(Key + "garage", string.Join(";", Inventory.Garage));
+            PlayerPrefs.SetString(Key + "props", string.Join(",", Properties.Owned));
             PlayerPrefs.Save();
             dirty = false;
         }
@@ -114,7 +119,7 @@ namespace BlockBurgsters
         /// <summary>Tout remettre à zéro (touche F9 en jeu, ou menu BlockBurgsters > Effacer la sauvegarde).</summary>
         public static void Erase()
         {
-            foreach (var k in new[] { "money", "weapons", "current", "garage" }) PlayerPrefs.DeleteKey(Key + k);
+            foreach (var k in new[] { "money", "weapons", "current", "garage", "props" }) PlayerPrefs.DeleteKey(Key + k);
             foreach (var w in Weapons.All) PlayerPrefs.DeleteKey(Key + "ammo_" + w.id);
             PlayerPrefs.Save();
         }

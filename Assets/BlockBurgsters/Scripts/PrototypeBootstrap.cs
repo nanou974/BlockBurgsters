@@ -37,6 +37,8 @@ namespace BlockBurgsters
             CityTerrain.SetFlatZone(Airfield.FlatZone(total));   // la piste de l'aérodrome est plate
             var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
             builder.Build();
+            Properties.RefreshSigns();   // panneaux « À VENDRE » / « À TOI »
+            gameObject.AddComponent<Robbery>();
 
             // Dylan sur le trottoir, ses deux voitures garées le long du trottoir (hors de la voie des PNJ)
             Vector3 spawn = new Vector3(roadWidth + 1.5f, 0f, roadWidth + 6f);

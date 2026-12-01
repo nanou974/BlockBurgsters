@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BlockBurgsters
 {
-    public enum ShopKind { Armurerie, Garage, Hopital, Police }
+    public enum ShopKind { Armurerie, Garage, Hopital, Police, Planque, Superette, Banque, Propriete }
 
     /// <summary>Devant la porte d'une boutique : le joueur peut entrer (Y / E).</summary>
     public class ShopZone : MonoBehaviour
@@ -15,6 +15,8 @@ namespace BlockBurgsters
         public Vector3 door;          // point devant la porte, sur le trottoir
         public Vector3 carSpot;       // garage : où sort la voiture (x, z ; la hauteur suit le sol)
         public float carYaw;
+        public string propId;               // propriété à vendre
+        public GameObject forSale, ownedSign;
 
         void OnEnable() { All.Add(this); }
         void OnDisable() { All.Remove(this); }
@@ -27,7 +29,7 @@ namespace BlockBurgsters
         {
             foreach (var z in All)
             {
-                if (z.kind != ShopKind.Armurerie && z.kind != ShopKind.Garage) continue;   // pas de menu à l'hôpital ni au poste
+                if (z.kind == ShopKind.Hopital || z.kind == ShopKind.Police) continue;   // pas de menu à l'hôpital ni au poste
                 Vector3 d = z.door - p; d.y = 0f;
                 if (d.magnitude < radius && Mathf.Abs(z.door.y - p.y) < 2f) return z;
             }
@@ -119,6 +121,36 @@ namespace BlockBurgsters
                 items.Add(new Item { label = armor >= PlayerHealth.MaxArmor ? "Gilet pare-balles (déjà au complet)" : $"Gilet pare-balles (tu as {Mathf.RoundToInt(armor)} %)",
                                      right = "$" + ArmorPrice, enabled = armor < PlayerHealth.MaxArmor, act = BuyArmor });
             }
+            else if (zone.kind == ShopKind.Planque)
+            {
+                bool wanted = Wanted.Stars > 0;
+                items.Add(new Item { label = wanted ? "Dormir (impossible : la police te cherche)" : "Dormir 6 heures (santé au maximum)", right = "", enabled = !wanted, act = Sleep });
+                items.Add(new Item { label = "Sauvegarder la partie", right = "", enabled = true, act = () => { SaveGame.Save(); Say("Partie sauvegardée.", false); } });
+            }
+            else if (zone.kind == ShopKind.Superette)
+            {
+                var heal = PlayerHealth.I;
+                bool full = heal == null || heal.health >= PlayerHealth.MaxHealth;
+                items.Add(new Item { label = full ? "Barre « Cubi-Choc » (tu es en pleine forme)" : "Barre « Cubi-Choc » (+40 santé)", right = "$" + 15, enabled = !full, act = () => BuyFood(15, 40f) });
+                items.Add(new Item { label = full ? "Menu « Bloc-Burger » (tu es en pleine forme)" : "Menu « Bloc-Burger » (santé au maximum)", right = "$" + 40, enabled = !full, act = () => BuyFood(40, 100f) });
+                AddRobItem();
+            }
+            else if (zone.kind == ShopKind.Banque)
+            {
+                items.Add(new Item { label = "Consulter ton compte", right = "", enabled = true, act = () => Say($"Solde : ${Wallet.Money:N0}. Recettes de tes propriétés : ${Properties.DailyIncome:N0} par jour.", false) });
+                AddRobItem();
+            }
+            else if (zone.kind == ShopKind.Propriete)
+            {
+                var p = Properties.Get(zone.propId);
+                if (p != null)
+                {
+                    if (Properties.Owned.Contains(p.id))
+                        items.Add(new Item { label = $"Tu possèdes {p.name} : +${p.income} chaque jour à minuit", right = "", enabled = false });
+                    else
+                        items.Add(new Item { label = $"Acheter {p.name} (rapporte ${p.income} / jour)", right = "$" + p.price, enabled = true, act = () => BuyProperty(p) });
+                }
+            }
             else
             {
                 for (int k = 0; k < Inventory.Garage.Count; k++)
@@ -139,6 +171,39 @@ namespace BlockBurgsters
             SaveGame.Save();
             PlayCash();
             Say(w.name + " achetée ! Elle est dans ta main (roue des armes : LB + stick droit).", false);
+        }
+
+        void AddRobItem()
+        {
+            float wait = Robbery.CooldownLeft(zone);
+            bool can = Robbery.CanStart(out string why) && wait <= 0f;
+            string label = wait > 0f ? $"Braquer (déjà vidé, reviens dans {Mathf.CeilToInt(wait)} h)"
+                         : why != null ? $"Braquer ({why})"
+                         : zone.kind == ShopKind.Banque ? "BRAQUER LA BANQUE (30 s à tenir, 3 étoiles)" : "Braquer la caisse (9 s à tenir, la police arrive)";
+            items.Add(new Item { label = label, right = "", enabled = can, act = () => { var z = zone; Close(); Robbery.Begin(z); } });
+        }
+
+        void Sleep()
+        {
+            if (DayNight.I != null) DayNight.I.Advance(6f);
+            if (PlayerHealth.I != null) PlayerHealth.I.Heal(PlayerHealth.MaxHealth);
+            SaveGame.Save();
+            Say("Bien dormi ! Il est " + (DayNight.I != null ? DayNight.I.Clock : "plus tard") + ".", false);
+        }
+
+        void BuyFood(int price, float heal)
+        {
+            if (!Wallet.Spend(price)) { Say("Pas assez d'argent !", true); return; }
+            if (PlayerHealth.I != null) PlayerHealth.I.Heal(heal);
+            PlayCash();
+            Say("Miam. Ça va mieux !", false);
+        }
+
+        void BuyProperty(PropertyDef p)
+        {
+            if (!Properties.Buy(p.id)) { Say("Pas assez d'argent !", true); return; }
+            PlayCash();
+            Say($"{p.name} est à toi ! Elle rapporte ${p.income} chaque jour à minuit.", false);
         }
 
         const int ArmorPrice = 250;
@@ -255,7 +320,15 @@ namespace BlockBurgsters
             var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             GUI.color = new Color(0f, 0f, 0f, 0.82f);
             GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = zone.kind == ShopKind.Garage ? new Color(0.13f, 0.9f, 1f) : new Color(1f, 0.31f, 0.37f);
+            GUI.color = zone.kind switch
+            {
+                ShopKind.Garage => new Color(0.13f, 0.9f, 1f),
+                ShopKind.Planque => new Color(0.4f, 1f, 0.5f),
+                ShopKind.Superette => new Color(0.3f, 0.9f, 0.4f),
+                ShopKind.Banque => new Color(1f, 0.82f, 0.3f),
+                ShopKind.Propriete => new Color(1f, 0.55f, 0.9f),
+                _ => new Color(1f, 0.31f, 0.37f),
+            };
             GUI.DrawTexture(new Rect(r.x, r.y, w, 5f), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
@@ -264,9 +337,15 @@ namespace BlockBurgsters
             money.normal.textColor = new Color(0.55f, 1f, 0.5f);
             GUI.Label(new Rect(r.x + 20, r.y + 12, w - 40, 36), "$ " + Wallet.Money.ToString("N0"), money);
 
-            string sub = zone.kind == ShopKind.Garage
-                ? $"Places : {Inventory.Garage.Count} / {Inventory.GarageSlots}. Pour ranger une voiture, gare-toi devant le rideau et appuie sur Y."
-                : "Chaque arme achetée est livrée avec un chargeur.";
+            string sub = zone.kind switch
+            {
+                ShopKind.Garage => $"Places : {Inventory.Garage.Count} / {Inventory.GarageSlots}. Pour ranger une voiture, gare-toi devant le rideau et appuie sur Y.",
+                ShopKind.Planque => "Ta planque : dormir fait passer le temps et remet ta santé au maximum.",
+                ShopKind.Superette => "Ouvert 24 h / 24. Le caissier a un bouton d'alarme sous le comptoir…",
+                ShopKind.Banque => "Le coffre est plein. Braquer la banque, c'est le gros coup… et 4 étoiles à la sortie.",
+                ShopKind.Propriete => Properties.Get(zone.propId)?.desc ?? "",
+                _ => "Chaque arme achetée est livrée avec un chargeur.",
+            };
             GUI.Label(new Rect(r.x + 20, r.y + 50, w - 40, 40), sub, small);
 
             float y = r.y + 96;

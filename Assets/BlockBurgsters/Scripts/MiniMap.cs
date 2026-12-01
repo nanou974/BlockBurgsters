@@ -185,7 +185,7 @@ namespace BlockBurgsters
                     GUI.DrawTexture(new Rect(p.x - r, p.y - r, 2 * r, 2 * r), Disc());
                 }
             }
-            foreach (var z in ShopZone.All) { Vector2 p = ToScreen(z.door, out _); Blip(p, ShopColor(z.kind), ShopLetter(z.kind), 16f); }
+            foreach (var z in ShopZone.All) { Vector2 p = ToScreen(z.door, out _); Blip(p, ZoneColor(z), ShopLetter(z.kind), 16f); }
             Vector2 air = ToScreen(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f), out _);
             Blip(air, VoxelKit.Hex("#22E8FF"), "Av", 16f);
             bool blink = Mathf.Repeat(Time.time * 3f, 1f) < 0.5f;
@@ -234,7 +234,7 @@ namespace BlockBurgsters
                 GUI.color = new Color(1f, 0.2f, 0.25f, 0.3f);
                 GUI.DrawTexture(new Rect(c.x - rr, c.y - rr, 2 * rr, 2 * rr), Disc());
             }
-            foreach (var z in ShopZone.All) Blip(ToMap(z.door), ShopColor(z.kind), ShopLetter(z.kind), 20f);
+            foreach (var z in ShopZone.All) Blip(ToMap(z.door), ZoneColor(z), ShopLetter(z.kind), 20f);
             Blip(ToMap(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f)), VoxelKit.Hex("#22E8FF"), "Av", 20f);
             foreach (var d in PoliceDriver.All) if (d != null) Blip(ToMap(d.transform.position), new Color(0.25f, 0.5f, 1f), "", 10f);
             Vector3 me = player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
@@ -255,6 +255,10 @@ namespace BlockBurgsters
             Line(ShopColor(ShopKind.Armurerie), "A", "Armurerie Pan! Pan!");
             Line(ShopColor(ShopKind.Hopital), "H", "Clinique Sainte-Bloc");
             Line(ShopColor(ShopKind.Police), "P", "Commissariat");
+            Line(ShopColor(ShopKind.Planque), "Q", "Ta planque (dormir, sauvegarder)");
+            Line(ShopColor(ShopKind.Superette), "S", "Supérette Bloc-Market");
+            Line(ShopColor(ShopKind.Banque), "B", "Banque Cubique");
+            Line(ShopColor(ShopKind.Propriete), "$", "Propriété à vendre (verte : à toi)");
             Line(VoxelKit.Hex("#22E8FF"), "Av", "Aérodrome");
             Line(new Color(0.25f, 0.5f, 1f), "", "Police");
             if (DayNight.I != null) { ly += 10f; GUI.Label(new Rect(lx, ly, 260f, 22f), "Heure : " + DayNight.I.Clock, legend); ly += 24f; }
@@ -275,13 +279,20 @@ namespace BlockBurgsters
             ShopKind.Garage => VoxelKit.Hex("#22C8E8"),
             ShopKind.Armurerie => VoxelKit.Hex("#FF4F5E"),
             ShopKind.Hopital => VoxelKit.Hex("#FF8FA0"),
+            ShopKind.Planque => VoxelKit.Hex("#4CFF7A"),
+            ShopKind.Superette => VoxelKit.Hex("#2FB050"),
+            ShopKind.Banque => VoxelKit.Hex("#E8B020"),
+            ShopKind.Propriete => VoxelKit.Hex("#FF5CD6"),
             _ => VoxelKit.Hex("#3F6FFF"),
         };
 
         static string ShopLetter(ShopKind k) => k switch
         {
-            ShopKind.Garage => "G", ShopKind.Armurerie => "A", ShopKind.Hopital => "H", _ => "P",
+            ShopKind.Garage => "G", ShopKind.Armurerie => "A", ShopKind.Hopital => "H", ShopKind.Planque => "Q",
+            ShopKind.Superette => "S", ShopKind.Banque => "B", ShopKind.Propriete => "$", _ => "P",
         };
+
+        static Color ZoneColor(ShopZone z) => z.kind == ShopKind.Propriete && Properties.Owned.Contains(z.propId) ? VoxelKit.Hex("#4CFF7A") : ShopColor(z.kind);
 
         void Blip(Vector2 p, Color c, string letter, float size)
         {
