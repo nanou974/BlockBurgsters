@@ -918,6 +918,20 @@ namespace BlockBurgsters
             Set(leftElbow, -120f, 1f); Set(rightElbow, -120f, 1f);
         }
 
+        /// <summary>Change de corps (passage de Dylan à Victor) : on jette l'ancien et on construit le nouveau.</summary>
+        public void Rebody(CharacterFactory.Hero hero)
+        {
+            CancelEverything();
+            var kids = new System.Collections.Generic.List<Transform>();
+            foreach (Transform c in transform) kids.Add(c);
+            foreach (var c in kids) { c.SetParent(null, false); Destroy(c.gameObject); }
+            visual = null;
+            CharacterFactory.BuildBody(this, hero);
+            AnimateLimbsStanding(1f);
+            var combat = GetComponent<PlayerCombat>();
+            if (combat != null) combat.RefreshHeld();
+        }
+
         /// <summary>On se réveille à l'hôpital (ou on ressort du commissariat).</summary>
         public void Respawn(Vector3 position)
         {

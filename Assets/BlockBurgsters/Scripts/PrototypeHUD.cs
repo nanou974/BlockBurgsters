@@ -83,8 +83,10 @@ namespace BlockBurgsters
                     "LB maintenu + stick droit : roue des armes, LT viser, RT tirer (arme à feu en main),\n" +
                     "Hélico : RT/LT monter/descendre, stick gauche avancer/tourner ; avion : RT/LT gaz, stick gauche manche\n" +
                     "clic stick droit klaxon, croix haut/bas zoom, Select : aide      F9 : effacer la sauvegarde\n" +
-                    "M / Start : carte de la ville      F6 : avancer de 3 heures      F7 : changer la météo";
-                GUI.Box(new Rect(16, 16, 680, 520), help, box);
+                    "M / Start : carte de la ville      F6 : avancer de 3 heures      F7 : changer la météo\n" +
+                    "<b>P / croix droite : téléphone</b> (missions, BlockTok, banque, mécano, passer à Victor)\n" +
+                    "Missions : marche dans le cercle D (Dylan) ou V (Victor) marqué sur la carte";
+                GUI.Box(new Rect(16, 16, 680, 560), help, box);
             }
 
             if (player == null) return;

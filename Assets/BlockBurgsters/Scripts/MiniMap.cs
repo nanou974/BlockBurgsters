@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BlockBurgsters
@@ -186,6 +187,8 @@ namespace BlockBurgsters
                 }
             }
             foreach (var z in ShopZone.All) { Vector2 p = ToScreen(z.door, out _); Blip(p, ZoneColor(z), ShopLetter(z.kind), 16f); }
+            Career.CollectBlips(missionBlips);
+            foreach (var b in missionBlips) Blip(ToScreen(b.pos, out _), b.color, b.letter, 16f * b.size + MissionPulse(b));
             Vector2 air = ToScreen(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f), out _);
             Blip(air, VoxelKit.Hex("#22E8FF"), "Av", 16f);
             bool blink = Mathf.Repeat(Time.time * 3f, 1f) < 0.5f;
@@ -235,6 +238,8 @@ namespace BlockBurgsters
                 GUI.DrawTexture(new Rect(c.x - rr, c.y - rr, 2 * rr, 2 * rr), Disc());
             }
             foreach (var z in ShopZone.All) Blip(ToMap(z.door), ZoneColor(z), ShopLetter(z.kind), 20f);
+            Career.CollectBlips(missionBlips);
+            foreach (var b in missionBlips) Blip(ToMap(b.pos), b.color, b.letter, 20f * b.size + MissionPulse(b));
             Blip(ToMap(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f)), VoxelKit.Hex("#22E8FF"), "Av", 20f);
             foreach (var d in PoliceDriver.All) if (d != null) Blip(ToMap(d.transform.position), new Color(0.25f, 0.5f, 1f), "", 10f);
             Vector3 me = player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
@@ -260,6 +265,9 @@ namespace BlockBurgsters
             Line(ShopColor(ShopKind.Banque), "B", "Banque Cubique");
             Line(ShopColor(ShopKind.Propriete), "$", "Propriété à vendre (verte : à toi)");
             Line(VoxelKit.Hex("#22E8FF"), "Av", "Aérodrome");
+            Line(Career.HeroColor(CharacterFactory.Hero.Dylan), "D", "Mission de Dylan");
+            Line(Career.HeroColor(CharacterFactory.Hero.Victor), "V", "Mission de Victor");
+            Line(new Color(1f, 0.85f, 0.2f), "", "Objectif de mission");
             Line(new Color(0.25f, 0.5f, 1f), "", "Police");
             if (DayNight.I != null) { ly += 10f; GUI.Label(new Rect(lx, ly, 260f, 22f), "Heure : " + DayNight.I.Clock, legend); ly += 24f; }
             GUI.Label(new Rect(lx, ly, 300f, 66f), "M / Start : fermer la carte\nF6 : +3 heures   F7 : météo", legend);
@@ -267,6 +275,11 @@ namespace BlockBurgsters
         }
 
         // ---------- Outils de dessin ----------
+
+        static readonly List<(Vector3 pos, Color color, string letter, float size)> missionBlips = new List<(Vector3, Color, string, float)>();
+        /// <summary>L'objectif de mission (point jaune) bat comme un cœur.</summary>
+        static float MissionPulse((Vector3 pos, Color color, string letter, float size) b) => b.letter.Length == 0 && b.size >= 1f ? 3f * Mathf.Sin(Time.time * 6f) : 0f;
+
 
         float TotalCity()
         {

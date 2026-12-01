@@ -30,6 +30,32 @@ namespace BlockBurgsters
             return ped;
         }
 
+        /// <summary>Un voyou du gang des Cubards : bandana rouge, pistolet, posté à son coin de rue.</summary>
+        public static Pedestrian CreateThug(Vector3 position, bool boss = false)
+        {
+            var ped = Create(position, boss ? Pedestrian.Mood.Presse : Pedestrian.Mood.Raleur, false);
+            ped.gameObject.name = boss ? "Chef des Cubards" : "Voyou (Cubards)";
+            Color red = Hex(boss ? "#F2C230" : "#D8202E");
+            if (ped.head != null)
+            {
+                VoxelKit.Cube("Bandana", ped.head, new Vector3(0, 0.34f, 0), new Vector3(0.42f, 0.08f, 0.4f), red, false);
+                VoxelKit.Cube("Noeud", ped.head, new Vector3(0, 0.31f, -0.22f), new Vector3(0.08f, 0.1f, 0.06f), red, false);
+            }
+            if (ped.rightElbow != null)
+            {
+                var gun = new GameObject("Pistolet").transform;
+                gun.SetParent(ped.rightElbow, false);
+                gun.localPosition = new Vector3(0, -0.3f, 0.07f);
+                gun.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                VoxelKit.Cube("Canon", gun, new Vector3(0, 0, 0.06f), new Vector3(0.05f, 0.06f, 0.2f), Hex(boss ? "#C9A94A" : "#1A1A1A"), false);
+                VoxelKit.Cube("Crosse", gun, new Vector3(0, -0.06f, -0.02f), new Vector3(0.045f, 0.11f, 0.06f), Hex("#2A2A2A"), false);
+                gun.gameObject.SetActive(false);
+                ped.copGun = gun.gameObject;
+            }
+            ped.MakeThug(position, boss ? 160f : 90f);
+            return ped;
+        }
+
         /// <summary>Le chauffeur des taxis autonomes : un gros smiley jaune.</summary>
         public static Pedestrian CreateSmiley(Vector3 position) => Create(position, Pedestrian.Mood.Calme, true);
 

@@ -61,6 +61,18 @@
 - **Des objets cassables** : une voiture lancée à plus de 15 km/h renverse les lampadaires (20 km/h pour les bouches d'incendie) sans s'arrêter. Une bouche d'incendie cassée crache un geyser qui arrose les alentours. Tout est réparé quand on s'éloigne d'environ deux pâtés de maisons. Les arbres et les bâtiments restent solides.
 - **Du son à partir de vrais enregistrements libres de droits (CC0)** : moteur à deux couches avec boîte de vitesses simulée, roulement et crissement des pneus, klaxon, portières, pas sur le bitume, ambiance de ville (voir [SONS.md](SONS.md)). Les chocs, le métal des lampadaires et le jet d'eau sont encore fabriqués par programme.
 - **Dylan « Glitch » Ramos** (version provisoire) : grand, maigre, chemise à carreaux, bretelles, lunettes.
+- **Victor Blockmann** : petit, trapu et ventru, costume beige trois pièces, cravate bordeaux, montre en or, moustache et cigare. Sa Fulmina dorée est garée devant la Tour Prestige Cubique.
+- **Le téléphone** (P, ou croix droite de la manette) : pendant qu'il est ouvert, le personnage s'arrête. Applications :
+  - **Missions** : où en est la carrière, lancer la prochaine mission tout de suite, ou abandonner celle en cours ;
+  - **BlockTok** : le fil d'actualité satirique, et une vidéo à publier chaque jour de jeu (abonnés + argent des pubs) ;
+  - **Banque Cubique** : solde, recettes par jour, propriétés possédées ;
+  - **Mécano** : fait livrer une voiture de ton garage au bord de la route, près de toi ($150) ;
+  - **Changer de personnage** : passer de Dylan à Victor (fondu au noir). Chacun reprend là où on l'avait laissé ; argent et armes partagés. Impossible en mission, avec la police aux trousses ou en voiture ;
+  - **Glitch.exe** (Dylan seulement) : efface l'avis de recherche ($400 par étoile, une fois toutes les 2 minutes).
+- **Le mode carrière : 10 missions** (5 pour chaque personnage), qu'on lance en marchant dans le cercle **D** (bleu, Dylan) ou **V** (doré, Victor) marqué sur la carte. L'objectif s'affiche en bas de l'écran, le donneur de mission envoie un SMS, et le point jaune sur la carte montre où aller. Mort, arrêté, voiture détruite ou chrono dépassé : mission échouée, on recommence au cercle.
+  - Dylan : *Le Glitch fait le buzz* (vitesse), *Données sensibles* (piratage puis semer la police), *La Fulmina de Kev Kubik* (voler une voiture et la ramener au garage), *Les Cubards* (fusillade contre un gang), *Live dans les nuages* (avion ou hélico, 120 m d'altitude, passage au-dessus de la banque).
+  - Victor : *Tournée d'inspection*, *Expulsion musclée* (squatteurs armés), *L'enveloppe* (75 s pour atteindre le commissariat), *Le casse de la Banque Cubique*, *Magnat de Blockburg* (acheter la Tour Prestige Cubique, 150 000 $).
+- **Le gang des Cubards** : des voyous à bandana rouge qui gardent leur coin de rue et tirent dès qu'ils te repèrent (le chef a un bandana jaune et un pistolet doré).
 - **Deux voitures originales** : la **Fulmina** (sportive rose, ~130 km/h) et la **Pétoche** (guimbarde vert pomme, ~70 km/h).
 - **Monter et descendre « pour de vrai »** : Dylan marche jusqu'à la portière, l'ouvre, s'assoit au volant (visible à travers les vitres) et la referme. Pour descendre, la voiture s'arrête d'abord.
 - **Caméra à la 3e personne** qui tourne à la souris ou au stick droit et évite les murs. Avec la manette, elle revient toute seule derrière la voiture (ou derrière le personnage quand il marche) moins d'une seconde après avoir lâché le stick. Avec la souris, elle reste où on l'a mise.
@@ -83,6 +95,7 @@
 | F9 | Effacer la sauvegarde |
 | Échap / clic | Libérer / reprendre la souris |
 | H | Cacher l'aide à l'écran |
+| P | Téléphone (flèches pour choisir, Entrée pour valider, Échap pour revenir) |
 
 ### À la manette (Xbox, PlayStation ou compatible)
 
@@ -101,6 +114,7 @@
 | Clic du stick droit | Klaxon |
 | Croix directionnelle haut / bas | Zoomer / dézoomer |
 | Select (Share) | Cacher l'aide |
+| Croix directionnelle droite | Téléphone (croix haut / bas pour choisir, A pour valider, B pour revenir) |
 
 Branche la manette **avant** d'appuyer sur Play. Le clavier et la manette marchent en même temps.
 
@@ -166,6 +180,9 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/DayNight.cs` | Cycle jour / nuit, météo, pluie, orage, phares |
 | `Scripts/MiniMap.cs` | Minicarte et grande carte |
 | `Scripts/Business.cs` | Propriétés (achat, recettes à minuit) et braquages |
+| `Scripts/Career.cs` | Missions de Dylan et Victor, repères de mission, changement de personnage |
+| `Scripts/Phone.cs` | Le téléphone et ses applications |
+| `Scripts/PedestrianThug.cs` | Les voyous armés des missions (gang des Cubards) |
 | `Scripts/PrototypeHUD.cs` | Aide à l'écran et compteur de vitesse |
 | `Scripts/BBInput.cs` | Lecture clavier / souris (ancien et nouveau système d'entrées) |
 | `Editor/PrototypeSceneSetup.cs` | Crée la scène et le menu *BlockBurgsters* |

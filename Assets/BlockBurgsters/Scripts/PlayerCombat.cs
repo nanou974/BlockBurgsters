@@ -140,6 +140,9 @@ namespace BlockBurgsters
 
         // =============== Arme en main ===============
 
+        /// <summary>Le corps a changé : l'arme en main sera reconstruite à l'image suivante.</summary>
+        public void RefreshHeld() { held = null; heldId = "~"; }
+
         void RebuildHeld(string id)
         {
             if (held != null) Destroy(held);

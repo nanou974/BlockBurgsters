@@ -68,6 +68,8 @@ namespace BlockBurgsters
             gameObject.AddComponent<CityAmbience>();
             gameObject.AddComponent<DayNight>();
             gameObject.AddComponent<MiniMap>();
+            gameObject.AddComponent<Career>();   // missions de Dylan et Victor, changement de personnage
+            gameObject.AddComponent<Phone>();
         }
 
         float nextSave;
@@ -81,6 +83,7 @@ namespace BlockBurgsters
             {
                 SaveGame.Erase();
                 SaveGame.Load();
+                if (Career.I != null) Career.I.OnSaveReloaded();
             }
         }
 

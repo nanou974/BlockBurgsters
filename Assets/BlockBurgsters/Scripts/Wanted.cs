@@ -81,7 +81,7 @@ namespace BlockBurgsters
         {
             foreach (var p in Pedestrian.All)
             {
-                if (p == victim || p.IsDown || p.IsCop) continue;
+                if (p == victim || p.IsDown || p.Tough) continue;
                 if ((p.transform.position - where).sqrMagnitude < 25f * 25f) return true;
             }
             return false;
