@@ -24,13 +24,22 @@ namespace BlockBurgsters
 
         /// <summary>Rayon du cercle de recherche autour du dernier endroit où l'on a été vu.</summary>
         public static float SearchRadius => 25f + Stars * 15f;
-        /// <summary>Temps sans être vu (hors du cercle) pour semer la police.</summary>
-        public static float LoseTime => 6f + Stars * 3f;
+        /// <summary>Temps sans être vu (hors du cercle) pour perdre UNE étoile : elles baissent une à une.</summary>
+        public static float LoseTime => 5f + Stars * 1.5f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOnPlay() { Stars = 0; pendingAt = -1f; LastSeenTime = -99f; }
 
         public static void Clear() { Stars = 0; pendingAt = -1f; LastChangeTime = Time.time; }
+
+        /// <summary>La police perd la trace petit à petit : une étoile de moins.</summary>
+        public static void Drop()
+        {
+            if (Stars <= 0) return;
+            Stars--;
+            pendingAt = -1f;
+            LastChangeTime = Time.time;
+        }
 
         public static void Set(int stars, Vector3 where)
         {
@@ -167,7 +176,7 @@ namespace BlockBurgsters
             {
                 nextSight = Time.time + 0.25f;
                 Vector3 target = player.transform.position + Vector3.up * 1.2f;
-                bool seen = stars > 0 && (Wanted.CopSees(target) || (heli != null && !heli.Wrecked && Flat(heli.transform.position - target).magnitude < 90f));
+                bool seen = stars > 0 && (Wanted.CopSees(target) || (heli != null && !heli.Wrecked && Flat(heli.transform.position - target).magnitude < 90f && Wanted.Visible(heli.transform.position + Vector3.down * 1.5f, target, 140f)));
                 Wanted.SeenNow = seen;
                 if (seen) { Wanted.LastSeenPos = player.transform.position; Wanted.LastSeenTime = Time.time; }
             }
@@ -176,7 +185,7 @@ namespace BlockBurgsters
                 // Semer la police : pas vu, et assez loin du dernier endroit où on l'a été
                 bool outside = Flat(player.transform.position - Wanted.LastSeenPos).magnitude > Wanted.SearchRadius;
                 if (!Wanted.SeenNow && outside) unseenTime += Time.deltaTime; else if (Wanted.SeenNow) unseenTime = 0f;
-                if (unseenTime > Wanted.LoseTime) { Wanted.Clear(); unseenTime = 0f; }
+                if (unseenTime > Wanted.LoseTime) { Wanted.Drop(); unseenTime = 0f; }
             }
             else unseenTime = 0f;
 
