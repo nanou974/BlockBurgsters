@@ -204,17 +204,36 @@ namespace BlockBurgsters
                 }
                 else ps.Add(pin);
             }
-            float Gp = G;
-            for (int k = 1; k < ps.Count; k++)
-                Gp = Mathf.Max(Gp, Mathf.Abs(ps[k].h - ps[k - 1].h) / Mathf.Max(1f, ps[k].s - ps[k - 1].s) * 1.02f);
-            if (loop && ps.Count > 1)
-                Gp = Mathf.Max(Gp, Mathf.Abs(ps[0].h - ps[ps.Count - 1].h) / Mathf.Max(1f, len - ps[ps.Count - 1].s + ps[0].s) * 1.02f);
+            // La pente permise entre deux points imposés voisins (au moins G) ; on mesure les écarts en « hauteur permise »
+            float Rate(float sm)
+            {
+                if (ps.Count < 2) return G;
+                for (int k = 0; k < ps.Count - 1; k++)
+                    if (sm >= ps[k].s && sm <= ps[k + 1].s)
+                        return Mathf.Max(G, Mathf.Abs(ps[k + 1].h - ps[k].h) / Mathf.Max(0.5f, ps[k + 1].s - ps[k].s) * 1.02f);
+                if (!loop) return G;
+                float gap = len - ps[ps.Count - 1].s + ps[0].s;
+                return Mathf.Max(G, Mathf.Abs(ps[0].h - ps[ps.Count - 1].h) / Mathf.Max(0.5f, gap) * 1.02f);
+            }
+            var c = new float[n];
+            for (int i = 1; i < n; i++) c[i] = c[i - 1] + Rate((s[i] + s[i - 1]) * 0.5f) * (s[i] - s[i - 1]);
+            float C = c[n - 1] + (loop ? Rate(len) * (p[0] - p[n - 1]).magnitude : 0f);
+            float CAt(float sp)
+            {
+                int k = 0;
+                while (k < n - 2 && s[k + 1] < sp) k++;
+                return Mathf.Lerp(c[k], c[k + 1], Mathf.InverseLerp(s[k], s[k + 1], sp));
+            }
             foreach (var (sp, h) in ps)
+            {
+                float cp = CAt(sp);
                 for (int i = 0; i < n; i++)
                 {
-                    float m = Gp * SD(s[i], sp);
+                    float m = Mathf.Abs(c[i] - cp);
+                    if (loop) m = Mathf.Min(m, C - m);
                     d[i] = Mathf.Clamp(d[i], h - m, h + m);
                 }
+            }
             return d;
         }
 
