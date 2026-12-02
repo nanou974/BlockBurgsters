@@ -308,6 +308,27 @@ namespace BlockBurgsters
             return rv.magnitude;
         }
 
+        /// <summary>
+        /// Violence réelle d'un choc : seulement la vitesse « dans » l'obstacle (pas celle avec laquelle on glisse le long).
+        /// Rouler sur le sol, passer d'une route à une autre ou frôler une bordure ne compte pas comme un accident ;
+        /// une grosse réception après un saut compte à moitié.
+        /// </summary>
+        float ImpactStrength(Collision collision)
+        {
+            Vector3 rv = collision.relativeVelocity;
+            int n = collision.contactCount;
+            if (n == 0) return rv.magnitude * 0.5f;
+            float best = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 nrm = collision.GetContact(i).normal;
+                float into = Mathf.Abs(Vector3.Dot(rv, nrm));
+                if (nrm.y > 0.6f) into *= 0.5f;   // le sol (ou un toit) : seulement les grosses réceptions
+                best = Mathf.Max(best, into);
+            }
+            return best;
+        }
+
         // Quand on percute un objet cassable (lampadaire...), on le renverse
         // au lieu de s'arrêter net. Les arbres et les murs, eux, arrêtent la voiture.
         void OnCollisionEnter(Collision collision)
@@ -335,7 +356,7 @@ namespace BlockBurgsters
             if (breakable == null)
             {
                 // Choc contre un mur, un arbre, une autre voiture : bruit sourd selon la violence
-                float impact = collision.relativeVelocity.magnitude;
+                float impact = ImpactStrength(collision);
                 // Accident violent (plus de ~55 km/h de choc) : le conducteur PNJ n'y survit pas
                 if (impact > 15f && ai != null)
                     ai.Crash(collision.contactCount > 0 ? collision.GetContact(0).point : transform.position);
