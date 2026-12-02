@@ -169,7 +169,7 @@ namespace BlockBurgsters
             else if (PlayerHealth.I != null)
             {
                 PlayerHealth.I.Damage(player.CurrentCar != null ? damage * 0.5f : damage, muzzle);
-                if (player.CurrentCar != null) player.CurrentCar.TakeDamage(damage * 0.6f, shooter);
+                if (player.CurrentCar != null) player.CurrentCar.TakeDamage(damage * 0.3f, shooter);
             }
             PlayerCombat.Tracer(muzzle, end);
             PlayerCombat.MuzzleFlash(muzzle, (end - muzzle).normalized);

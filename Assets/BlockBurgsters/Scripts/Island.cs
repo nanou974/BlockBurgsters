@@ -571,8 +571,8 @@ namespace BlockBurgsters
             var mesh = new Mesh { name = name };
             float h = size / 2f;
             Vector3 c = Center;
-            // Découpé en carreaux de moins de 400 m (la physique n'aime pas les très grands triangles)
-            int n = Mathf.Max(1, Mathf.CeilToInt(size / 400f));
+            // Découpé en carreaux de moins de 300 m (la physique n'aime pas les très grands triangles)
+            int n = Mathf.Max(1, Mathf.CeilToInt(size / 300f));
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
             for (int i = 0; i <= n; i++)
                 for (int j = 0; j <= n; j++)
