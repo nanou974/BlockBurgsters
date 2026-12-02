@@ -13,7 +13,7 @@ namespace BlockBurgsters
     /// </summary>
     public static class Districts
     {
-        public enum Kind { Immeuble, Pavillon, Villa, Chalet, Place }
+        public enum Kind { Immeuble, Pavillon, Villa, Chalet, Place, Manoir, Entrepot, Silo }
 
         public struct Lot
         {
@@ -30,7 +30,12 @@ namespace BlockBurgsters
         const float StreetHalf = 4f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { Lots.Clear(); streets.Clear(); Routes.Clear(); }
+        static void ResetOnPlay() { Lots.Clear(); streets.Clear(); Routes.Clear(); rich.Clear(); industry.Clear(); Labels.Clear(); }
+
+        /// <summary>Les rues du quartier riche (villas de luxe) et de la zone industrielle (entrepôts).</summary>
+        static readonly List<Vector2[]> rich = new List<Vector2[]>(), industry = new List<Vector2[]>();
+        /// <summary>Les noms des quartiers, pour la grande carte.</summary>
+        public static readonly List<(string name, Vector2 at)> Labels = new List<(string, Vector2)>();
 
         /// <summary>Un terrain (ou un bâtiment) occupe-t-il ce point ?</summary>
         public static bool Occupied(Vector2 p, float pad)
@@ -53,7 +58,7 @@ namespace BlockBurgsters
         /// <summary>Les rues des quartiers, des villes et des villages, et les routes de campagne.</summary>
         public static void PlanStreets()
         {
-            Lots.Clear(); streets.Clear(); settleStreets.Clear();
+            Lots.Clear(); streets.Clear(); settleStreets.Clear(); rich.Clear(); industry.Clear(); Labels.Clear();
             Contreforts = null; PlateauSouth = null; Cubieres = null; AccessBlocPlage = null; AccessSaintCube = null;
             if (!Island.Planned) return;
             float total = CityGrid.Total, k = total / 220f;
@@ -68,23 +73,28 @@ namespace BlockBurgsters
                 Cross(w1, 0.85f, new Vector2(0f, -1f), 55f * k, 1.7f);
             }
 
-            // Quartier Nord : des rues de part et d'autre de la route du nord
-            for (int r = 1; r < 3; r++)   // (au-delà du périphérique)
+            // La zone industrielle et portuaire, au nord : entre le périphérique et le port
+            for (int r = 1; r < 3; r++)
             {
                 float z = total + (30f + 35f * r) * k;
-                Street(new Vector2(nx, z), new Vector2(nx + 90f * k, z + 4f), 2.5f, r * 1.3f, true);
-                Street(new Vector2(nx, z), new Vector2(nx - 120f * k, z - 3f), 2.5f, r * 0.7f + 0.5f, true);
+                Add(industry, Street(new Vector2(nx, z), new Vector2(nx + 120f * k, z + 4f), 2f, r * 1.3f, true));
+                Add(industry, Street(new Vector2(nx, z), new Vector2(nx - 120f * k, z - 3f), 2f, r * 0.7f + 0.5f, true));
             }
+            Labels.Add(("Zone industrielle", new Vector2(nx - 40f * k, total + 70f * k)));
 
-            // Les Contreforts : une rue qui descend du sud de la ville vers le massif, et deux traverses
+            // Les Jardins du Piton (le quartier riche) : au pied de la montagne, côté ville. La rue des Contreforts
+            // descend de la ville, deux allées la traversent, et la route en lacets monte au milieu des villas.
             var c1 = Street(new Vector2(cx, z0), new Vector2(cx + 6f * k, z0 - 160f * k), 3f, 1.9f, true);
             Contreforts = c1;
             if (c1 != null)
             {
                 CoastRoads.SouthRoadsX.Add(cx);   // le métro aérien ne pose pas de pile sur cette rue
-                Street(new Vector2(cx - 30f * k, -95f * k), new Vector2(cx + 40f * k, -96f * k), 2f, 0.3f, false);
-                Street(new Vector2(cx - 30f * k, -140f * k), new Vector2(cx + 38f * k, -143f * k), 2f, 2.6f, false);
+                rich.Add(c1);
+                Add(rich, Street(new Vector2(cx - 60f * k, -92f * k), new Vector2(cx + 80f * k, -97f * k), 3f, 0.3f, false));
+                Add(rich, Street(new Vector2(cx - 45f * k, -126f * k), new Vector2(cx + 70f * k, -130f * k), 3f, 2.6f, false));
             }
+            if (CoastRoads.Lacets.Length > 2) rich.Add(CoastRoads.Lacets);
+            Labels.Add(("Les Jardins du Piton", new Vector2(cx - 30f * k, -110f * k)));
 
             // Les Hauts de l'Est : sur le plateau, à l'est du ravin
             Street(new Vector2(515f, 125f) * k, new Vector2(500f, 215f) * k, 3f, 0.8f, false);
@@ -109,6 +119,8 @@ namespace BlockBurgsters
         public static Vector2[] Contreforts, PlateauSouth, Cubieres, AccessBlocPlage, AccessSaintCube;
         static readonly List<(Vector2[] pts, Island.Settlement st)> settleStreets = new List<(Vector2[] pts, Island.Settlement st)>();
 
+        static void Add(List<Vector2[]> list, Vector2[] pts) { if (pts != null) list.Add(pts); }
+
         static Vector2[] Access(Vector2 a, Vector2 b)
         {
             int n = Mathf.Max(2, Mathf.CeilToInt((b - a).magnitude / 4f));
@@ -124,11 +136,14 @@ namespace BlockBurgsters
             if (!Island.Planned) return;
             int seed = 17;
             // Les terrains le long des rues
+            // Le quartier riche et la zone industrielle d'abord (ils ont leurs propres bâtiments)
+            foreach (var pts in rich) PlaceSpecial(pts, pts == CoastRoads.Lacets ? 3.8f : StreetHalf, new System.Random(seed++), false);
+            foreach (var pts in industry) PlaceSpecial(pts, StreetHalf, new System.Random(seed++), true);
             foreach (var (pts, half) in streets)
             {
-                bool inSettle = false;
-                foreach (var ss in settleStreets) if (ss.pts == pts) inSettle = true;
-                if (!inSettle) PlaceAlong(pts, half, new System.Random(seed++));
+                bool special = rich.Contains(pts) || industry.Contains(pts);
+                foreach (var ss in settleStreets) if (ss.pts == pts) special = true;
+                if (!special) PlaceAlong(pts, half, new System.Random(seed++));
             }
             foreach (var (pts, st) in settleStreets)
             {
@@ -268,6 +283,36 @@ namespace BlockBurgsters
 
         // ---------------- Terrains ----------------
 
+        /// <summary>Grandes villas (quartier riche) ou entrepôts et silos (zone industrielle) le long d'une rue.</summary>
+        static void PlaceSpecial(Vector2[] pts, float half, System.Random rnd, bool industrial)
+        {
+            var cum = new float[pts.Length];
+            for (int i = 1; i < pts.Length; i++) cum[i] = cum[i - 1] + (pts[i] - pts[i - 1]).magnitude;
+            float len = cum[pts.Length - 1];
+            foreach (float o in new[] { -1f, 1f })
+            {
+                float s = 14f + (float)rnd.NextDouble() * 6f;
+                // Sur la route en lacets, seulement le bas (les villas restent au pied de la montagne)
+                float end = pts == CoastRoads.Lacets ? len * 0.4f : len - 10f;
+                while (s < end)
+                {
+                    int i = 1;
+                    while (i < pts.Length - 1 && cum[i] < s) i++;
+                    float u = Mathf.InverseLerp(cum[i - 1], cum[i], s);
+                    Vector2 p = Vector2.Lerp(pts[i - 1], pts[i], u);
+                    Vector2 dir = (pts[i] - pts[i - 1]).normalized, side = new Vector2(dir.y, -dir.x) * o;
+                    var lot = new Lot();
+                    if (!industrial) { lot.kind = Kind.Manoir; lot.w = 22f; lot.d = 22f; }
+                    else if (rnd.NextDouble() < 0.2) { lot.kind = Kind.Silo; lot.w = 12f; lot.d = 12f; }
+                    else { lot.kind = Kind.Entrepot; lot.w = 24f + (float)rnd.NextDouble() * 8f; lot.d = 18f; lot.height = 8f + (float)rnd.NextDouble() * 4f; }
+                    lot.c = p + side * (half + 2f + lot.d / 2f);
+                    lot.yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg;
+                    if (LotOk(lot, pts)) { Lots.Add(lot); s += lot.w + (industrial ? 6f : 10f); }
+                    else s += 6f;
+                }
+            }
+        }
+
         static void PlaceAlong(Vector2[] pts, float half, System.Random rnd, System.Func<Vector2, float> density = null)
         {
             if (density == null) density = CityDist;
@@ -335,7 +380,7 @@ namespace BlockBurgsters
             if (Island.DistToKeep(c.x, c.y) < 6f + r) return false;
             if (Island.RavineDist(c.x, c.y, out _) < Island.RavineHalf + r + 4f) return false;
             if (CityGrid.AvenueDistance(c.x, c.y) < 6f + r) return false;
-            if (lot.kind != Kind.Chalet && Island.Mountain(c.x, c.y) > 25f && !Island.InSettlement(c.x, c.y, 4f)) return false;
+            if (lot.kind != Kind.Chalet && Island.Mountain(c.x, c.y) > (lot.kind == Kind.Manoir ? 45f : 25f) && !Island.InSettlement(c.x, c.y, 4f)) return false;
             foreach (var (pts, half) in CoastRoads.Roads)
             {
                 if (pts == own) continue;
@@ -347,7 +392,7 @@ namespace BlockBurgsters
             foreach (var (cc, cr) in CoastRoads.Circles) if ((cc - c).magnitude < cr + r + 2f) return false;
             if (Occupied(c, r + 1.5f)) return false;
             CityTerrain.MinMax(c.x - r, c.y - r, c.x + r, c.y + r, out float gMin, out float gMax);
-            if (gMax - gMin > (lot.kind == Kind.Immeuble ? 6f : 4f)) return false;
+            if (gMax - gMin > (lot.kind == Kind.Immeuble || lot.kind == Kind.Manoir || lot.kind == Kind.Entrepot ? 6.5f : 4f)) return false;
             if (gMin < Island.SeaLevel + 1.5f) return false;
             return true;
         }
@@ -403,6 +448,9 @@ namespace BlockBurgsters
                     case Kind.Villa: Villa(root, lot, rnd); break;
                     case Kind.Chalet: Chalet(root, lot, rnd); break;
                     case Kind.Place: Square(root, lot); break;
+                    case Kind.Manoir: Manoir(root, lot, rnd); break;
+                    case Kind.Entrepot: Warehouse(root, lot, rnd); break;
+                    case Kind.Silo: Silo(root, lot, rnd); break;
                 }
             }
             StreetLamps(root);
@@ -467,6 +515,99 @@ namespace BlockBurgsters
             // Haie et portail
             VoxelKit.Cube("Haie", t, new Vector3(w * 0.25f, up + 0.5f, d / 2f + 2.4f), new Vector3(w * 0.45f, 1f, 0.7f), VoxelKit.Hex("#3FAE4E"), false);
             VoxelKit.Cube("Portail", t, new Vector3(-w * 0.3f, up + 0.6f, d / 2f + 2.4f), new Vector3(2.6f, 1.2f, 0.1f), VoxelKit.Hex("#2E3138"), false);
+        }
+
+        /// <summary>
+        /// Grande villa du quartier riche : deux volumes blancs à toits plats, baies vitrées, garage,
+        /// grande piscine, haie tout autour, portail entre deux piliers à lanternes dorées, palmiers.
+        /// </summary>
+        static void Manoir(Transform parent, Lot lot, System.Random rnd)
+        {
+            var t = Place(parent, "Villa de luxe", lot, out float up);
+            Color wall = VoxelKit.Hex(rnd.NextDouble() < 0.5 ? "#F6F4EE" : (rnd.NextDouble() < 0.5 ? "#EADFCB" : "#DCE6EE"));
+            Color dark = VoxelKit.Hex("#2E3138"), hedge = VoxelKit.Hex("#2F8F45");
+            float b = up;     // le niveau du jardin (la partie enterrée est sous le sol côté haut)
+            // Socle (le terrain est aplani sur toute la parcelle)
+            VoxelKit.Cube("Socle", t, new Vector3(0f, b / 2f, 0f), new Vector3(22f, b + 0.05f, 22f), VoxelKit.Hex("#8DC46E"));
+            // La maison
+            VoxelKit.Cube("Rez", t, new Vector3(0f, b + 1.9f, -1f), new Vector3(15f, 3.8f, 8f), wall);
+            VoxelKit.Cube("Etage", t, new Vector3(-2.5f, b + 5.4f, -1.8f), new Vector3(9f, 3.2f, 7f), wall);
+            VoxelKit.Cube("Toit", t, new Vector3(0f, b + 3.9f, -0.6f), new Vector3(16f, 0.3f, 9.2f), dark, false);
+            VoxelKit.Cube("Toit haut", t, new Vector3(-2.5f, b + 7.1f, -1.6f), new Vector3(10f, 0.3f, 8f), dark, false);
+            var glass = VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.7f);
+            VoxelKit.Cube("Baie", t, new Vector3(-2f, b + 1.8f, 3.03f), new Vector3(7f, 2.8f, 0.05f), glass, false);
+            VoxelKit.Cube("Baie haut", t, new Vector3(-2.5f, b + 5.4f, 1.73f), new Vector3(6f, 2f, 0.05f), glass, false);
+            VoxelKit.Cube("Garage", t, new Vector3(4.8f, b + 1.4f, 3.03f), new Vector3(4f, 2.6f, 0.06f), VoxelKit.Hex("#5A606C"), false);
+            VoxelKit.Cube("Allee", t, new Vector3(4.8f, b + 0.07f, 7f), new Vector3(4f, 0.1f, 8f), VoxelKit.Hex("#C9C4BA"), false);
+            // La piscine derrière, avec sa margelle et deux transats
+            VoxelKit.Cube("Margelle", t, new Vector3(0f, b + 0.08f, -8f), new Vector3(14f, 0.16f, 5.4f), VoxelKit.Hex("#EFE8D8"), false);
+            VoxelKit.Cube("Eau", t, new Vector3(0f, b + 0.18f, -8f), new Vector3(12.5f, 0.06f, 4f), VoxelKit.Glow(VoxelKit.Hex("#3FD0F0"), 0.5f), false);
+            foreach (float x in new[] { -8.5f, -9.7f })
+                VoxelKit.Cube("Transat", t, new Vector3(x, b + 0.3f, -6.5f), new Vector3(0.7f, 0.1f, 1.8f), Color.white, false);
+            // La haie tout autour, le portail et ses piliers
+            VoxelKit.Cube("Haie", t, new Vector3(-11f, b + 0.8f, 0f), new Vector3(0.8f, 1.6f, 22f), hedge);
+            VoxelKit.Cube("Haie", t, new Vector3(11f, b + 0.8f, 0f), new Vector3(0.8f, 1.6f, 22f), hedge);
+            VoxelKit.Cube("Haie", t, new Vector3(0f, b + 0.8f, -11f), new Vector3(22f, 1.6f, 0.8f), hedge);
+            VoxelKit.Cube("Haie", t, new Vector3(-4.5f, b + 0.8f, 11f), new Vector3(13f, 1.6f, 0.8f), hedge);
+            VoxelKit.Cube("Haie", t, new Vector3(9.5f, b + 0.8f, 11f), new Vector3(3f, 1.6f, 0.8f), hedge);
+            var gold = VoxelKit.Glow(VoxelKit.Hex("#FFC94A"), 1.6f);
+            foreach (float x in new[] { 2.4f, 7.6f })
+            {
+                VoxelKit.Cube("Pilier", t, new Vector3(x, b + 1.1f, 11f), new Vector3(0.8f, 2.2f, 0.8f), VoxelKit.Hex("#E9E2D0"));
+                VoxelKit.Cube("Lanterne", t, new Vector3(x, b + 2.45f, 11f), new Vector3(0.5f, 0.5f, 0.5f), gold, false);
+            }
+            VoxelKit.Cube("Portail", t, new Vector3(5f, b + 0.9f, 11f), new Vector3(4.4f, 1.6f, 0.1f), VoxelKit.Hex("#1E2026"), false);
+            // Les palmiers du jardin
+            foreach (var q in new[] { new Vector3(-9f, b, 8f), new Vector3(9f, b, -9f), new Vector3(-9f, b, -9f) })
+                if (rnd.NextDouble() < 0.8) Island.Palm(t, t.position + t.rotation * q, (float)rnd.NextDouble() * 360f, 6f + (float)rnd.NextDouble() * 3f);
+        }
+
+        /// <summary>Entrepôt de la zone industrielle : bardage coloré, quais de chargement, toit en sheds.</summary>
+        static void Warehouse(Transform parent, Lot lot, System.Random rnd)
+        {
+            var t = Place(parent, "Entrepot", lot, out float up);
+            string[] cols = { "#8FA3B8", "#C9B27A", "#9CB59A", "#B8A1A1", "#A9ADB5", "#D08A4E" };
+            Color wall = VoxelKit.Hex(cols[rnd.Next(cols.Length)]), roof = VoxelKit.Hex("#5E6470");
+            float w = lot.w, d = lot.d, h = lot.height + up;
+            VoxelKit.Cube("Hall", t, new Vector3(0f, h / 2f, 0f), new Vector3(w, h, d), wall);
+            int sheds = Mathf.Max(2, Mathf.RoundToInt(w / 6f));
+            for (int k = 0; k < sheds; k++)
+            {
+                float x = -w / 2f + (k + 0.5f) * w / sheds;
+                VoxelKit.Cube("Shed", t, new Vector3(x, h + 0.9f, 0f), new Vector3(w / sheds * 0.7f, 1.8f, d), roof, false);
+                VoxelKit.Cube("Verriere", t, new Vector3(x + w / sheds * 0.38f, h + 0.9f, 0f), new Vector3(0.1f, 1.6f, d - 0.4f), VoxelKit.Glow(VoxelKit.Hex("#CFE8FF"), 0.4f), false);
+            }
+            // Quais de chargement côté rue (portes grises, bande jaune et noire)
+            int doors = Mathf.Max(2, Mathf.FloorToInt(w / 7f));
+            for (int k = 0; k < doors; k++)
+            {
+                float x = -w / 2f + (k + 0.5f) * w / doors;
+                VoxelKit.Cube("Porte", t, new Vector3(x, up + 2f, d / 2f + 0.03f), new Vector3(4f, 4f, 0.06f), VoxelKit.Hex("#6B707A"), false);
+                VoxelKit.Cube("Bande", t, new Vector3(x, up + 4.3f, d / 2f + 0.04f), new Vector3(4.2f, 0.3f, 0.06f), VoxelKit.Hex(k % 2 == 0 ? "#FFD23F" : "#22252B"), false);
+            }
+            VoxelKit.Cube("Bureau", t, new Vector3(w / 2f - 3f, up + 1.6f, d / 2f + 1.6f), new Vector3(5f, 3.2f, 3f), VoxelKit.Hex("#E9E2D0"));
+            VoxelKit.Cube("Vitre", t, new Vector3(w / 2f - 3f, up + 1.8f, d / 2f + 3.12f), new Vector3(3.6f, 1.2f, 0.05f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.6f), false);
+            // Quelques palettes et un conteneur devant
+            if (rnd.NextDouble() < 0.6)
+                VoxelKit.Cube("Conteneur", t, new Vector3(-w / 2f + 4f, up + 1.3f, d / 2f + 4.5f), new Vector3(6.1f, 2.6f, 2.4f), VoxelKit.Hex(cols[rnd.Next(cols.Length)]));
+            VoxelKit.Cube("Palettes", t, new Vector3(0f, up + 0.4f, d / 2f + 2.2f), new Vector3(1.2f, 0.8f, 1.2f), VoxelKit.Hex("#B08A5A"));
+        }
+
+        /// <summary>Trois silos à grain (cylindres en blocs) et leur tour d'élévateur.</summary>
+        static void Silo(Transform parent, Lot lot, System.Random rnd)
+        {
+            var t = Place(parent, "Silos", lot, out float up);
+            Color c = VoxelKit.Hex(rnd.NextDouble() < 0.5 ? "#D9D6CE" : "#C9CED6");
+            for (int k = -1; k <= 1; k++)
+            {
+                float x = k * 4f, h = 14f + up;
+                VoxelKit.Cube("Silo", t, new Vector3(x, h / 2f, 0f), new Vector3(3.6f, h, 3.6f), c);
+                VoxelKit.Cube("Silo", t, new Vector3(x, h / 2f, 0f), new Vector3(2.6f, h, 4.2f), c);
+                VoxelKit.Cube("Silo", t, new Vector3(x, h / 2f, 0f), new Vector3(4.2f, h, 2.6f), c);
+                VoxelKit.Cube("Chapeau", t, new Vector3(x, h + 0.6f, 0f), new Vector3(3f, 1.2f, 3f), VoxelKit.Hex("#8E8A84"), false);
+            }
+            VoxelKit.Cube("Elevateur", t, new Vector3(0f, (19f + up) / 2f, -3.5f), new Vector3(2f, 19f + up, 2f), VoxelKit.Hex("#C2553F"));
+            VoxelKit.Cube("Passerelle", t, new Vector3(0f, 15f + up, -1.5f), new Vector3(10f, 0.6f, 1f), VoxelKit.Hex("#8E8A84"), false);
         }
 
         /// <summary>Chalet de montagne : bois, toit très pentu en marches, balcon, cheminée (et neige en altitude).</summary>
