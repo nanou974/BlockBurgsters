@@ -20,6 +20,8 @@ namespace BlockBurgsters
 
         /// <summary>Profil de chaque route (même ordre que CoastRoads.Roads).</summary>
         static readonly List<float[]> profiles = new List<float[]>();
+        /// <summary>Les points imposés de chaque route (pour les outils de vérification).</summary>
+        public static readonly Dictionary<int, List<string>> PinLog = new Dictionary<int, List<string>>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOnPlay() { ready = false; profiles.Clear(); gW = gT = null; }
@@ -30,7 +32,7 @@ namespace BlockBurgsters
         public static void Plan()
         {
             ready = false;
-            profiles.Clear();
+            profiles.Clear(); PinLog.Clear();
             var roads = CoastRoads.Roads;
             if (roads.Count == 0) return;
 
@@ -48,15 +50,18 @@ namespace BlockBurgsters
                 var g = new float[n];
                 for (int i = 0; i < n; i++) g[i] = CityTerrain.Height(pts[i].x, pts[i].y);
                 var pins = new List<(float s, float h)>();
+                var dbg = new List<string>();
+                PinLog[r] = dbg;
+                void Pin(float ps, float ph, string tag) { pins.Add((ps, ph)); dbg.Add(tag + "@" + ps.ToString("0.0") + "=" + ph.ToString("0.00")); }
 
                 // En ville (et à son bord) : la rue garde le sol de la ville
-                for (int i = 0; i < n; i++) if (Island.DistToKeep(pts[i].x, pts[i].y) < 10f) pins.Add((s[i], g[i]));
+                for (int i = 0; i < n; i++) if (Island.DistToKeep(pts[i].x, pts[i].y) < 10f) Pin(s[i], g[i], "ville");
                 // Ronds-points et raquettes
                 for (int c = 0; c < circleH.Length; c++)
                 {
                     if (!circleSet[c]) continue;
                     var (cc, cr) = CoastRoads.Circles[c];
-                    for (int i = 0; i < n; i++) if ((pts[i] - cc).magnitude < cr + 1f) pins.Add((s[i], circleH[c]));
+                    for (int i = 0; i < n; i++) if ((pts[i] - cc).magnitude < cr + 1f) Pin(s[i], circleH[c], "rond");
                 }
                 // Les bretelles qui arrivent sur cette route, et les autoroutes qui passent au-dessus
                 foreach (var w in Highways.Ways)
@@ -64,7 +69,7 @@ namespace BlockBurgsters
                     if (w.ramp)
                     {
                         Vector2 e = w.p[w.N - 1];
-                        if (CoastRoads.DistToPolyline(e, pts) < half + 2.5f) pins.Add((S(pts, s, e), w.d[w.N - 1]));
+                        if (CoastRoads.DistToPolyline(e, pts) < half + 2.5f) Pin(S(pts, s, e), w.d[w.N - 1], "bretelle:" + w.name);
                     }
                     int segs = w.loop ? w.N : w.N - 1;
                     for (int i = 0; i < segs; i++)
@@ -81,7 +86,7 @@ namespace BlockBurgsters
                                     float sx = Mathf.Lerp(s[k], s[k + 1], u), sum = 0f; int cnt = 0;
                                     for (int q = 0; q < n; q++) if (Mathf.Abs(s[q] - sx) < 20f) { sum += g[q]; cnt++; }
                                     float around = cnt > 0 ? sum / cnt : gx;
-                                    pins.Add((sx, Mathf.Min(around, dk - Highways.Clearance)));
+                                    Pin(sx, Mathf.Min(around, dk - Highways.Clearance), "pont");
                                 }
                             }
                     }
@@ -93,15 +98,15 @@ namespace BlockBurgsters
                     var dj = profiles[j];
                     var sj = Cum(pj);
                     foreach (int i in new[] { 0, n - 1 })
-                        if (CoastRoads.DistToPolyline(pts[i], pj) < hj + 3f) pins.Add((s[i], ProfileAt(pj, sj, dj, pts[i])));
+                        if (CoastRoads.DistToPolyline(pts[i], pj) < hj + 3f) Pin(s[i], ProfileAt(pj, sj, dj, pts[i]), "bout" + j);
                     foreach (int i in new[] { 0, pj.Length - 1 })
-                        if (CoastRoads.DistToPolyline(pj[i], pts) < half + 3f) pins.Add((S(pts, s, pj[i]), dj[i]));
+                        if (CoastRoads.DistToPolyline(pj[i], pts) < half + 3f) Pin(S(pts, s, pj[i]), dj[i], "arrivee" + j);
                     for (int k = 0; k < n - 1; k++)
                         for (int m = 0; m < pj.Length - 1; m++)
                             if (Cross(pts[k], pts[k + 1], pj[m], pj[m + 1], out Vector2 x, out float u))
                             {
                                 float um = (x - pj[m]).magnitude / Mathf.Max(0.001f, (pj[m + 1] - pj[m]).magnitude);
-                                pins.Add((Mathf.Lerp(s[k], s[k + 1], u), Mathf.Lerp(dj[m], dj[m + 1], um)));
+                                Pin(Mathf.Lerp(s[k], s[k + 1], u), Mathf.Lerp(dj[m], dj[m + 1], um), "croise" + j);
                             }
                 }
                 var prof = Profile(pts, s, g, MaxGrade(pts), pins, r == 0);
