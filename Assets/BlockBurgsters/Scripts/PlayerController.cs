@@ -995,7 +995,8 @@ namespace BlockBurgsters
             NearbyCar = null;
             // Voiture conduite par un PNJ : on la vole ! Il freine, puis on le sort de là.
             var ai = car.GetComponent<TrafficDriver>();
-            if (ai != null) { ai.StopForCarjack(); Wanted.OnCarjack(transform.position); }
+            if (ai != null) ai.StopForCarjack();
+            if (car.modelId != "police") Wanted.OnCarTheft(car, transform.position, ai != null);
 
             // 1. Marcher jusqu'à la portière (2 secondes maximum)
             for (float time = 0f; time < 3f; time += Time.deltaTime)
