@@ -123,6 +123,18 @@ namespace BlockBurgsters
                 var st = new GUIStyle(big) { alignment = TextAnchor.MiddleCenter, fontSize = 18 };
                 GUI.Label(new Rect(0, y - 30, Screen.width, 26), "Un policier te passe les menottes : cours !", st);
             }
+            // Nage : réserve d'air (sous l'eau ou tant qu'elle n'est pas pleine)
+            if (player.IsSwimming && !PlayerHealth.Down && player.Breath < 0.999f)
+            {
+                float w = 200f, x = (Screen.width - w) / 2f, y = Screen.height * 0.70f;
+                GUI.color = new Color(0f, 0f, 0f, 0.6f);
+                GUI.DrawTexture(new Rect(x - 3, y - 3, w + 6, 16), Texture2D.whiteTexture);
+                GUI.color = player.Breath > 0.25f ? new Color(0.55f, 0.9f, 1f) : new Color(1f, 0.4f, 0.4f);
+                GUI.DrawTexture(new Rect(x, y, w * player.Breath, 10), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                var st = new GUIStyle(big) { alignment = TextAnchor.MiddleCenter, fontSize = 16 };
+                GUI.Label(new Rect(0, y - 26, Screen.width, 24), player.Breath > 0f ? "Air" : "Tu te noies : remonte !", st);
+            }
             if (ShopMenu.IsOpen) return;
             if (player.CurrentCar != null && player.NearbyGarage != null)
             {
@@ -168,6 +180,12 @@ namespace BlockBurgsters
             {
                 GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
                           "Avance vers l'échelle (ou E / Y) pour la prendre", big);
+            }
+            else if (player.IsSwimming)
+            {
+                GUI.Label(new Rect(0, Screen.height - 120, Screen.width, 40),
+                          player.IsUnderwater ? "Sous l'eau : lâche RB (Ctrl) pour remonter, Espace (A) pour remonter vite"
+                                              : "Tu nages : Maj (B) pour nager vite, maintiens RB (Ctrl) pour plonger", big);
             }
             else if (player.IsHanging)
             {

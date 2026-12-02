@@ -434,7 +434,9 @@ namespace BlockBurgsters
         }
     }
 
-    /// <summary>Tombé à l'eau ? On a bu la tasse : retour sur la plage la plus proche.</summary>
+    /// <summary>
+    /// La mer : une voiture qui coule éjecte le joueur (qui nage alors) ; trop loin au large, on est ramené sur la plage.
+    /// </summary>
     public class Ocean : MonoBehaviour
     {
         PlayerController pc;
@@ -446,11 +448,15 @@ namespace BlockBurgsters
             if (pc == null) { pc = FindFirstObjectByType<PlayerController>(); if (pc == null) return; }
             float sea = Island.SeaLevel;
             var car = pc.CurrentCar;
-            float y = car != null ? car.transform.position.y + 0.6f : pc.transform.position.y;
-            if (y > sea - 0.9f) return;
-            if (car != null) pc.EjectFromVehicle(false);
-            // Le point de la plage le plus proche, sur le sable au sec
+            if (car != null)
+            {
+                // La voiture coule : on sort et on nage
+                if (!car.IsAircraft && car.transform.position.y + 0.6f < sea - 0.9f) pc.EjectFromVehicle(false);
+                return;
+            }
+            // Perdu au large (plus de 600 m de la côte) : un bateau te ramène sur la plage
             Vector3 p = pc.transform.position;
+            if (!pc.IsSwimming || Island.Inland(p.x, p.z) > -600f) return;
             Vector2 sh = Island.CoastPoint(Island.Angle(p.x, p.z), Island.Beach * 0.6f);
             pc.Respawn(CityTerrain.OnGround(new Vector3(sh.x, 0f, sh.y), 0.2f));
             msgTime = Time.time;
@@ -464,7 +470,7 @@ namespace BlockBurgsters
                 big = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 26, fontStyle = FontStyle.Bold };
                 big.normal.textColor = new Color(0.6f, 0.9f, 1f);
             }
-            GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 40f), "Glouglou… tu as bu la tasse ! Retour sur la plage.", big);
+            GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 40f), "Trop loin au large : un pêcheur te ramène sur la plage.", big);
         }
     }
 }

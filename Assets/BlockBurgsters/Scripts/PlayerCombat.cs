@@ -44,7 +44,7 @@ namespace BlockBurgsters
             camera_ = cam != null ? cam.GetComponent<Camera>() : Camera.main;
         }
 
-        bool CanUseWeapons => pc.CurrentCar == null && !pc.IsClimbing && !pc.ParachuteOpen && !pc.Busy && !ShopMenu.IsOpen && !PlayerHealth.Down;
+        bool CanUseWeapons => pc.CurrentCar == null && !pc.IsSwimming && !pc.IsClimbing && !pc.ParachuteOpen && !pc.Busy && !ShopMenu.IsOpen && !PlayerHealth.Down;
 
         void Update()
         {

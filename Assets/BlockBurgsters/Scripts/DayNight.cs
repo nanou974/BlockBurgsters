@@ -126,6 +126,14 @@ namespace BlockBurgsters
             // Brouillard lointain : on voit l'océan et les îlots jusqu'à l'horizon (moins la nuit et sous la pluie)
             RenderSettings.fogStartDistance = Mathf.Lerp(140f, 25f, rain);
             RenderSettings.fogEndDistance = Mathf.Lerp(1400f, 160f, Mathf.Max(rain, Night * 0.45f));
+            // Sous l'eau : tout devient bleu-vert et on ne voit pas loin
+            var camNow = Camera.main;
+            if (camNow != null && camNow.transform.position.y < Island.SeaLevel - 0.05f)
+            {
+                RenderSettings.fogColor = Color.Lerp(Hex("#1C8FA6"), Hex("#06222E"), Night * 0.8f);
+                RenderSettings.fogStartDistance = 0f;
+                RenderSettings.fogEndDistance = 38f;
+            }
             if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
                 RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(1.3f, 0.5f, Night) * (1f - cloud * 0.35f) + flash * 2f);
 

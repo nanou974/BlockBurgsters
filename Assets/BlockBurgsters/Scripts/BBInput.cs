@@ -263,6 +263,21 @@ namespace BlockBurgsters
         /// <summary>
         /// Monter / descendre (hélicoptère) ou gaz (avion) : RT - LT à la manette, Espace / Ctrl (ou C) au clavier.
         /// </summary>
+        /// <summary>Plonger sous l'eau : RB (manette), Ctrl ou C (clavier).</summary>
+        public static bool DiveHeld
+        {
+            get
+            {
+                if (Blocked) return false;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                return (k != null && (k.leftCtrlKey.isPressed || k.cKey.isPressed)) || (gp != null && gp.rightShoulder.isPressed);
+#else
+                return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.C);
+#endif
+            }
+        }
+
         public static float Lift
         {
             get
