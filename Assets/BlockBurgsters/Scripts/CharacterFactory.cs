@@ -46,8 +46,9 @@ namespace BlockBurgsters
             var t = player.transform;
 
             Color skin = VoxelKit.Hex("#E8B48A"), skinDark = VoxelKit.Hex("#D69C72");
-            Color shirt = VoxelKit.Hex("#3F6FD8"), check = VoxelKit.Hex("#D8443F");
-            Color pants = VoxelKit.Hex("#2E3440"), shoes = VoxelKit.Hex("#F2F2F2"), sole = VoxelKit.Hex("#C9CCD3");
+            var outfit = Wardrobe.Worn(Hero.Dylan);   // tenue achetée chez Fringues Cubik
+            Color shirt = Wardrobe.C(outfit.main), check = Wardrobe.C(outfit.accent);
+            Color pants = Wardrobe.C(outfit.pants), shoes = VoxelKit.Hex("#F2F2F2"), sole = VoxelKit.Hex("#C9CCD3");
             Color hair = VoxelKit.Hex("#3B2A20"), strap = VoxelKit.Hex("#1F1F1F"), buckle = VoxelKit.Hex("#C9A94A");
 
             // ---------- Jambes : hanche -> cuisse -> genou -> tibia -> chaussure ----------
@@ -148,8 +149,9 @@ namespace BlockBurgsters
         {
             var t = player.transform;
             Color skin = VoxelKit.Hex("#F0BE98"), skinDark = VoxelKit.Hex("#DDA27C");
-            Color suit = VoxelKit.Hex("#D8C49A"), suitDark = VoxelKit.Hex("#C4AE82"), shirt = VoxelKit.Hex("#F7F4EC");
-            Color tie = VoxelKit.Hex("#7A1E2C"), shoes = VoxelKit.Hex("#5A3420"), sole = VoxelKit.Hex("#3A2214");
+            var outfit = Wardrobe.Worn(Hero.Victor);   // tenue achetée chez Fringues Cubik
+            Color suit = Wardrobe.C(outfit.main), suitDark = Color.Lerp(suit, Color.black, 0.1f), shirt = Wardrobe.C(outfit.pants);
+            Color tie = Wardrobe.C(outfit.accent), shoes = VoxelKit.Hex("#5A3420"), sole = VoxelKit.Hex("#3A2214");
             Color hair = VoxelKit.Hex("#9A9590"), gold = VoxelKit.Hex("#E0B23A");
 
             // ---------- Jambes courtes ----------

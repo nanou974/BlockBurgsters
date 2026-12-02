@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BlockBurgsters
 {
-    public enum ShopKind { Armurerie, Garage, Hopital, Police, Planque, Superette, Banque, Propriete, ArretBus, Metro }
+    public enum ShopKind { Armurerie, Garage, Hopital, Police, Planque, Superette, Banque, Propriete, ArretBus, Metro, Vetements }
 
     /// <summary>Devant la porte d'une boutique : le joueur peut entrer (Y / E).</summary>
     public class ShopZone : MonoBehaviour
@@ -247,6 +247,19 @@ namespace BlockBurgsters
                 items.Add(new Item { label = "Consulter ton compte", right = "", enabled = true, act = () => Say($"Solde : ${Wallet.Money:N0}. Recettes de tes propriétés : ${Properties.DailyIncome:N0} par jour.", false) });
                 AddRobItem();
             }
+            else if (zone.kind == ShopKind.Vetements)
+            {
+                var hero = Career.Current;
+                var worn = Wardrobe.Worn(hero);
+                foreach (var o in Wardrobe.All)
+                {
+                    if (o.hero != hero) continue;
+                    var outfit = o;
+                    if (o == worn) items.Add(new Item { label = o.name + " (tu la portes)", right = "", enabled = false, swatch = Wardrobe.C(o.main) });
+                    else if (Wardrobe.Owned.Contains(o.id)) items.Add(new Item { label = "Enfiler : " + o.name, right = "", enabled = true, act = () => WearOutfit(outfit), swatch = Wardrobe.C(o.main) });
+                    else items.Add(new Item { label = "Acheter : " + o.name, right = "$" + o.price, enabled = true, act = () => BuyOutfit(outfit), swatch = Wardrobe.C(o.main) });
+                }
+            }
             else if (zone.kind == ShopKind.Propriete)
             {
                 var p = Properties.Get(zone.propId);
@@ -337,6 +350,21 @@ namespace BlockBurgsters
             if (!Properties.Buy(p.id)) { Say("Pas assez d'argent !", true); return; }
             PlayCash();
             Say($"{p.name} est à toi ! Elle rapporte ${p.income} chaque jour à minuit.", false);
+        }
+
+        void BuyOutfit(Wardrobe.Outfit o)
+        {
+            if (!Wallet.Spend(o.price)) { Say("Pas assez d'argent !", true); return; }
+            Wardrobe.Owned.Add(o.id);
+            PlayCash();
+            Wardrobe.Wear(o);
+            Say("Ça te va super bien ! (" + o.name + ")", false);
+        }
+
+        void WearOutfit(Wardrobe.Outfit o)
+        {
+            Wardrobe.Wear(o);
+            Say("Tu as enfilé : " + o.name + ".", false);
         }
 
         const int ArmorPrice = 250;
@@ -461,6 +489,7 @@ namespace BlockBurgsters
                 ShopKind.Planque => new Color(0.4f, 1f, 0.5f),
                 ShopKind.Superette => new Color(0.3f, 0.9f, 0.4f),
                 ShopKind.Banque => new Color(1f, 0.82f, 0.3f),
+                ShopKind.Vetements => new Color(0.7f, 0.42f, 1f),
                 ShopKind.Propriete => new Color(1f, 0.55f, 0.9f),
                 ShopKind.ArretBus => new Color(0.12f, 0.71f, 0.66f),
                 ShopKind.Metro => new Color(1f, 0.82f, 0.23f),
@@ -478,8 +507,9 @@ namespace BlockBurgsters
             {
                 ShopKind.Garage => $"Places : {Inventory.Garage.Count} / {Inventory.GarageSlots}. Monte dans une voiture pour partir avec. Pour en ranger une, entre en voiture dans l'allée et appuie sur E (Y).",
                 ShopKind.Planque => "Ta planque : dormir fait passer le temps et remet ta santé au maximum.",
-                ShopKind.Superette => "Ouvert 24 h / 24. Le caissier a un bouton d'alarme sous le comptoir…",
-                ShopKind.Banque => "Le coffre est plein. Braquer la banque, c'est le gros coup… et 4 étoiles à la sortie.",
+                ShopKind.Superette => "Le caissier : « Bienvenue au Bloc-Market ! Ouvert 24 h / 24. » (Il a un bouton d'alarme sous le comptoir…)",
+                ShopKind.Banque => "Le banquier : « Bonjour, que puis-je pour vous ? » Le coffre est plein… et 4 étoiles à la sortie pour qui le braque.",
+                ShopKind.Vetements => "La vendeuse : « Coucou ! Toute la collection est en rayon, ça va être canon sur toi. »",
                 ShopKind.Propriete => Properties.Get(zone.propId)?.desc ?? "",
                 ShopKind.ArretBus => $"Cubobus : ticket ${Transit.BusPrice}. Choisis ton arrêt (ou attends le bus et monte… à ta façon).",
                 ShopKind.Metro => $"BlocMétro : ticket ${Transit.MetroPrice}. Rapide, propre, presque à l'heure.",
