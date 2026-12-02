@@ -105,7 +105,7 @@ namespace BlockBurgsters
 
         void LateUpdate()
         {
-            if (BBInput.EscapePressed) LockCursor(false);
+            if (GameMenu.IsOpen) return;   // jeu en pause : le menu a la souris
             if (BBInput.ClickPressed) LockCursor(true);
             if (target == null) return;
 
@@ -113,10 +113,12 @@ namespace BlockBurgsters
             if (!PlayerCombat.WheelOpen && !ShopMenu.IsOpen)
             {
                 // Souris (seulement quand elle est capturée) + joystick droit de la manette
-                Vector2 stick = BBInput.StickLook;
-                if (Aiming) { stick *= Scoped ? 0.25f : 0.6f; }
+                // Sensibilités réglables dans le menu (caméra, visée, lunette ; souris et manette séparément)
+                Vector2 stick = BBInput.StickLook * (Aiming ? (Scoped ? GameSettings.PadScope : GameSettings.PadAim) : GameSettings.PadLook);
+                if (GameSettings.InvertPadY) stick.y = -stick.y;
                 Vector2 mouse = Cursor.lockState == CursorLockMode.Locked ? BBInput.Look : Vector2.zero;
-                if (Aiming && Scoped) mouse *= 0.35f;
+                mouse *= Aiming ? (Scoped ? GameSettings.MouseScope : GameSettings.MouseAim) : GameSettings.MouseLook;
+                if (GameSettings.InvertMouseY) mouse.y = -mouse.y;
                 Vector2 look = stick + mouse;
                 yaw += look.x * mouseSensitivity;
                 pitch = Mathf.Clamp(pitch - look.y * mouseSensitivity, minPitch, maxPitch);
@@ -166,7 +168,7 @@ namespace BlockBurgsters
             aimBlend = Mathf.MoveTowards(aimBlend, Aiming && onFoot ? 1f : 0f, Time.unscaledDeltaTime * 6f);
             float aim = aimBlend * aimBlend * (3f - 2f * aimBlend);
             scopeBlend = Mathf.MoveTowards(scopeBlend, Aiming && Scoped && onFoot ? 1f : 0f, Time.unscaledDeltaTime * 5f);
-            if (cam != null) cam.fieldOfView = Mathf.Lerp(baseFov + maxExtraFov * fx - 15f * aim, 12f, scopeBlend);
+            if (cam != null) cam.fieldOfView = Mathf.Lerp(GameSettings.Fov + maxExtraFov * fx - 15f * aim, 12f, scopeBlend);
             if (blurVolume != null) blurVolume.weight = fx;
 
             distance = Mathf.Lerp(distance, wantedDistance + maxExtraDistance * fx, 5f * Time.deltaTime);

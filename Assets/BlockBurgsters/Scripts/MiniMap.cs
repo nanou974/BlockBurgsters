@@ -15,7 +15,6 @@ namespace BlockBurgsters
         float xMin, zMin, width, height;
         PlayerController player;
         Camera cam;
-        bool bigMap;
         GUIStyle icon, title, legend, clock;
 
         static readonly Color Grass = VoxelKit.Hex("#6FB55E"), Road = VoxelKit.Hex("#4C5260"), Walk = VoxelKit.Hex("#A7ACB8"),
@@ -28,8 +27,11 @@ namespace BlockBurgsters
         Texture2D mini; Color32[] miniPx;
         float camYaw;
 
+        public static MiniMap I { get; private set; }
+
         void Start()
         {
+            I = this;
             player = FindFirstObjectByType<PlayerController>();
             cam = Camera.main;
             BuildMap();
@@ -40,8 +42,9 @@ namespace BlockBurgsters
 
         void Update()
         {
-            if (BBInput.MapPressed && !ShopMenu.IsOpen) bigMap = !bigMap;
+            if (BBInput.MapPressed && !ShopMenu.IsOpen && !GameMenu.IsOpen) GameMenu.OpenMap();   // M : la carte du menu
             if (cam == null) cam = Camera.main;
+            if (player != null) Gps.Tick(Me);
         }
 
         // ---------- Dessin du plan ----------
@@ -203,7 +206,13 @@ namespace BlockBurgsters
         void OnGUI()
         {
             if (map == null || player == null) return;
-            if (icon == null)
+            if (icon == null) OnGUIStyles();
+            if (GameMenu.IsOpen || ShopMenu.IsOpen || PlayerHealth.Down) return;
+            DrawMiniMap();
+        }
+
+        void OnGUIStyles()
+        {
             {
                 icon = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 11, fontStyle = FontStyle.Bold };
                 icon.normal.textColor = Color.white;
@@ -214,9 +223,6 @@ namespace BlockBurgsters
                 clock = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight, fontSize = 15, fontStyle = FontStyle.Bold };
                 clock.normal.textColor = Color.white;
             }
-            if (bigMap) { DrawBigMap(); return; }
-            if (ShopMenu.IsOpen || PlayerHealth.Down) return;
-            DrawMiniMap();
         }
 
         void DrawMiniMap()
@@ -289,6 +295,30 @@ namespace BlockBurgsters
                 if (ins) Blip(p, blink ? new Color(0.25f, 0.5f, 1f) : new Color(1f, 0.2f, 0.25f), "", 10f);
             }
 
+            // L'itinéraire du GPS (violet), et la destination
+            if (Gps.Active)
+            {
+                GUI.color = new Color(0.78f, 0.3f, 1f, 0.95f);
+                for (int i = 0; i < Gps.Route.Count - 1; i++)
+                {
+                    Vector3 a = Gps.Route[i], b = Gps.Route[i + 1];
+                    float len = new Vector2(b.x - a.x, b.z - a.z).magnitude;
+                    for (float t = 0f; t < len; t += 3f)
+                    {
+                        Vector2 p = ToScreen(Vector3.Lerp(a, b, t / Mathf.Max(0.01f, len)), out bool ins);
+                        if (ins) GUI.DrawTexture(new Rect(p.x - 2.5f, p.y - 2.5f, 5f, 5f), Disc());
+                    }
+                }
+                GUI.color = Color.white;
+                Blip(ToScreen(Gps.Target, out _), new Color(0.78f, 0.3f, 1f), "#etoile", 18f);
+                GUI.Label(new Rect(area.x, area.yMax + 4f, area.width, 20f), Gps.TargetName + "  ·  " + (Gps.Remaining >= 1000f ? (Gps.Remaining / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(Gps.Remaining / 10f) * 10 + " m"), legend);
+            }
+            else if (Time.time - Gps.ArrivedAt < 4f)
+            {
+                GUI.color = Color.white;
+                GUI.Label(new Rect(area.x, area.yMax + 4f, area.width + 80f, 20f), "Tu es arrivé à destination", legend);
+            }
+
             // Le nord, collé au bord de la minicarte
             Vector2 north = ToScreen(me + new Vector3(0f, 0f, 5000f), out _);
             Blip(north, new Color(0.15f, 0.15f, 0.2f), "N", 18f);
@@ -336,16 +366,33 @@ namespace BlockBurgsters
 
         GUIStyle townStyle;
 
-        void DrawBigMap()
-        {
-            GUI.color = new Color(0f, 0f, 0f, 0.8f);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            float s = Mathf.Min((Screen.height - 140f) / height, (Screen.width - 360f) / width);
-            var r = new Rect((Screen.width - width * s) / 2f, 80f, width * s, height * s);
-            GUI.DrawTexture(r, map);
-            GUI.Label(new Rect(0, 20, Screen.width, 44), "BLOCKBURG", title);
+        public Vector3 Me => player == null ? Vector3.zero : player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
 
+        /// <summary>Le cadre de la carte entière, centré dans « area » (zoom : 1 = toute l'île ; centre en coordonnées monde).</summary>
+        public Rect FitMap(Rect area, float zoom, Vector2 focus)
+        {
+            float s = Mathf.Min(area.height / height, area.width / width) * zoom;
+            // On place le point « focus » au centre de la zone, sans montrer de vide au bord
+            float w = width * s, h = height * s;
+            float x = area.center.x - (focus.x - xMin) * s, y = area.center.y - (zMin + height - focus.y) * s;
+            if (w <= area.width) x = area.x + (area.width - w) / 2f; else x = Mathf.Clamp(x, area.xMax - w, area.x);
+            if (h <= area.height) y = area.y + (area.height - h) / 2f; else y = Mathf.Clamp(y, area.yMax - h, area.y);
+            return new Rect(x, y, w, h);
+        }
+
+        public Vector2 WorldToMap(Rect r, Vector3 w) => new Vector2(r.x + (w.x - xMin) / width * r.width, r.y + (zMin + height - w.z) / height * r.height);
+        public Vector3 MapToWorld(Rect r, Vector2 p) => new Vector3(xMin + (p.x - r.x) / r.width * width, 0f, zMin + height - (p.y - r.y) / r.height * height);
+
+        /// <summary>Dessine la carte de l'île (et tout ce qu'il y a dessus) dans le cadre r, sans déborder de « clip ».</summary>
+        public void DrawMapContents(Rect r, Rect clip)
+        {
+            if (map == null || player == null) return;
+            if (icon == null) OnGUIStyles();
+            GUI.BeginGroup(clip);
+            r.position -= clip.position;
+            float s = r.width / width;
+            GUI.color = Color.white;
+            GUI.DrawTexture(r, map);
             Vector2 ToMap(Vector3 w) => new Vector2(r.x + (w.x - xMin) * s, r.y + (zMin + height - w.z) * s);
 
             if (Wanted.Stars > 0)
@@ -386,12 +433,34 @@ namespace BlockBurgsters
             foreach (var b in missionBlips) Blip(ToMap(b.pos), b.color, b.letter, 20f * b.size + MissionPulse(b));
             Blip(ToMap(Airfield.Spot), VoxelKit.Hex("#22E8FF"), "#avion", 20f);
             foreach (var d in PoliceDriver.All) if (d != null) Blip(ToMap(d.transform.position), new Color(0.25f, 0.5f, 1f), "", 10f);
-            Vector3 me = player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
+            // L'itinéraire du GPS
+            if (Gps.Active)
+            {
+                GUI.color = new Color(0.78f, 0.3f, 1f, 0.95f);
+                float step = Mathf.Max(2f, 4f / s);
+                for (int i = 0; i < Gps.Route.Count - 1; i++)
+                {
+                    Vector3 a = Gps.Route[i], b = Gps.Route[i + 1];
+                    float len = new Vector2(b.x - a.x, b.z - a.z).magnitude;
+                    for (float t = 0f; t < len; t += step)
+                    {
+                        Vector2 p = ToMap(Vector3.Lerp(a, b, t / Mathf.Max(0.01f, len)));
+                        GUI.DrawTexture(new Rect(p.x - 2.5f, p.y - 2.5f, 5f, 5f), Disc());
+                    }
+                }
+                Blip(ToMap(Gps.Target), new Color(0.78f, 0.3f, 1f), "#etoile", 22f);
+            }
+            Vector3 me = Me;
             float heading = player.CurrentCar != null ? player.CurrentCar.transform.eulerAngles.y : player.transform.eulerAngles.y;
             Arrow(ToMap(me), heading, 20f);
+            GUI.color = Color.white;
+            GUI.EndGroup();
+        }
 
-            // Légende
-            float lx = r.xMax + 24f, ly = r.y + 10f;
+        /// <summary>La légende des pictogrammes (à droite de la carte).</summary>
+        public void DrawLegend(float lx, float ly)
+        {
+            if (icon == null) OnGUIStyles();
             void Line(Color c, string letter, string text)
             {
                 Blip(new Vector2(lx + 10f, ly + 10f), c, letter, 20f);
@@ -417,9 +486,14 @@ namespace BlockBurgsters
             Line(new Color(1f, 0.85f, 0.2f), "", "Objectif de mission");
             Line(new Color(0.25f, 0.5f, 1f), "", "Police");
             if (DayNight.I != null) { ly += 10f; GUI.Label(new Rect(lx, ly, 260f, 22f), "Heure : " + DayNight.I.Clock, legend); ly += 24f; }
-            GUI.Label(new Rect(lx, ly, 300f, 66f), "M / Start : fermer la carte\nF6 : +3 heures   F7 : météo", legend);
+            GUI.Label(new Rect(lx, ly, 300f, 66f), "F6 : +3 heures   F7 : météo", legend);
             GUI.color = Color.white;
         }
+
+        /// <summary>Une pastille (pour le menu).</summary>
+        public void DrawBlip(Vector2 p, Color c, string letter, float size) { if (icon == null) OnGUIStyles(); Blip(p, c, letter, size); }
+        public static Color KindColor(ShopKind k) => ShopColor(k);
+        public static string KindIcon(ShopKind k) => ShopIcon(k);
 
         // ---------- Outils de dessin ----------
 

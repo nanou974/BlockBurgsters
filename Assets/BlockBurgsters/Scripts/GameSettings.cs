@@ -17,7 +17,7 @@ namespace BlockBurgsters
     public static class GameSettings
     {
         // ---------------- Visée et caméra ----------------
-        public static float MouseLook = 1f, MouseAim = 0.6f, MouseScope = 0.35f;   // multiplicateurs
+        public static float MouseLook = 1f, MouseAim = 1f, MouseScope = 0.35f;   // multiplicateurs
         public static float PadLook = 1f, PadAim = 0.6f, PadScope = 0.25f;
         public static bool InvertMouseY, InvertPadY;
         public static float PadDeadzone = 0.15f;
@@ -28,7 +28,7 @@ namespace BlockBurgsters
         public static bool Fullscreen = true;
         public static bool VSync = true;
         public static int FpsLimit = 0;          // 0 : sans limite
-        public static float Fov = 60f;
+        public static float Fov = 65f;
         public static float RenderScale = 1f;
 
         public static readonly int[] FpsChoices = { 0, 30, 60, 120, 144 };
@@ -83,7 +83,7 @@ namespace BlockBurgsters
 
         public static void ResetAim()
         {
-            MouseLook = 1f; MouseAim = 0.6f; MouseScope = 0.35f;
+            MouseLook = 1f; MouseAim = 1f; MouseScope = 0.35f;
             PadLook = 1f; PadAim = 0.6f; PadScope = 0.25f;
             InvertMouseY = InvertPadY = false; PadDeadzone = 0.15f;
         }
