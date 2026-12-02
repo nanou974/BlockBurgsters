@@ -52,9 +52,11 @@ namespace BlockBurgsters
             int n = ts != null ? ts.n : 3;
             float road = ts != null ? ts.road : 10f, total = CityGrid.Total;
             // Toute l'île : la mer, la plage, l'herbe et les montagnes (plus foncées en altitude), puis la ville
+            // Toute l'île, et l'île de l'aéroport au nord-est
             float ext = Island.MaxR + 80f;
             xMin = Island.C.x - ext; zMin = Island.C.y - ext;
-            width = ext * 2f; height = ext * 2f;
+            float xMax = Mathf.Max(Island.C.x + ext, Island.AirC.x + Island.AirA + 80f), zMax = Mathf.Max(Island.C.y + ext, Island.AirC.y + Island.AirB + 80f);
+            width = xMax - xMin; height = zMax - zMin;
             int W = Mathf.CeilToInt(width), H = Mathf.CeilToInt(height);
             var px = new Color[W * H];
             Color high = VoxelKit.Hex("#3E7A44"), rocky = VoxelKit.Hex("#8C8A80");
@@ -62,7 +64,7 @@ namespace BlockBurgsters
             for (int x = 0; x < W; x++)
             {
                 float wx = xMin + x + 0.5f, wz = zMin + y + 0.5f;
-                float s = Island.Inland(wx, wz);
+                float s = Island.InlandAny(wx, wz);
                 Color c;
                 if (s < 0f) c = Color.Lerp(Sea, Sea * 0.75f, Mathf.Clamp01(-s / 80f));
                 else if (s < Island.Beach * 0.75f) c = Sand;
@@ -133,12 +135,23 @@ namespace BlockBurgsters
                 float r = Mathf.Min(lot.w, lot.d) * 0.5f;
                 Fill(lot.c.x - r, lot.c.y - r, lot.c.x + r, lot.c.y + r, lot.kind == Districts.Kind.Immeuble ? VoxelKit.Hex("#B7A6CC") : VoxelKit.Hex("#D9C7A8"));
             }
-            // L'autoroute A1 (plus large, bordée de clair)
-            var vi = CoastRoads.Viaduct;
-            for (int k = 0; k < vi.Length - 1; k++)
-                Fill(vi[k].x - 5f, vi[k].y - 5f, vi[k].x + 5f, vi[k].y + 5f, VoxelKit.Hex("#C9C4BA"));
-            for (int k = 0; k < vi.Length - 1; k++)
-                Fill(vi[k].x - 3.5f, vi[k].y - 3.5f, vi[k].x + 3.5f, vi[k].y + 3.5f, VoxelKit.Hex("#5A5F6B"));
+            // Les autoroutes (orange, bordées de foncé) et leurs bretelles
+            void Trace(Highways.Way w, float r, Color col)
+            {
+                int segs = w.loop ? w.N : w.N - 1;
+                for (int k = 0; k < segs; k++)
+                {
+                    Vector2 a = w.p[k], b = w.p[(k + 1) % w.N];
+                    float len = (b - a).magnitude;
+                    for (float t = 0f; t <= len; t += 1f)
+                    {
+                        Vector2 q = Vector2.Lerp(a, b, t / Mathf.Max(0.01f, len));
+                        Fill(q.x - r, q.y - r, q.x + r, q.y + r, col);
+                    }
+                }
+            }
+            foreach (var w in Highways.Ways) Trace(w, w.half * 0.75f + 1.5f, VoxelKit.Hex("#7A5418"));
+            foreach (var w in Highways.Ways) Trace(w, w.half * 0.75f, w.ramp ? VoxelKit.Hex("#E8B860") : VoxelKit.Hex("#F2A33A"));
             foreach (var (cc, rr) in CoastRoads.Circles)
                 for (float x = -rr; x <= rr; x += 1f)
                 for (float z = -rr; z <= rr; z += 1f)
@@ -164,13 +177,14 @@ namespace BlockBurgsters
                     Fill(t, cz - 0.4f, t + 3f, cz + 0.4f, VoxelKit.Hex("#7C8394"));
                 }
             }
-            // L'aérodrome (voir Airfield.Build)
-            float rx = total + 36f, za = CityGrid.Z[Mathf.Min(1, n)];
-            Fill(total - 2f, za - road / 2f, rx - 8f, za + road / 2f, Road);
-            Fill(rx + 8f, za - 24f, rx + 38f, za + 24f, Concrete);
-            Fill(rx - 8f, -50f, rx + 8f, total + 50f, Runway);
-            for (float z = -32f; z < total + 32f; z += 14f) Fill(rx - 0.4f, z, rx + 0.4f, z + 6f, Color.white);
-            Fill(rx + 22.5f, za + 3f, rx + 37.5f, za + 21f, VoxelKit.Hex("#7E8EA0"));   // hangar
+            // L'aéroport (voir Airfield.Build)
+            void FillR(Rect q, Color c) => Fill(q.xMin, q.yMin, q.xMax, q.yMax, c);
+            FillR(Airfield.Apron, Concrete); FillR(Airfield.Forecourt, Concrete); FillR(Airfield.Taxiway, Runway);
+            FillR(Airfield.Runway, Runway);
+            Rect rwy = Airfield.Runway;
+            for (float x = rwy.xMin + 20f; x < rwy.xMax - 20f; x += 16f) Fill(x, rwy.center.y - 0.5f, x + 7f, rwy.center.y + 0.5f, Color.white);
+            FillR(Airfield.Terminal, VoxelKit.Hex("#7FC8D8"));
+            FillR(Airfield.Hangar, VoxelKit.Hex("#7E8EA0"));
             // Bord de carte plus sombre
             for (int x = 0; x < W; x++) { px[x] = px[x] * 0.8f; px[(H - 1) * W + x] *= 0.8f; }
 
@@ -258,7 +272,7 @@ namespace BlockBurgsters
             foreach (var z in ShopZone.All) { Vector2 p = ToScreen(z.door, out _); Blip(p, ZoneColor(z), ShopIcon(z.kind), 16f); }
             Career.CollectBlips(missionBlips);
             foreach (var b in missionBlips) Blip(ToScreen(b.pos, out _), b.color, b.letter, 16f * b.size + MissionPulse(b));
-            Vector2 air = ToScreen(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f), out _);
+            Vector2 air = ToScreen(Airfield.Spot, out _);
             Blip(air, VoxelKit.Hex("#22E8FF"), "Av", 16f);
             bool blink = Mathf.Repeat(Time.time * 3f, 1f) < 0.5f;
             foreach (var c in Pedestrian.Cops)
@@ -358,7 +372,7 @@ namespace BlockBurgsters
             foreach (var z in ShopZone.All) Blip(ToMap(z.door), ZoneColor(z), ShopIcon(z.kind), 20f);
             Career.CollectBlips(missionBlips);
             foreach (var b in missionBlips) Blip(ToMap(b.pos), b.color, b.letter, 20f * b.size + MissionPulse(b));
-            Blip(ToMap(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f)), VoxelKit.Hex("#22E8FF"), "#avion", 20f);
+            Blip(ToMap(Airfield.Spot), VoxelKit.Hex("#22E8FF"), "#avion", 20f);
             foreach (var d in PoliceDriver.All) if (d != null) Blip(ToMap(d.transform.position), new Color(0.25f, 0.5f, 1f), "", 10f);
             Vector3 me = player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
             float heading = player.CurrentCar != null ? player.CurrentCar.transform.eulerAngles.y : player.transform.eulerAngles.y;

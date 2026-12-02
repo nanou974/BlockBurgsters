@@ -175,7 +175,7 @@ namespace BlockBurgsters
 
         Vector3 BlockCenter(int bx, int bz) => CityGrid.BlockCenter(bx, bz);
         Vector3 RoadNode(int i, int j) => CityGrid.Node(i, j);
-        Vector3 AirfieldSpot => new Vector3(CityGrid.Total + 36f, 0f, CityGrid.Total / 2f);
+        Vector3 AirfieldSpot => Airfield.Spot;
         Vector3 VictorStart() => VictorHome() + new Vector3(0f, 0f, -9f);
         Vector3 VictorHome() { Vector3 d = Prop("tour"); return d == Vector3.zero ? new Vector3(Road + 1.5f, 0f, Road + 20f) : d + new Vector3(-1.5f, 0f, 2.5f); }
 
@@ -296,13 +296,13 @@ namespace BlockBurgsters
             dylan.Add(new Def
             {
                 hero = Hero.Dylan, title = "Live dans les nuages", giver = "BlockTok Partenaires", reward = 10000,
-                intro = "Glitch, tu es la star du mois ! Pour fêter ça : un live depuis le ciel. Prends un avion ou l'hélico à l'aérodrome, monte très haut, puis rase la Banque Cubique.",
+                intro = "Glitch, tu es la star du mois ! Pour fêter ça : un live depuis le ciel. Prends un avion ou l'hélico à l'aéroport (sur son île, au nord-est), monte très haut, puis rase la Banque Cubique.",
                 outro = "Le live le plus vu de l'histoire de BlockTok. Tu es une légende, Glitch !",
                 start = () => AirfieldSpot + new Vector3(-12f, 0f, 0f),
                 build = () =>
                 {
                     Vector3 bank = Door(ShopKind.Banque);
-                    Add(new Step { text = "Monte dans un <b>avion</b> ou un <b>hélicoptère</b> à l'aérodrome.", where = () => AirfieldSpot, ring = 0f, done = () => pc.CurrentCar != null && pc.CurrentCar.IsAircraft });
+                    Add(new Step { text = "Monte dans un <b>avion</b> ou un <b>hélicoptère</b> à l'aéroport.", where = () => AirfieldSpot, ring = 0f, done = () => pc.CurrentCar != null && pc.CurrentCar.IsAircraft });
                     Add(new Step { text = "Grimpe à <b>120 m</b> d'altitude.", done = () => pc.CurrentCar != null && pc.CurrentCar.IsAircraft && pc.CurrentCar.Altitude > 120f });
                     Add(new Step { text = "Fais un passage au-dessus de la <b>Banque Cubique</b>.", where = () => bank, ring = 0f, done = () => pc.CurrentCar != null && pc.CurrentCar.IsAircraft && Flat(pc.CurrentCar.transform.position - bank).magnitude < 30f });
                     Add(new Step { text = "Pose-toi où tu veux (ou saute en parachute !).", done = () => pc.CurrentCar == null ? !pc.ParachuteOpen && pc.transform.position.y - CityTerrain.Height(pc.transform.position) < 0.6f : pc.CurrentCar.Grounded && pc.CurrentCar.SpeedKmh < 8f });

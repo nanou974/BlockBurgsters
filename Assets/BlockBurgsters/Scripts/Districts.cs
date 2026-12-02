@@ -50,9 +50,11 @@ namespace BlockBurgsters
 
         // ---------------- Tracé ----------------
 
-        public static void Plan()
+        /// <summary>Les rues des quartiers, des villes et des villages, et les routes de campagne.</summary>
+        public static void PlanStreets()
         {
-            Lots.Clear(); streets.Clear();
+            Lots.Clear(); streets.Clear(); settleStreets.Clear();
+            Contreforts = null; PlateauSouth = null; Cubieres = null; AccessBlocPlage = null; AccessSaintCube = null;
             if (!Island.Planned) return;
             float total = CityGrid.Total, k = total / 220f;
             int n = CityGrid.N;
@@ -62,14 +64,12 @@ namespace BlockBurgsters
             var w1 = Street(new Vector2(x0, z1), new Vector2(x0 - 175f * k, z1 - 10f * k), 3f, 0.4f, true);
             if (w1 != null)
             {
-                Cross(w1, 0.2f, new Vector2(0f, 1f), 50f * k, 1.1f);
-                Cross(w1, 0.2f, new Vector2(0f, -1f), 45f * k, 2.3f);
-                Cross(w1, 0.55f, new Vector2(0f, -1f), 60f * k, 0.9f);
+                Cross(w1, 0.5f, new Vector2(0f, -1f), 45f * k, 2.3f);
                 Cross(w1, 0.85f, new Vector2(0f, -1f), 55f * k, 1.7f);
             }
 
             // Quartier Nord : des rues de part et d'autre de la route du nord
-            for (int r = 0; r < 3; r++)
+            for (int r = 1; r < 3; r++)   // (au-delà du périphérique)
             {
                 float z = total + (30f + 35f * r) * k;
                 Street(new Vector2(nx, z), new Vector2(nx + 90f * k, z + 4f), 2.5f, r * 1.3f, true);
@@ -77,27 +77,52 @@ namespace BlockBurgsters
             }
 
             // Les Contreforts : une rue qui descend du sud de la ville vers le massif, et deux traverses
-            var c1 = Street(new Vector2(cx, z0), new Vector2(cx + 6f * k, z0 - 140f * k), 3f, 1.9f, true);
+            var c1 = Street(new Vector2(cx, z0), new Vector2(cx + 6f * k, z0 - 160f * k), 3f, 1.9f, true);
+            Contreforts = c1;
             if (c1 != null)
             {
                 CoastRoads.SouthRoadsX.Add(cx);   // le métro aérien ne pose pas de pile sur cette rue
-                Street(new Vector2(cx - 30f * k, -45f * k), new Vector2(cx + 40f * k, -46f * k), 2f, 0.3f, false);
-                Street(new Vector2(cx - 30f * k, -112f * k), new Vector2(cx + 38f * k, -115f * k), 2f, 2.6f, false);
+                Street(new Vector2(cx - 30f * k, -95f * k), new Vector2(cx + 40f * k, -96f * k), 2f, 0.3f, false);
+                Street(new Vector2(cx - 30f * k, -140f * k), new Vector2(cx + 38f * k, -143f * k), 2f, 2.6f, false);
             }
 
-            // Les Hauts de l'Est : sur le plateau, au bout de l'autoroute
+            // Les Hauts de l'Est : sur le plateau, à l'est du ravin
             Street(new Vector2(515f, 125f) * k, new Vector2(500f, 215f) * k, 3f, 0.8f, false);
             Street(new Vector2(518f, 120f) * k, new Vector2(530f, -70f) * k, 3f, 2.2f, false);
             Street(new Vector2(445f, 165f) * k, new Vector2(615f, 170f) * k, 2.5f, 1.4f, false);
             Street(new Vector2(492f, 60f) * k, new Vector2(620f, 60f) * k, 2.5f, 0.2f, false);
-            Street(new Vector2(440f, -10f) * k, new Vector2(620f, -12f) * k, 2.5f, 2.9f, false);
+            PlateauSouth = Street(new Vector2(440f, -10f) * k, new Vector2(620f, -12f) * k, 2.5f, 2.9f, false);
 
             // Les petites villes et les villages, et les routes qui les relient à Blockburg
-            int seed = 17;
-            var settleStreets = new List<(Vector2[] pts, Island.Settlement st)>();
             foreach (var st in Island.Settlements) PlanSettlement(st, settleStreets);
             Connect(k, c1 != null ? c1[c1.Length - 1] / k : new Vector2(175f, -125f));
+            // Les routes d'accès aux échangeurs de l'autoroute : Bloc-Plage (vers le sud) et Saint-Cube (vers l'ouest)
+            foreach (var st in Island.Settlements)
+            {
+                Rect r = st.rect; Vector2 c = r.center;
+                if (st.name == "Bloc-Plage") AccessBlocPlage = Access(new Vector2(c.x, r.yMin - 6f), new Vector2(c.x, r.yMin - 51f * k));
+                if (st.name == "Saint-Cube-les-Bains") AccessSaintCube = Access(new Vector2(r.xMin - 4f, c.y), new Vector2(r.xMin - 75f * k, c.y));
+            }
+        }
 
+        /// <summary>Les rues qui croisent l'autoroute aux échangeurs (voir Highways).</summary>
+        public static Vector2[] Contreforts, PlateauSouth, Cubieres, AccessBlocPlage, AccessSaintCube;
+        static readonly List<(Vector2[] pts, Island.Settlement st)> settleStreets = new List<(Vector2[] pts, Island.Settlement st)>();
+
+        static Vector2[] Access(Vector2 a, Vector2 b)
+        {
+            int n = Mathf.Max(2, Mathf.CeilToInt((b - a).magnitude / 4f));
+            var pts = new Vector2[n + 1];
+            for (int i = 0; i <= n; i++) pts[i] = Vector2.Lerp(a, b, i / (float)n);
+            CoastRoads.Roads.Add((pts, StreetHalf));
+            return pts;
+        }
+
+        /// <summary>Les maisons et immeubles le long des rues (une fois les autoroutes tracées).</summary>
+        public static void PlanLots()
+        {
+            if (!Island.Planned) return;
+            int seed = 17;
             // Les terrains le long des rues
             foreach (var (pts, half) in streets)
             {
@@ -149,7 +174,7 @@ namespace BlockBurgsters
         }
 
         /// <summary>Une route de campagne qui passe par tous ces points (en ondulant), sans être coupée.</summary>
-        static void Route(float k, float amp, params Vector2[] ctrl)
+        static Vector2[] Route(float k, float amp, params Vector2[] ctrl)
         {
             var pts = new List<Vector2>();
             for (int i = 0; i < ctrl.Length - 1; i++)
@@ -160,10 +185,11 @@ namespace BlockBurgsters
             // On s'arrête avant la plage (la Corniche passe à 48 m de la côte)
             int keepN = pts.Count;
             for (int i = 0; i < pts.Count; i++) if (Island.Inland(pts[i].x, pts[i].y) < 44f) { keepN = i; break; }
-            if (keepN < 4) return;
+            if (keepN < 4) return null;
             var arr = pts.GetRange(0, keepN).ToArray();
             CoastRoads.Roads.Add((arr, StreetHalf));
             Routes.Add(arr);
+            return arr;
         }
 
         /// <summary>Les routes de campagne (pour la carte et les panneaux).</summary>
@@ -174,17 +200,12 @@ namespace BlockBurgsters
         {
             Routes.Clear();
             var V = new System.Func<float, float, Vector2>((x, z) => new Vector2(x, z));
-            // Route du Sud-Ouest : du quartier Ouest jusqu'à Pointe-aux-Blocs
-            Route(k, 5f, V(-150f, 43f), V(-165f, -60f), V(-175f, -170f), V(-185f, -280f), V(-185f, -341f));
-            // Route des Cubières : de l'autoroute (sortie Ouest) au village de montagne, en lacets, puis à Pointe-aux-Blocs
-            Route(k, 2f, V(-50f, -45f), V(-60f, -80f), V(-95f, -110f), V(-60f, -140f), V(-95f, -175f), V(-62f, -210f), V(-60f, -229f));
-            Route(k, 4f, V(-85f, -250f), V(-112f, -298f), V(-141f, -345f));
-            // Route du Sud : de Pointe-aux-Blocs à Bloc-Plage, puis jusqu'à la Corniche
-            Route(k, 5f, V(-139f, -410f), V(-80f, -425f), V(-20f, -440f), V(64f, -450f));
-            Route(k, 5f, V(116f, -450f), V(182f, -430f), V(250f, -410f), V(300f, -385f));
-            // Route du Ravin : des Contreforts au Hameau du Ravin, puis jusqu'à l'autoroute (près de l'aérodrome)
+            // (L'autoroute A1 relie Blockburg à Pointe-aux-Blocs, Bloc-Plage et Saint-Cube : voir Highways.)
+            // Route des Cubières : du village de montagne à Pointe-aux-Blocs (échangeur de l'A1 en chemin)
+            Cubieres = Route(k, 4f, V(-85f, -250f), V(-112f, -298f), V(-141f, -345f));
+            // Route du Ravin : des Contreforts au Hameau du Ravin, puis jusqu'à l'est de la ville (sous le périphérique)
             Route(k, 4f, contreforts, V(240f, -150f), V(274f, -168f));
-            Route(k, 2f, V(300f, -144f), V(302f, -120f), V(305f, -95f));
+            Route(k, 2f, V(300f, -144f), V(302f, -120f), V(305f, -95f), V(302f, -40f), V(288f, 20f), V(262f, 52f), V(232f, 57f), V(221f, 51f));
             // Route de Saint-Cube : des Hauts de l'Est jusqu'à Saint-Cube-les-Bains, puis vers la Corniche (côte est)
             Route(k, 4f, V(530f, -70f), V(535f, -130f), V(525f, -172f));
             Route(k, 4f, V(571f, -215f), V(610f, -225f), V(640f, -235f));
@@ -321,7 +342,7 @@ namespace BlockBurgsters
                 if (CoastRoads.DistToPolyline(c, pts) < half + r + 1.5f) return false;
             }
             if (own != null && CoastRoads.DistToPolyline(c, own) < StreetHalf + r * 0.55f) return false;
-            if (CoastRoads.Viaduct.Length > 1 && CoastRoads.DistToPolyline(c, CoastRoads.Viaduct) < 6.5f + r + 4f) return false;
+            if (Highways.Near(c, r + 4f)) return false;
             foreach (var p in CoastRoads.Paths) if (CoastRoads.DistToPolyline(c, p) < r + 2f) return false;
             foreach (var (cc, cr) in CoastRoads.Circles) if ((cc - c).magnitude < cr + r + 2f) return false;
             if (Occupied(c, r + 1.5f)) return false;
