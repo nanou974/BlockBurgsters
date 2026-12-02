@@ -278,7 +278,10 @@ namespace BlockBurgsters
                         float s = w.s[i] + t * r.magnitude;
                         if (!w.loop && s < skipStart) continue;
                         Vector2 x = a + r * t;
-                        list.Add((s, CityTerrain.Height(x.x, x.y) + Clearance));
+                        // Le pont passe au-dessus du sol le plus haut de la route aux abords (elle n'a pas à plonger dessous)
+                        float top = CityTerrain.Height(x.x, x.y);
+                        foreach (var q in pts) if ((q - x).sqrMagnitude < 35f * 35f) top = Mathf.Max(top, CityTerrain.Height(q.x, q.y));
+                        list.Add((s, top + Clearance));
                     }
                 }
             }

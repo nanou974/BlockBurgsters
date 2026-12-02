@@ -35,8 +35,9 @@ namespace BlockBurgsters
             if (roads.Count == 0) return;
 
             // Les ronds-points et raquettes : à plat, à la hauteur du sol en leur centre
+            // (la hauteur d'un rond-point est donnée par la première route qui y passe)
             var circleH = new float[CoastRoads.Circles.Count];
-            for (int c = 0; c < circleH.Length; c++) { var cc = CoastRoads.Circles[c].c; circleH[c] = CityTerrain.Height(cc.x, cc.y); }
+            var circleSet = new bool[circleH.Length];
 
             for (int r = 0; r < roads.Count; r++)
             {
@@ -53,6 +54,7 @@ namespace BlockBurgsters
                 // Ronds-points et raquettes
                 for (int c = 0; c < circleH.Length; c++)
                 {
+                    if (!circleSet[c]) continue;
                     var (cc, cr) = CoastRoads.Circles[c];
                     for (int i = 0; i < n; i++) if ((pts[i] - cc).magnitude < cr + 1f) pins.Add((s[i], circleH[c]));
                 }
@@ -95,8 +97,18 @@ namespace BlockBurgsters
                                 pins.Add((Mathf.Lerp(s[k], s[k + 1], u), Mathf.Lerp(dj[m], dj[m + 1], um)));
                             }
                 }
-                profiles.Add(Profile(pts, s, g, MaxGrade(pts), pins, r == 0));
+                var prof = Profile(pts, s, g, MaxGrade(pts), pins, r == 0);
+                profiles.Add(prof);
+                for (int c = 0; c < circleH.Length; c++)
+                {
+                    if (circleSet[c]) continue;
+                    var (cc, cr) = CoastRoads.Circles[c];
+                    if (CoastRoads.DistToPolyline(cc, pts) > cr + 1f) continue;
+                    circleH[c] = ProfileAt(pts, s, prof, cc);
+                    circleSet[c] = true;
+                }
             }
+            CircleHeights = circleH; CircleSet = circleSet;
             BuildShape();
         }
 
@@ -271,6 +283,9 @@ namespace BlockBurgsters
             return ProfileAt(p, Cum(p), profiles[r], q);
         }
 
+        static float[] CircleHeights = new float[0];
+        static bool[] CircleSet = new bool[0];
+
         static void BuildShape()
         {
             ready = false;
@@ -317,7 +332,7 @@ namespace BlockBurgsters
             for (int k = 0; k < CoastRoads.Circles.Count; k++)
             {
                 var (cc, cr) = CoastRoads.Circles[k];
-                float hc = CityTerrain.Height(cc.x, cc.y);
+                float hc = k < CircleSet.Length && CircleSet[k] ? CircleHeights[k] : CityTerrain.Height(cc.x, cc.y);
                 float R = cr + 6f;
                 int x0 = Mathf.FloorToInt((cc.x - R - gx0) / Cell), x1 = Mathf.CeilToInt((cc.x + R - gx0) / Cell);
                 int z0 = Mathf.FloorToInt((cc.y - R - gz0) / Cell), z1 = Mathf.CeilToInt((cc.y + R - gz0) / Cell);
