@@ -75,7 +75,14 @@ namespace BlockBurgsters
                             {
                                 float dk = Mathf.Lerp(w.d[i], w.d[(i + 1) % w.N], 0.5f);
                                 float gx = CityTerrain.Height(x.x, x.y);
-                                if (dk - gx > 4f) pins.Add((Mathf.Lerp(s[k], s[k + 1], u), Mathf.Min(gx, dk - Highways.Clearance)));   // sous un pont : hauteur libre garantie
+                                if (dk - gx > 4f)
+                                {
+                                    // Sous un pont : à peu près le sol moyen des abords, sans jamais dépasser la hauteur libre
+                                    float sx = Mathf.Lerp(s[k], s[k + 1], u), sum = 0f; int cnt = 0;
+                                    for (int q = 0; q < n; q++) if (Mathf.Abs(s[q] - sx) < 20f) { sum += g[q]; cnt++; }
+                                    float around = cnt > 0 ? sum / cnt : gx;
+                                    pins.Add((sx, Mathf.Min(around, dk - Highways.Clearance)));
+                                }
                             }
                     }
                 }
