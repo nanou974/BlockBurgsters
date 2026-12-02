@@ -238,7 +238,7 @@ namespace BlockBurgsters
                     GUI.DrawTexture(new Rect(p.x - r, p.y - r, 2 * r, 2 * r), Disc());
                 }
             }
-            foreach (var z in ShopZone.All) { Vector2 p = ToScreen(z.door, out _); Blip(p, ZoneColor(z), ShopLetter(z.kind), 16f); }
+            foreach (var z in ShopZone.All) { Vector2 p = ToScreen(z.door, out _); Blip(p, ZoneColor(z), ShopIcon(z.kind), 16f); }
             Career.CollectBlips(missionBlips);
             foreach (var b in missionBlips) Blip(ToScreen(b.pos, out _), b.color, b.letter, 16f * b.size + MissionPulse(b));
             Vector2 air = ToScreen(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f), out _);
@@ -321,10 +321,10 @@ namespace BlockBurgsters
                 GUI.color = new Color(1f, 0.2f, 0.25f, 0.3f);
                 GUI.DrawTexture(new Rect(c.x - rr, c.y - rr, 2 * rr, 2 * rr), Disc());
             }
-            foreach (var z in ShopZone.All) Blip(ToMap(z.door), ZoneColor(z), ShopLetter(z.kind), 20f);
+            foreach (var z in ShopZone.All) Blip(ToMap(z.door), ZoneColor(z), ShopIcon(z.kind), 20f);
             Career.CollectBlips(missionBlips);
             foreach (var b in missionBlips) Blip(ToMap(b.pos), b.color, b.letter, 20f * b.size + MissionPulse(b));
-            Blip(ToMap(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f)), VoxelKit.Hex("#22E8FF"), "Av", 20f);
+            Blip(ToMap(new Vector3(TotalCity() + 36f, 0f, TotalCity() / 2f)), VoxelKit.Hex("#22E8FF"), "#avion", 20f);
             foreach (var d in PoliceDriver.All) if (d != null) Blip(ToMap(d.transform.position), new Color(0.25f, 0.5f, 1f), "", 10f);
             Vector3 me = player.CurrentCar != null ? player.CurrentCar.transform.position : player.transform.position;
             float heading = player.CurrentCar != null ? player.CurrentCar.transform.eulerAngles.y : player.transform.eulerAngles.y;
@@ -340,17 +340,18 @@ namespace BlockBurgsters
                 ly += 28f;
             }
             Line(Color.white, "", "Toi");
-            Line(ShopColor(ShopKind.Garage), "G", "Garage de Dylan");
-            Line(ShopColor(ShopKind.Armurerie), "A", "Armurerie Pan! Pan!");
-            Line(ShopColor(ShopKind.Hopital), "H", "Clinique Sainte-Bloc");
-            Line(ShopColor(ShopKind.Police), "P", "Commissariat");
-            Line(ShopColor(ShopKind.Planque), "Q", "Ta planque (dormir, sauvegarder)");
-            Line(ShopColor(ShopKind.Superette), "S", "Supérette Bloc-Market");
-            Line(ShopColor(ShopKind.Banque), "B", "Banque Cubique");
-            Line(ShopColor(ShopKind.Propriete), "$", "Propriété à vendre (verte : à toi)");
-            Line(VoxelKit.Hex("#22E8FF"), "Av", "Aérodrome");
-            Line(ShopColor(ShopKind.ArretBus), "Bu", "Arrêt de bus Cubobus");
-            Line(ShopColor(ShopKind.Metro), "M", "Station BlocMétro");
+            Line(ShopColor(ShopKind.Garage), ShopIcon(ShopKind.Garage), "Garage de Dylan");
+            Line(ShopColor(ShopKind.Armurerie), ShopIcon(ShopKind.Armurerie), "Armurerie Pan! Pan!");
+            Line(ShopColor(ShopKind.Vetements), ShopIcon(ShopKind.Vetements), "Boutique de vêtements");
+            Line(ShopColor(ShopKind.Hopital), ShopIcon(ShopKind.Hopital), "Clinique Sainte-Bloc");
+            Line(ShopColor(ShopKind.Police), ShopIcon(ShopKind.Police), "Commissariat");
+            Line(ShopColor(ShopKind.Planque), ShopIcon(ShopKind.Planque), "Ta planque (dormir, sauvegarder)");
+            Line(ShopColor(ShopKind.Superette), ShopIcon(ShopKind.Superette), "Supérette Bloc-Market");
+            Line(ShopColor(ShopKind.Banque), ShopIcon(ShopKind.Banque), "Banque Cubique");
+            Line(ShopColor(ShopKind.Propriete), ShopIcon(ShopKind.Propriete), "Propriété à vendre (verte : à toi)");
+            Line(VoxelKit.Hex("#22E8FF"), "#avion", "Aérodrome");
+            Line(ShopColor(ShopKind.ArretBus), ShopIcon(ShopKind.ArretBus), "Arrêt de bus Cubobus");
+            Line(ShopColor(ShopKind.Metro), ShopIcon(ShopKind.Metro), "Station BlocMétro");
             Line(Career.HeroColor(CharacterFactory.Hero.Dylan), "D", "Mission de Dylan");
             Line(Career.HeroColor(CharacterFactory.Hero.Victor), "V", "Mission de Victor");
             Line(new Color(1f, 0.85f, 0.2f), "", "Objectif de mission");
@@ -384,15 +385,52 @@ namespace BlockBurgsters
             ShopKind.Propriete => VoxelKit.Hex("#FF5CD6"),
             ShopKind.ArretBus => VoxelKit.Hex("#1FB5A8"),
             ShopKind.Metro => VoxelKit.Hex("#FFD23A"),
+            ShopKind.Vetements => VoxelKit.Hex("#B46CFF"),
             _ => VoxelKit.Hex("#3F6FFF"),
         };
 
-        static string ShopLetter(ShopKind k) => k switch
+        /// <summary>Logo du lieu sur la carte (« #nom » = petit dessin en pixels, voir Icons).</summary>
+        static string ShopIcon(ShopKind k) => k switch
         {
-            ShopKind.Garage => "G", ShopKind.Armurerie => "A", ShopKind.Hopital => "H", ShopKind.Planque => "Q",
-            ShopKind.Superette => "S", ShopKind.Banque => "B", ShopKind.Propriete => "$",
-            ShopKind.ArretBus => "Bu", ShopKind.Metro => "M", _ => "P",
+            ShopKind.Garage => "#voiture", ShopKind.Armurerie => "#pistolet", ShopKind.Hopital => "#croix", ShopKind.Planque => "#lit",
+            ShopKind.Superette => "#panier", ShopKind.Banque => "#banque", ShopKind.Propriete => "#maison",
+            ShopKind.ArretBus => "#bus", ShopKind.Metro => "#metro", ShopKind.Vetements => "#tshirt", _ => "#etoile",
         };
+
+        // Les logos, dessinés en pixels (12 x 12, # = plein). Blanc sur la pastille de couleur.
+        static readonly Dictionary<string, string[]> IconArt = new Dictionary<string, string[]>
+        {
+            ["pistolet"] = new[] { "............", "............", "..#########.", "..##########", "..#########.", "..###.#.#...", "..######....", "..###.......", ".####.......", ".####.......", ".####.......", "............" },
+            ["voiture"] = new[] { "............", "............", "...######...", "..#.#..#.#..", ".##########.", "############", "############", "############", ".##......##.", ".##......##.", "............", "............" },
+            ["lit"] = new[] { "............", "#...........", "#.##........", "#.##........", "#.##########", "############", "############", "############", "#..........#", "#..........#", "............", "............" },
+            ["croix"] = new[] { "....####....", "....####....", "....####....", "....####....", "############", "############", "############", "############", "....####....", "....####....", "....####....", "....####...." },
+            ["etoile"] = new[] { ".....##.....", ".....##.....", "....####....", "....####....", "############", ".##########.", "..########..", "...######...", "..###..###..", ".###....###.", ".##......##.", "............" },
+            ["panier"] = new[] { "............", "....#..#....", "...#....#...", "..#......#..", "############", "############", ".#.#.#.#.#..", ".##########.", ".#.#.#.#.##.", "..########..", "..########..", "............" },
+            ["banque"] = new[] { ".....##.....", "...######...", ".##########.", "############", "............", ".##.##.##.##", ".##.##.##.##", ".##.##.##.##", ".##.##.##.##", "............", "############", "############" },
+            ["maison"] = new[] { ".....##.....", "....####....", "...######...", "..########..", ".##########.", "############", "..########..", "..##.##..#..", "..##.##..#..", "..##.######.", "..#########.", "............" },
+            ["bus"] = new[] { "............", ".##########.", "############", "#..#..#..#.#", "#..#..#..#.#", "############", "############", "############", "############", ".##......##.", ".##......##.", "............" },
+            ["metro"] = new[] { "..########..", ".##########.", ".#........#.", ".#........#.", ".#........#.", ".##########.", ".###.##.###.", ".##########.", "..########..", "..#......#..", ".#........#.", "#..........#" },
+            ["tshirt"] = new[] { "............", "...##..##...", ".####..####.", "############", "###.####.###", "##..####..##", "....####....", "....####....", "....####....", "....####....", "....####....", "............" },
+            ["avion"] = new[] { ".....##.....", ".....##.....", ".....##.....", "....####....", ".##########.", "############", "....####....", ".....##.....", ".....##.....", "....####....", "...######...", "............" },
+        };
+        static readonly Dictionary<string, Texture2D> iconTex = new Dictionary<string, Texture2D>();
+
+        static Texture2D Icon(string name)
+        {
+            if (iconTex.TryGetValue(name, out var t) && t != null) return t;
+            if (!IconArt.TryGetValue(name, out var rows)) return null;
+            t = new Texture2D(12, 12, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 12; y++)
+            for (int x = 0; x < 12; x++)
+            {
+                string row = y < rows.Length ? rows[y] : "";
+                bool on = x < row.Length && row[x] == '#';
+                t.SetPixel(x, 11 - y, on ? Color.white : new Color(1f, 1f, 1f, 0f));
+            }
+            t.Apply();
+            iconTex[name] = t;
+            return t;
+        }
 
         static Color ZoneColor(ShopZone z) => z.kind == ShopKind.Propriete && Properties.Owned.Contains(z.propId) ? VoxelKit.Hex("#4CFF7A") : ShopColor(z.kind);
 
@@ -403,7 +441,13 @@ namespace BlockBurgsters
             GUI.color = c;
             GUI.DrawTexture(new Rect(p.x - size / 2f, p.y - size / 2f, size, size), Disc());
             GUI.color = Color.white;
-            if (letter.Length > 0) GUI.Label(new Rect(p.x - size / 2f, p.y - size / 2f, size, size), letter, icon);
+            if (letter.StartsWith("#"))
+            {
+                var tex = Icon(letter.Substring(1));
+                float s = size * 0.68f;
+                if (tex != null) GUI.DrawTexture(new Rect(p.x - s / 2f, p.y - s / 2f, s, s), tex);
+            }
+            else if (letter.Length > 0) GUI.Label(new Rect(p.x - size / 2f, p.y - size / 2f, size, size), letter, icon);
         }
 
         static Texture2D disc, arrow;

@@ -111,6 +111,7 @@ namespace BlockBurgsters
             Career.DoneVictor = PlayerPrefs.GetInt(Key + "mis_v", 0);
             Career.Followers = PlayerPrefs.GetInt(Key + "fans", 1200);
             Career.LastPostDay = PlayerPrefs.GetInt(Key + "post", -1);
+            Wardrobe.Load(PlayerPrefs.GetString(Key + "tenues", ""), PlayerPrefs.GetString(Key + "tenue_d", "d_base"), PlayerPrefs.GetString(Key + "tenue_v", "v_base"));
         }
 
         public static void Save()
@@ -126,6 +127,9 @@ namespace BlockBurgsters
             PlayerPrefs.SetInt(Key + "mis_v", Career.DoneVictor);
             PlayerPrefs.SetInt(Key + "fans", Career.Followers);
             PlayerPrefs.SetInt(Key + "post", Career.LastPostDay);
+            PlayerPrefs.SetString(Key + "tenues", Wardrobe.OwnedList);
+            PlayerPrefs.SetString(Key + "tenue_d", Wardrobe.WornDylan);
+            PlayerPrefs.SetString(Key + "tenue_v", Wardrobe.WornVictor);
             PlayerPrefs.Save();
             dirty = false;
         }
@@ -137,7 +141,7 @@ namespace BlockBurgsters
         /// <summary>Tout remettre à zéro (touche F9 en jeu, ou menu BlockBurgsters > Effacer la sauvegarde).</summary>
         public static void Erase()
         {
-            foreach (var k in new[] { "money", "weapons", "current", "garage", "props", "hero", "mis_d", "mis_v", "fans", "post" }) PlayerPrefs.DeleteKey(Key + k);
+            foreach (var k in new[] { "money", "weapons", "current", "garage", "props", "hero", "mis_d", "mis_v", "fans", "post", "tenues", "tenue_d", "tenue_v" }) PlayerPrefs.DeleteKey(Key + k);
             foreach (var w in Weapons.All) PlayerPrefs.DeleteKey(Key + "ammo_" + w.id);
             PlayerPrefs.Save();
         }

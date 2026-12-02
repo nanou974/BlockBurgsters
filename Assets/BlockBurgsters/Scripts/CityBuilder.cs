@@ -504,7 +504,7 @@ namespace BlockBurgsters
         float annexZ = -1f, annexD, annexW;   // lieu où l'on entre dans le pâté en cours : milieu de la devanture (z) et taille, sinon -1
         const float GunShopD = 9f, GunShopW = 8f;     // armurerie : profondeur, largeur
         const float GarageD = 13f, GarageW = 13f;     // garage : 4 places côte à côte et l'allée devant
-        const float HideoutD = 8f, HideoutW = 7f;     // planque
+        const float HideoutD = 12f, HideoutW = 10f;   // planque : un vrai appartement
 
         static bool AnnexSize(ShopKind kind, out float d, out float w)
         {
@@ -513,6 +513,9 @@ namespace BlockBurgsters
                 case ShopKind.Armurerie: d = GunShopD; w = GunShopW; return true;
                 case ShopKind.Garage: d = GarageD; w = GarageW; return true;
                 case ShopKind.Planque: d = HideoutD; w = HideoutW; return true;
+                case ShopKind.Superette: d = 10f; w = 9f; return true;
+                case ShopKind.Banque: d = 12f; w = 11f; return true;
+                case ShopKind.Vetements: d = 9f; w = 8f; return true;
                 default: d = w = 0f; return false;
             }
         }
@@ -524,6 +527,7 @@ namespace BlockBurgsters
             prop = null;
             if (i == 0 && j == 1) return ShopKind.Planque;
             if ((i == 1 && j == 0) || (i == n - 2 && j == n - 1)) return ShopKind.Superette;
+            if (i == 2 && j == 0) return ShopKind.Vetements;
             if (i == n / 2 && j == n / 2 - 1) return ShopKind.Banque;
             if (i == 1 && j == n / 2) prop = "laverie";
             else if (i == n - 2 && j == 1) prop = "snack";
@@ -544,6 +548,7 @@ namespace BlockBurgsters
             float width = garage ? 5.4f : 5f;
             float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
             if (kind == ShopKind.Hopital || kind == ShopKind.Police) { BuildPublicBuilding(parent, corner, kind); return; }
+            if (kind == ShopKind.Superette || kind == ShopKind.Banque || kind == ShopKind.Vetements) { BuildStore(parent, corner, kind); return; }
             if (kind == ShopKind.Planque) { BuildHideout(parent, fx, zc, Walk(new Vector3(fx - 0.6f, 0f, zc))); return; }
             if (kind != ShopKind.Armurerie && kind != ShopKind.Garage) { BuildBusiness(parent, corner, kind); return; }
             if (kind == ShopKind.Armurerie) { BuildGunShop(parent, fx, zc, y0); return; }
@@ -670,6 +675,168 @@ namespace BlockBurgsters
             l.shadows = LightShadows.None;
         }
 
+        /// <summary>Un vendeur derrière son comptoir, immobile, tourné vers les clients.</summary>
+        static void Seller(Transform t, Vector3 local, Vector3 faceWorld, string name)
+        {
+            var s = NpcFactory.CreateRandom(t.TransformPoint(local));
+            s.name = name;
+            s.transform.SetParent(t, true);
+            s.transform.rotation = Quaternion.LookRotation(faceWorld);
+            s.Shopkeeper();
+        }
+
+        /// <summary>
+        /// Supérette, banque, boutique de vêtements : de vraies boutiques où l'on entre et où l'on parle
+        /// au vendeur (caissier, banquier, vendeuse) pour acheter. Même gros œuvre que l'armurerie (Annex).
+        /// </summary>
+        void BuildStore(Transform parent, Vector3 corner, ShopKind kind)
+        {
+            float fx = corner.x + SidewalkWidth, zc = corner.z + bd * 0.5f;
+            float y0 = Walk(new Vector3(fx - 0.6f, 0f, zc));
+            AnnexSize(kind, out float D, out float W);
+            string name, label, prompt; Color wallC, trim, floorC, accent;
+            float door, doorH = 2.7f, H = 4.4f;
+            switch (kind)
+            {
+                case ShopKind.Superette:
+                    name = "Bloc-Market 24/7"; label = "BLOC-MARKET 24/7"; prompt = "parler au caissier";
+                    wallC = VoxelKit.Hex("#F3F4F7"); trim = VoxelKit.Hex("#2FD05A"); floorC = VoxelKit.Hex("#E9E9EE"); accent = VoxelKit.Hex("#2FD05A"); door = 1.0f; break;
+                case ShopKind.Banque:
+                    name = "Banque Cubique de Blockburg"; label = "BANQUE CUBIQUE"; prompt = "parler au banquier";
+                    wallC = VoxelKit.Hex("#E9E4D8"); trim = VoxelKit.Hex("#B9A77A"); floorC = VoxelKit.Hex("#D8D2C4"); accent = VoxelKit.Hex("#FFCC33"); door = 1.1f; doorH = 3.0f; H = 5.6f; break;
+                default:
+                    name = "Fringues Cubik"; label = "FRINGUES CUBIK"; prompt = "parler à la vendeuse";
+                    wallC = VoxelKit.Hex("#2E2440"); trim = VoxelKit.Hex("#1A1426"); floorC = VoxelKit.Hex("#7A5236"); accent = VoxelKit.Hex("#B46CFF"); door = 0.9f; break;
+            }
+            var t = Annex(parent, name, fx, zc, y0, D, W, H, door, doorH, wallC, trim, floorC, false, out float f, out float top);
+
+            // ---------- Devanture : vitrines lumineuses, enseigne, marquage ----------
+            foreach (float s in new[] { -1f, 1f })
+            {
+                float zs = s * (door + (W / 2f - door) / 2f), ws = W / 2f - door - 0.8f;
+                VoxelKit.Cube("Vitrine", t, new Vector3(-0.52f, f + 1.45f, zs), new Vector3(0.05f, 1.9f, ws), VoxelKit.Glow(Color.Lerp(accent, Color.white, 0.75f), 0.8f), false);
+            }
+            if (kind == ShopKind.Superette)
+                for (int k = 0; k < 10; k++)
+                {
+                    var st = VoxelKit.Cube("Auvent", t, new Vector3(-1.05f, f + 3.05f, -(W - 1f) / 2f + (k + 0.5f) * (W - 1f) / 10f),
+                                           new Vector3(1.2f, 0.1f, (W - 1f) / 10f), VoxelKit.Hex(k % 2 == 0 ? "#2FD05A" : "#F7F3EA"), false);
+                    st.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
+                }
+            if (kind == ShopKind.Banque)
+            {
+                foreach (float s in new[] { -W / 2f + 0.6f, -door - 0.5f, door + 0.5f, W / 2f - 0.6f })
+                    VoxelKit.Cube("Colonne", t, new Vector3(-0.85f, f + 2f, s), new Vector3(0.6f, 4f, 0.6f), VoxelKit.Hex("#F5F1E6"));
+                VoxelKit.Cube("Fronton", t, new Vector3(-0.85f, f + 4.25f, 0f), new Vector3(0.8f, 0.5f, W), VoxelKit.Hex("#F5F1E6"));
+            }
+            float signY = f + (kind == ShopKind.Banque ? 4.95f : 3.85f);
+            VoxelKit.Cube("Enseigne", t, new Vector3(-0.6f, signY, 0f), new Vector3(0.15f, 0.8f, W - 1.4f), VoxelKit.Hex("#14161C"), false);
+            VoxelKit.Cube("Neon", t, new Vector3(-0.6f, signY - 0.43f, 0f), new Vector3(0.17f, 0.06f, W - 1.4f), VoxelKit.Glow(accent, 3f), false);
+            Label(t, new Vector3(-0.69f, signY, 0f), label, accent, Mathf.Min(0.085f, 1.1f / Mathf.Max(8, label.Length)));
+            VoxelKit.Cube("Marquage", t, new Vector3(-0.95f, 0.02f, 0f), new Vector3(0.7f, 0.03f, door * 2f), VoxelKit.Glow(accent, 1.5f), false);
+
+            // ---------- Intérieur ----------
+            Vector3 sellerAt, faceDir, clientAt;
+            RoomLight(t, new Vector3(D / 2f, top - 0.7f, 0f), Mathf.Max(D, W) + 2f, kind == ShopKind.Superette ? new Color(0.92f, 1f, 0.95f) : new Color(1f, 0.9f, 0.78f), 2.2f);
+            for (int k = 0; k < 2; k++)
+                VoxelKit.Cube("Plafonnier", t, new Vector3(D * (0.3f + 0.4f * k), top - 0.05f, 0f), new Vector3(0.3f, 0.06f, W - 2.4f), VoxelKit.Glow(VoxelKit.Hex("#FFF6E6"), 2.2f), false);
+            if (kind == ShopKind.Superette)
+            {
+                // Comptoir-caisse à droite en entrant (côté sud), caissier derrière, tourné vers le nord
+                Wall(t, "Comptoir", 1.0f, 3.6f, -W / 2f + 1.3f, -W / 2f + 2.1f, f, f + 1.0f, VoxelKit.Hex("#2FD05A"));
+                VoxelKit.Cube("Plateau", t, new Vector3(2.3f, f + 1.04f, -W / 2f + 1.7f), new Vector3(2.7f, 0.08f, 0.9f), VoxelKit.Hex("#30343C"));
+                VoxelKit.Cube("Caisse", t, new Vector3(1.6f, f + 1.22f, -W / 2f + 1.6f), new Vector3(0.45f, 0.28f, 0.5f), VoxelKit.Hex("#30343C"));
+                VoxelKit.Cube("Ecran", t, new Vector3(1.6f, f + 1.48f, -W / 2f + 1.45f), new Vector3(0.35f, 0.22f, 0.05f), VoxelKit.Glow(VoxelKit.Hex("#5BFF9E"), 1.2f), false);
+                VoxelKit.Cube("Bonbons", t, new Vector3(3.1f, f + 1.2f, -W / 2f + 1.75f), new Vector3(0.6f, 0.25f, 0.5f), VoxelKit.Hex("#FF4FD8"), false);
+                sellerAt = new Vector3(2.3f, f, -W / 2f + 0.8f); faceDir = Vector3.forward; clientAt = new Vector3(2.3f, f, -W / 2f + 3.1f);
+                // Trois rayons de produits colorés et des frigos lumineux au fond
+                string[] prod = { "#E8324A", "#FFD23F", "#2E6BE6", "#FF8A00", "#4CFF7A", "#FF4FD8", "#F7F3EA" };
+                foreach (float zr in new[] { -0.6f, 1.6f })
+                {
+                    Wall(t, "Rayon", 4.4f, D - 1.6f, zr - 0.35f, zr + 0.35f, f, f + 1.7f, VoxelKit.Hex("#C9CCD3"));
+                    for (int lvl = 0; lvl < 3; lvl++)
+                    for (float x = 4.6f; x < D - 1.8f; x += 0.4f)
+                    foreach (float side in new[] { -0.38f, 0.38f })
+                        VoxelKit.Cube("Produit", t, new Vector3(x, f + 0.35f + lvl * 0.5f, zr + side), new Vector3(0.3f, 0.32f, 0.06f), VoxelKit.Hex(prod[Random.Range(0, prod.Length)]), false);
+                }
+                Wall(t, "Frigos", D - 1.1f, D - 0.3f, -W / 2f + 0.4f, W / 2f - 0.4f, f, f + 2.2f, VoxelKit.Hex("#9AA1AB"));
+                VoxelKit.Cube("PortesFrigo", t, new Vector3(D - 1.12f, f + 1.15f, 0f), new Vector3(0.04f, 1.9f, W - 1.0f), VoxelKit.Glow(VoxelKit.Hex("#D8F4FF"), 1.0f), false);
+                Wall(t, "BacFruits", 1.2f, 2.6f, W / 2f - 1.3f, W / 2f - 0.4f, f, f + 0.8f, VoxelKit.Hex("#8A6A45"));
+                for (int k = 0; k < 10; k++)
+                    VoxelKit.Cube("Fruit", t, new Vector3(1.35f + (k % 5) * 0.27f, f + 0.88f, W / 2f - 1.1f + (k / 5) * 0.4f), new Vector3(0.18f, 0.18f, 0.18f), VoxelKit.Hex(k % 3 == 0 ? "#FF8A00" : k % 3 == 1 ? "#E8324A" : "#FFD23F"), false);
+            }
+            else if (kind == ShopKind.Banque)
+            {
+                // Sol de marbre en damier, guichets vitrés en travers de la salle, porte du coffre au fond
+                for (int a = 0; a < Mathf.FloorToInt(D - 0.3f); a++)
+                for (int c = 0; c < Mathf.FloorToInt(W - 0.6f); c++)
+                    VoxelKit.Cube("Marbre", t, new Vector3(a + 0.5f, f + 0.005f, -W / 2f + 0.3f + c + 0.5f), new Vector3(0.98f, 0.01f, 0.98f),
+                                  VoxelKit.Hex((a + c) % 2 == 0 ? "#F2EEE4" : "#BFB8A8"), false, 0.7f);
+                foreach (float s in new[] { -2.6f, 2.6f })
+                    VoxelKit.Cube("Pilier", t, new Vector3(2.6f, f + H / 2f, s), new Vector3(0.6f, H, 0.6f), VoxelKit.Hex("#F5F1E6"));
+                float gx = D - 4.2f;
+                Wall(t, "Guichets", gx - 0.4f, gx + 0.4f, -W / 2f + 0.3f, W / 2f - 0.3f, f, f + 1.1f, VoxelKit.Hex("#6B4630"));
+                VoxelKit.Cube("Plateau", t, new Vector3(gx, f + 1.14f, 0f), new Vector3(0.95f, 0.08f, W - 0.6f), VoxelKit.Hex("#2A1C14"), true, 0.6f);
+                var glass = VoxelKit.Cube("Hygiaphone", t, new Vector3(gx, f + 1.95f, 0f), new Vector3(0.04f, 1.5f, W - 0.6f), VoxelKit.Glass(VoxelKit.Hex("#CFEFFF"), 0.25f));
+                glass.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                foreach (float s in new[] { -2.4f, 0f, 2.4f })
+                    VoxelKit.Cube("Numero", t, new Vector3(gx - 0.05f, f + 2.85f, s), new Vector3(0.04f, 0.3f, 0.6f), VoxelKit.Glow(accent, 1.4f), false);
+                // Coffre : grosse porte ronde (en blocs) sur le mur du fond
+                for (int k = 0; k < 5; k++)
+                {
+                    float r = 1.3f - k * 0.05f;
+                    VoxelKit.Cube("Coffre", t, new Vector3(D - 0.34f - k * 0.02f, f + 1.7f, 0f), new Vector3(0.04f, r * 2f - k * 0.3f, r * 2f - (4 - k) * 0.3f), VoxelKit.Hex("#9AA1AB"), false, 0.8f);
+                }
+                VoxelKit.Cube("Volant", t, new Vector3(D - 0.45f, f + 1.7f, 0f), new Vector3(0.06f, 0.7f, 0.7f), VoxelKit.Hex("#D9B24A"), false, 0.9f);
+                // Cordons de file d'attente, plantes
+                for (int k = 0; k < 3; k++)
+                    VoxelKit.Cube("Potelet", t, new Vector3(gx - 2.2f, f + 0.45f, -1.6f + k * 1.6f), new Vector3(0.1f, 0.9f, 0.1f), VoxelKit.Hex("#D9B24A"), false, 0.8f);
+                VoxelKit.Cube("Cordon", t, new Vector3(gx - 2.2f, f + 0.8f, 0f), new Vector3(0.04f, 0.06f, 3.2f), VoxelKit.Hex("#C8342F"), false);
+                foreach (float s in new[] { -W / 2f + 0.8f, W / 2f - 0.8f })
+                {
+                    VoxelKit.Cube("Pot", t, new Vector3(0.8f, f + 0.35f, s), new Vector3(0.6f, 0.7f, 0.6f), VoxelKit.Hex("#30343C"));
+                    VoxelKit.Cube("Plante", t, new Vector3(0.8f, f + 1.2f, s), new Vector3(0.8f, 1.0f, 0.8f), VoxelKit.Hex("#3FAE4E"), false);
+                }
+                sellerAt = new Vector3(gx + 1.0f, f, 0f); faceDir = Vector3.left; clientAt = new Vector3(gx - 1.3f, f, 0f);
+            }
+            else
+            {
+                // Portants de vêtements colorés, mannequins, miroir, cabine d'essayage, comptoir au fond
+                string[] cloth = { "#FF4FD8", "#22E8FF", "#4CFF7A", "#FFD23F", "#F7F3EA", "#1B1D24", "#D8443F", "#3F6FD8", "#B46CFF" };
+                foreach (float zr in new[] { -W / 2f + 1.3f, W / 2f - 1.3f })
+                {
+                    Wall(t, "Portant", 1.6f, D - 3.2f, zr - 0.03f, zr + 0.03f, f + 1.55f, f + 1.6f, VoxelKit.Hex("#C9CCD3"));
+                    foreach (float x in new[] { 1.6f, D - 3.2f })
+                        Wall(t, "Pied", x - 0.03f, x + 0.03f, zr - 0.03f, zr + 0.03f, f, f + 1.6f, VoxelKit.Hex("#C9CCD3"));
+                    for (float x = 1.8f; x < D - 3.3f; x += 0.22f)
+                        VoxelKit.Cube("Vetement", t, new Vector3(x, f + 1.15f, zr), new Vector3(0.07f, 0.75f, 0.55f), VoxelKit.Hex(cloth[Random.Range(0, cloth.Length)]), false);
+                }
+                foreach (float s in new[] { -1.2f, 1.2f })
+                {
+                    VoxelKit.Cube("Socle", t, new Vector3(1.0f, f + 0.1f, s), new Vector3(0.5f, 0.2f, 0.5f), VoxelKit.Hex("#14161C"));
+                    VoxelKit.Cube("Mannequin", t, new Vector3(1.0f, f + 1.0f, s), new Vector3(0.36f, 1.2f, 0.22f), VoxelKit.Hex(cloth[Random.Range(0, cloth.Length)]), false);
+                    VoxelKit.Cube("TeteMannequin", t, new Vector3(1.0f, f + 1.78f, s), new Vector3(0.22f, 0.26f, 0.22f), VoxelKit.Hex("#E9E4D8"), false);
+                }
+                VoxelKit.Cube("Miroir", t, new Vector3(D / 2f, f + 1.6f, W / 2f - 0.32f), new Vector3(1.2f, 2.0f, 0.02f), VoxelKit.Glass(VoxelKit.Hex("#E8F4FF"), 0.6f), false);
+                Wall(t, "Cabine", D - 2.6f, D - 0.3f, -W / 2f + 0.3f, -W / 2f + 0.4f, f, f + 2.4f, VoxelKit.Hex("#30343C"));
+                VoxelKit.Cube("Rideau", t, new Vector3(D - 1.45f, f + 1.2f, -W / 2f + 1.9f), new Vector3(2.2f, 2.3f, 0.04f), VoxelKit.Hex("#B46CFF"), false);
+                Wall(t, "Comptoir", D - 2.3f, D - 1.6f, -0.2f, W / 2f - 0.6f, f, f + 1.0f, VoxelKit.Hex("#14161C"));
+                VoxelKit.Cube("Neon", t, new Vector3(D - 2.32f, f + 0.6f, (W / 2f - 0.8f) / 2f), new Vector3(0.03f, 0.05f, W / 2f - 0.6f), VoxelKit.Glow(accent, 2.5f), false);
+                VoxelKit.Cube("SacShopping", t, new Vector3(D - 1.95f, f + 1.18f, 1.5f), new Vector3(0.3f, 0.35f, 0.15f), VoxelKit.Hex("#FF4FD8"), false);
+                sellerAt = new Vector3(D - 1.1f, f, 1.4f); faceDir = Vector3.left; clientAt = new Vector3(D - 3.4f, f, 1.4f);
+                Label(t, new Vector3(D - 0.34f, f + 3.2f, 0f), "NOUVELLE COLLECTION", accent, 0.04f);
+            }
+            Seller(t, sellerAt, faceDir, kind == ShopKind.Banque ? "Banquier" : kind == ShopKind.Superette ? "Caissier" : "Vendeuse");
+
+            var zone = t.gameObject.AddComponent<ShopZone>();
+            zone.kind = kind;
+            zone.title = name;
+            zone.prompt = prompt;
+            zone.door = t.TransformPoint(clientAt);
+            zone.carSpot = new Vector3(fx - 4.15f, 0f, zc);
+            Reserve(new Vector3(fx - 1.6f, 0, zc - W / 2f - 0.3f), new Vector3(fx, 0, zc + W / 2f + 0.3f), 0f);
+        }
+
         /// <summary>
         /// Le garage de Dylan : un grand hall où l'on entre à pied ou en voiture. Les voitures rangées y sont
         /// garées pour de vrai (4 places) : on monte dans l'une d'elles et on sort avec. Pour en ranger une,
@@ -714,6 +881,27 @@ namespace BlockBurgsters
             for (int k = 0; k < 4; k++)
                 VoxelKit.Cube("Pneu", t, new Vector3(5.0f, f + 0.15f + k * 0.3f, W / 2f - 0.8f), new Vector3(0.8f, 0.28f, 0.8f), VoxelKit.Hex("#1B1D24"));
             VoxelKit.Cube("Bidon", t, new Vector3(5.9f, f + 0.45f, W / 2f - 0.7f), new Vector3(0.6f, 0.9f, 0.6f), VoxelKit.Hex("#C8342F"));
+            // Second établi côté sud, avec un étau, et des servantes d'atelier (chariots à tiroirs rouges) à côté de chaque établi
+            Wall(t, "Etabli", 3.2f, 6.0f, -W / 2f + 0.3f, -W / 2f + 1.1f, f, f + 0.95f, VoxelKit.Hex("#6B4630"));
+            VoxelKit.Cube("Etau", t, new Vector3(5.5f, f + 1.08f, -W / 2f + 0.8f), new Vector3(0.3f, 0.2f, 0.25f), VoxelKit.Hex("#3B4A6B"), false, 0.6f);
+            VoxelKit.Cube("Panneau", t, new Vector3(4.6f, f + 1.9f, -W / 2f + 0.33f), new Vector3(2.6f, 1.2f, 0.04f), VoxelKit.Hex("#C9B79A"), false);
+            for (int k = 0; k < 5; k++)
+                VoxelKit.Cube("Outil", t, new Vector3(3.6f + k * 0.5f, f + 1.9f, -W / 2f + 0.37f), new Vector3(0.1f, 0.6f, 0.04f), VoxelKit.Hex(k % 2 == 0 ? "#30343C" : "#FFD23F"), false);
+            foreach (var at in new[] { new Vector3(4.5f, 0f, W / 2f - 1.6f), new Vector3(6.6f, 0f, -W / 2f + 0.75f), new Vector3(0.9f, 0f, W / 2f - 0.7f) })
+            {
+                VoxelKit.Cube("Servante", t, at + new Vector3(0f, f + 0.5f, 0f), new Vector3(0.75f, 0.85f, 0.5f), VoxelKit.Hex("#C8342F"), true, 0.5f);
+                for (int k = 0; k < 4; k++)
+                    VoxelKit.Cube("Tiroir", t, at + new Vector3(-0.38f, f + 0.25f + k * 0.18f, 0f), new Vector3(0.02f, 0.03f, 0.35f), VoxelKit.Hex("#C9CCD3"), false, 0.8f);
+                foreach (float dx in new[] { -0.3f, 0.3f })
+                    VoxelKit.Cube("Roulette", t, at + new Vector3(dx, f + 0.04f, 0f), new Vector3(0.08f, 0.08f, 0.08f), VoxelKit.Hex("#1B1D24"), false);
+            }
+            // Compresseur et taches d'huile sur le béton
+            VoxelKit.Cube("Compresseur", t, new Vector3(7.3f, f + 0.4f, W / 2f - 0.7f), new Vector3(0.9f, 0.8f, 0.6f), VoxelKit.Hex("#2E6BE6"));
+            for (int k = 0; k < 6; k++)
+                VoxelKit.Cube("Tache", t, new Vector3(Random.Range(2f, D - 2f), f + 0.012f, Random.Range(-W / 2f + 1.5f, W / 2f - 1.5f)), new Vector3(Random.Range(0.4f, 1.1f), 0.01f, Random.Range(0.4f, 1.0f)), VoxelKit.Hex("#3E4148"), false, 0.7f);
+            // Joints de dalle du béton
+            for (float x = 2f; x < D - 0.5f; x += 3f)
+                VoxelKit.Cube("Joint", t, new Vector3(x, f + 0.008f, 0f), new Vector3(0.04f, 0.01f, W - 0.7f), VoxelKit.Hex("#4A4E55"), false);
             // Petit bureau à l'entrée, côté sud : c'est là qu'on consulte ses voitures
             Wall(t, "Bureau", 1.2f, 2.8f, -W / 2f + 0.3f, -W / 2f + 1.1f, f, f + 0.85f, VoxelKit.Hex("#3B4A6B"));
             VoxelKit.Cube("Ecran", t, new Vector3(2.0f, f + 1.15f, -W / 2f + 0.6f), new Vector3(0.6f, 0.4f, 0.05f), VoxelKit.Glow(neon, 1.2f), false);
@@ -746,64 +934,128 @@ namespace BlockBurgsters
         /// </summary>
         void BuildHideout(Transform parent, float fx, float zc, float y0)
         {
-            const float D = HideoutD, W = HideoutW, H = 3.8f, door = 0.65f, doorH = 2.4f;
+            // Plan (x vers l'intérieur, z du sud au nord) :
+            //  entrée (x 0..2,6) → grand salon ouvert sur la cuisine (côté sud) → au fond, la chambre (nord) et la salle de bains (sud)
+            const float D = HideoutD, W = HideoutW, H = 3.6f, door = 0.65f, doorH = 2.4f;
             Color wallC = VoxelKit.Hex("#2B2F3A"), trim = VoxelKit.Hex("#1A1D24");
             var t = Annex(parent, "Planque de Dylan", fx, zc, y0, D, W, H, door, doorH, wallC, trim, VoxelKit.Hex("#4A3426"), false, out float f, out float top);
-            Color accent = VoxelKit.Hex("#4CFF7A");
+            Color accent = VoxelKit.Hex("#4CFF7A"), plaster = VoxelKit.Hex("#E9E4D8"), wood = VoxelKit.Hex("#7A5236"), dark = VoxelKit.Hex("#30343C");
 
-            // ---------- Devanture : porte blindée ouverte, digicode, lampe, enseigne ----------
+            // ---------- Devanture : porte blindée ouverte, digicode, lampe, enseigne discrète ----------
             var steel = VoxelKit.Cube("PorteBlindee", t, new Vector3(0.6f, f + doorH / 2f, -door - 0.5f), new Vector3(0.08f, doorH - 0.05f, 1.25f), VoxelKit.Hex("#5B636F"), false, 0.6f);
             steel.transform.localRotation = Quaternion.Euler(0f, 70f, 0f);
             VoxelKit.Cube("Digicode", t, new Vector3(-0.56f, f + 1.3f, door + 0.4f), new Vector3(0.04f, 0.25f, 0.18f), VoxelKit.Glow(accent, 1.5f), false);
             VoxelKit.Cube("Lampe", t, new Vector3(-0.65f, f + doorH + 0.25f, 0f), new Vector3(0.2f, 0.15f, 0.4f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 2f), false);
-            VoxelKit.Cube("Enseigne", t, new Vector3(-0.6f, f + 3.2f, 0f), new Vector3(0.15f, 0.7f, W - 1.6f), VoxelKit.Hex("#14161C"), false);
-            VoxelKit.Cube("Neon", t, new Vector3(-0.6f, f + 2.82f, 0f), new Vector3(0.17f, 0.05f, W - 1.6f), VoxelKit.Glow(accent, 3f), false);
-            Label(t, new Vector3(-0.69f, f + 3.2f, 0f), "PLANQUE", accent, 0.07f);
+            VoxelKit.Cube("Enseigne", t, new Vector3(-0.6f, f + 3.1f, 0f), new Vector3(0.15f, 0.6f, 3.4f), VoxelKit.Hex("#14161C"), false);
+            VoxelKit.Cube("Neon", t, new Vector3(-0.6f, f + 2.78f, 0f), new Vector3(0.17f, 0.05f, 3.4f), VoxelKit.Glow(accent, 3f), false);
+            Label(t, new Vector3(-0.69f, f + 3.1f, 0f), "PLANQUE", accent, 0.06f);
             VoxelKit.Cube("Marquage", t, new Vector3(-0.95f, 0.02f, 0f), new Vector3(0.7f, 0.03f, door * 2f), VoxelKit.Glow(accent, 1.5f), false);
+            foreach (float s in new[] { -3.2f, 3.2f })
+                VoxelKit.Cube("Fenetre", t, new Vector3(-0.52f, f + 1.7f, s), new Vector3(0.05f, 1.2f, 1.6f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.6f), false);
 
-            // ---------- Intérieur ----------
-            // Parquet en lames, tapis
+            // ---------- Cloisons (avec des passages) ----------
+            const float th = 0.15f;
+            // Entrée : deux cloisons de chaque côté du couloir d'entrée
+            Wall(t, "CloisonEntree", 0f, 2.6f, -1.4f - th, -1.4f, f, top, plaster);
+            Wall(t, "CloisonEntree", 0f, 1.2f, 1.4f, 1.4f + th, f, top, plaster);   // côté nord : ouvert sur le coin bureau au bout
+            // Chambre (fond nord) : x 7..12, z 1..5 ; porte en x 7,4..8,5
+            Wall(t, "CloisonChambre", 7f, 7.4f, 1f, 1f + th, f, top, plaster);
+            Wall(t, "CloisonChambre", 8.5f, D - 0.3f, 1f, 1f + th, f, top, plaster);
+            Wall(t, "CloisonChambre", 7f, 7f + th, 1f, W / 2f - 0.3f, f, top, plaster);
+            // Salle de bains (fond sud) : x 9..12, z -5..-1,6 ; porte en z -2,9..-1,9
+            Wall(t, "CloisonSdb", 9f, D - 0.3f, -1.6f, -1.6f + th, f, top, plaster);
+            Wall(t, "CloisonSdb", 9f, 9f + th, -W / 2f + 0.3f, -2.9f, f, top, plaster);
+            Wall(t, "CloisonSdb", 9f, 9f + th, -1.9f, -1.6f, f, top, plaster);
+
+            // ---------- Sols : parquet au salon, carrelage en cuisine et salle de bains, tapis ----------
             for (int k = 0; k < Mathf.FloorToInt((W - 0.6f) / 0.5f); k++)
                 VoxelKit.Cube("Lame", t, new Vector3(D / 2f - 0.15f, f + 0.005f, -W / 2f + 0.3f + (k + 0.5f) * 0.5f), new Vector3(D - 0.4f, 0.01f, 0.48f),
                               VoxelKit.Hex(k % 2 == 0 ? "#7A5236" : "#6B4630"), false, 0.3f);
-            VoxelKit.Cube("Tapis", t, new Vector3(3.6f, f + 0.02f, -0.6f), new Vector3(2.4f, 0.02f, 2.0f), VoxelKit.Hex("#3B2A6B"), false);
-            // Lit dans le coin du fond, côté nord
-            Wall(t, "Lit", D - 2.4f, D - 0.3f, W / 2f - 1.7f, W / 2f - 0.3f, f, f + 0.45f, VoxelKit.Hex("#30343C"));
-            VoxelKit.Cube("Matelas", t, new Vector3(D - 1.35f, f + 0.55f, W / 2f - 1.0f), new Vector3(2.0f, 0.2f, 1.3f), VoxelKit.Hex("#E9E4D8"), false);
-            VoxelKit.Cube("Couette", t, new Vector3(D - 1.6f, f + 0.68f, W / 2f - 1.0f), new Vector3(1.4f, 0.08f, 1.34f), VoxelKit.Hex("#22E8FF"), false);
-            VoxelKit.Cube("Oreiller", t, new Vector3(D - 0.65f, f + 0.72f, W / 2f - 1.0f), new Vector3(0.45f, 0.15f, 0.9f), Color.white, false);
-            // Coin hacker : bureau, trois écrans verts, clavier lumineux, chaise
-            Wall(t, "Bureau", D - 0.95f, D - 0.3f, -W / 2f + 0.6f, -W / 2f + 3.2f, f + 0.72f, f + 0.8f, VoxelKit.Hex("#1B1D24"));
+            for (int a = 0; a < 5; a++)
+            for (int c = 0; c < 3; c++)
+                VoxelKit.Cube("Carreau", t, new Vector3(3.5f + a + 0.5f, f + 0.012f, -W / 2f + 0.3f + c + 0.5f), new Vector3(0.98f, 0.01f, 0.98f),
+                              VoxelKit.Hex((a + c) % 2 == 0 ? "#F2EEE4" : "#3B3436"), false, 0.4f);
+            VoxelKit.Cube("Paillasson", t, new Vector3(0.7f, f + 0.02f, 0f), new Vector3(0.9f, 0.02f, 1.2f), VoxelKit.Hex("#8A6A45"), false);
+            VoxelKit.Cube("Tapis", t, new Vector3(4.6f, f + 0.02f, 2.6f), new Vector3(2.6f, 0.02f, 2.2f), VoxelKit.Hex("#3B2A6B"), false);
+
+            // ---------- Entrée : porte-manteau, meuble à chaussures, miroir ----------
+            Wall(t, "MeubleChaussures", 0.4f, 1.8f, -1.4f + 0.02f, -1.0f, f, f + 0.8f, wood);
+            VoxelKit.Cube("Baskets", t, new Vector3(0.9f, f + 0.86f, -1.2f), new Vector3(0.3f, 0.12f, 0.2f), Color.white, false);
+            VoxelKit.Cube("PorteManteau", t, new Vector3(1.0f, f + 1.8f, 1.38f), new Vector3(0.8f, 0.08f, 0.06f), wood, false);
+            VoxelKit.Cube("Veste", t, new Vector3(0.8f, f + 1.4f, 1.3f), new Vector3(0.35f, 0.7f, 0.1f), VoxelKit.Hex("#3F6FD8"), false);
+            VoxelKit.Cube("Miroir", t, new Vector3(1.6f, f + 1.5f, -1.4f + 0.02f), new Vector3(0.6f, 1.0f, 0.02f), VoxelKit.Glass(VoxelKit.Hex("#E8F4FF"), 0.6f), false);
+
+            // ---------- Cuisine ouverte (côté sud) : plan de travail, évier, plaques, frigo, placards, îlot et tabourets ----------
+            Wall(t, "PlanDeTravail", 3.5f, 8.6f, -W / 2f + 0.3f, -W / 2f + 0.95f, f, f + 0.92f, VoxelKit.Hex("#F7F3EA"));
+            VoxelKit.Cube("Dessus", t, new Vector3(6.05f, f + 0.94f, -W / 2f + 0.62f), new Vector3(5.1f, 0.05f, 0.7f), dark, true, 0.6f);
+            VoxelKit.Cube("Evier", t, new Vector3(5.0f, f + 0.95f, -W / 2f + 0.62f), new Vector3(0.7f, 0.03f, 0.45f), VoxelKit.Hex("#C9CCD3"), false, 0.9f);
+            VoxelKit.Cube("Robinet", t, new Vector3(5.0f, f + 1.12f, -W / 2f + 0.4f), new Vector3(0.05f, 0.3f, 0.05f), VoxelKit.Hex("#C9CCD3"), false, 0.9f);
+            for (int k = 0; k < 4; k++)
+                VoxelKit.Cube("Plaque", t, new Vector3(6.6f + (k % 2) * 0.3f, f + 0.97f, -W / 2f + 0.5f + (k / 2) * 0.28f), new Vector3(0.22f, 0.01f, 0.22f), VoxelKit.Glow(VoxelKit.Hex("#FF4F2E"), 0.6f), false);
+            Wall(t, "Frigo", 8.6f, 8.9f + 0f, -W / 2f + 0.3f, -W / 2f + 1.0f, f, f + 2.0f, VoxelKit.Hex("#C9CCD3"));
+            Wall(t, "Placards", 3.5f, 8.6f, -W / 2f + 0.3f, -W / 2f + 0.65f, f + 1.6f, f + 2.3f, VoxelKit.Hex("#F7F3EA"));
+            Wall(t, "Ilot", 4.3f, 7.3f, -2.6f, -2.0f, f, f + 0.95f, wood);
+            VoxelKit.Cube("DessusIlot", t, new Vector3(5.8f, f + 0.98f, -2.3f), new Vector3(3.2f, 0.06f, 0.8f), dark, true, 0.6f);
+            for (int k = 0; k < 3; k++)
+                VoxelKit.Cube("Tabouret", t, new Vector3(4.8f + k * 1.0f, f + 0.35f, -1.5f), new Vector3(0.35f, 0.7f, 0.35f), VoxelKit.Hex("#C8342F"));
+            for (int k = 0; k < 3; k++)
+                VoxelKit.Cube("Pizza", t, new Vector3(5.6f, f + 1.04f + k * 0.06f, -2.3f), new Vector3(0.45f, 0.05f, 0.45f), VoxelKit.Hex("#C8A06A"), false);
+
+            // ---------- Salon (côté nord) : canapé face à la télé, table basse, coin bureau de hacker, plante ----------
+            Wall(t, "Canape", 3.6f, 5.6f, 1.2f, 2.0f, f, f + 0.45f, VoxelKit.Hex("#4E5B3A"));
+            Wall(t, "Dossier", 3.6f, 5.6f, 1.2f, 1.45f, f + 0.45f, f + 0.95f, VoxelKit.Hex("#4E5B3A"));
+            VoxelKit.Cube("Coussin", t, new Vector3(4.0f, f + 0.6f, 1.7f), new Vector3(0.4f, 0.3f, 0.3f), VoxelKit.Hex("#FF4FD8"), false);
+            Wall(t, "TableBasse", 4.1f, 5.1f, 2.5f, 3.1f, f, f + 0.4f, wood);
+            VoxelKit.Cube("Manette", t, new Vector3(4.5f, f + 0.43f, 2.8f), new Vector3(0.2f, 0.05f, 0.12f), VoxelKit.Hex("#1B1D24"), false);
+            Wall(t, "MeubleTele", 3.8f, 5.4f, W / 2f - 0.75f, W / 2f - 0.3f, f, f + 0.5f, dark);
+            VoxelKit.Cube("Tele", t, new Vector3(4.6f, f + 1.4f, W / 2f - 0.35f), new Vector3(1.8f, 1.0f, 0.06f), VoxelKit.Glow(VoxelKit.Hex("#7FB8FF"), 1.1f), false);
+            // Bureau de hacker contre la cloison de l'entrée, côté nord
+            Wall(t, "Bureau", 1.4f, 3.0f, W / 2f - 0.95f, W / 2f - 0.3f, f + 0.72f, f + 0.8f, VoxelKit.Hex("#1B1D24"));
             for (int k = 0; k < 3; k++)
             {
-                var scr = VoxelKit.Cube("Ecran", t, new Vector3(D - 0.55f, f + 1.2f, -W / 2f + 1.1f + k * 0.8f), new Vector3(0.05f, 0.45f, 0.72f), VoxelKit.Glow(accent, 1.4f), false);
-                scr.transform.localRotation = Quaternion.Euler(0f, (k - 1) * -15f, 0f);
+                var scr = VoxelKit.Cube("Ecran", t, new Vector3(1.6f + k * 0.6f, f + 1.2f, W / 2f - 0.45f), new Vector3(0.55f, 0.4f, 0.05f), VoxelKit.Glow(accent, 1.4f), false);
+                scr.transform.localRotation = Quaternion.Euler(0f, (k - 1) * 15f, 0f);
             }
-            VoxelKit.Cube("Clavier", t, new Vector3(D - 0.85f, f + 0.82f, -W / 2f + 1.9f), new Vector3(0.2f, 0.03f, 0.6f), VoxelKit.Glow(VoxelKit.Hex("#FF4FD8"), 1.2f), false);
-            VoxelKit.Cube("Chaise", t, new Vector3(D - 1.6f, f + 0.5f, -W / 2f + 1.9f), new Vector3(0.55f, 0.1f, 0.55f), VoxelKit.Hex("#C8342F"));
-            VoxelKit.Cube("Dossier", t, new Vector3(D - 1.9f, f + 0.95f, -W / 2f + 1.9f), new Vector3(0.1f, 0.8f, 0.55f), VoxelKit.Hex("#C8342F"), false);
-            // Canapé face à la télé, cartons de pizza, frigo
-            Wall(t, "Canape", 2.6f, 4.6f, -W / 2f + 0.3f, -W / 2f + 1.2f, f, f + 0.5f, VoxelKit.Hex("#4E5B3A"));
-            Wall(t, "Dossier", 2.6f, 4.6f, -W / 2f + 0.3f, -W / 2f + 0.55f, f + 0.5f, f + 1.05f, VoxelKit.Hex("#4E5B3A"));
-            VoxelKit.Cube("Tele", t, new Vector3(3.6f, f + 1.5f, W / 2f - 0.35f), new Vector3(1.6f, 0.9f, 0.06f), VoxelKit.Glow(VoxelKit.Hex("#7FB8FF"), 1.1f), false);
-            Wall(t, "Meuble", 2.9f, 4.3f, W / 2f - 0.75f, W / 2f - 0.3f, f, f + 0.5f, VoxelKit.Hex("#30343C"));
-            for (int k = 0; k < 3; k++)
-                VoxelKit.Cube("Pizza", t, new Vector3(3.6f, f + 0.06f + k * 0.06f, 0.2f), new Vector3(0.45f, 0.05f, 0.45f), VoxelKit.Hex("#C8A06A"), false);
-            Wall(t, "Frigo", 0.3f, 1.0f, W / 2f - 1.0f, W / 2f - 0.3f, f, f + 1.8f, VoxelKit.Hex("#E9E4D8"));
-            VoxelKit.Cube("Poster", t, new Vector3(D - 0.32f, f + 2.3f, 0.6f), new Vector3(0.02f, 1.0f, 0.8f), VoxelKit.Hex("#FF4FD8"), false);
-            Label(t, new Vector3(D - 0.34f, f + 2.3f, 0.6f), "GLITCH", VoxelKit.Hex("#14161C"), 0.035f);
-            // Guirlande lumineuse et lampe
+            VoxelKit.Cube("Clavier", t, new Vector3(2.2f, f + 0.82f, W / 2f - 0.75f), new Vector3(0.6f, 0.03f, 0.2f), VoxelKit.Glow(VoxelKit.Hex("#FF4FD8"), 1.2f), false);
+            VoxelKit.Cube("Chaise", t, new Vector3(2.2f, f + 0.5f, W / 2f - 1.5f), new Vector3(0.55f, 0.1f, 0.55f), VoxelKit.Hex("#C8342F"));
+            VoxelKit.Cube("Pot", t, new Vector3(6.6f, f + 0.3f, W / 2f - 0.7f), new Vector3(0.5f, 0.6f, 0.5f), dark);
+            VoxelKit.Cube("Plante", t, new Vector3(6.6f, f + 1.1f, W / 2f - 0.7f), new Vector3(0.7f, 1.0f, 0.7f), VoxelKit.Hex("#3FAE4E"), false);
+            VoxelKit.Cube("Poster", t, new Vector3(6.98f, f + 2.0f, 3.0f), new Vector3(0.02f, 1.1f, 0.9f), VoxelKit.Hex("#FF4FD8"), false);
+
+            // ---------- Chambre : grand lit, tables de nuit, armoire, lampe ----------
+            float bx0 = D - 2.4f, bx1 = D - 0.3f, bz0 = 2.2f, bz1 = 3.9f;
+            Wall(t, "Lit", bx0, bx1, bz0, bz1, f, f + 0.45f, dark);
+            VoxelKit.Cube("Matelas", t, new Vector3((bx0 + bx1) / 2f, f + 0.55f, (bz0 + bz1) / 2f), new Vector3(2.0f, 0.2f, 1.6f), VoxelKit.Hex("#E9E4D8"), false);
+            VoxelKit.Cube("Couette", t, new Vector3((bx0 + bx1) / 2f - 0.25f, f + 0.68f, (bz0 + bz1) / 2f), new Vector3(1.45f, 0.08f, 1.64f), VoxelKit.Hex("#22E8FF"), false);
+            foreach (float zz in new[] { bz0 + 0.4f, bz1 - 0.4f })
+                VoxelKit.Cube("Oreiller", t, new Vector3(bx1 - 0.3f, f + 0.72f, zz), new Vector3(0.4f, 0.15f, 0.6f), Color.white, false);
+            Wall(t, "TableNuit", bx1 - 0.6f, bx1, bz1 + 0.1f, bz1 + 0.6f, f, f + 0.55f, wood);
+            VoxelKit.Cube("Lampe", t, new Vector3(bx1 - 0.3f, f + 0.7f, bz1 + 0.35f), new Vector3(0.2f, 0.3f, 0.2f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 2f), false);
+            Wall(t, "Armoire", 7.3f, 8.6f, W / 2f - 0.9f, W / 2f - 0.3f, f, f + 2.2f, wood);
+            VoxelKit.Cube("Fenetre", t, new Vector3(D - 0.32f, f + 1.7f, 4.4f), new Vector3(0.02f, 1.0f, 0.8f), VoxelKit.Glow(VoxelKit.Hex("#9FD8F0"), 0.7f), false);
+
+            // ---------- Salle de bains : douche, lavabo, WC ----------
+            for (int a = 0; a < 2; a++)
+            for (int c = 0; c < 3; c++)
+                VoxelKit.Cube("Faience", t, new Vector3(9.9f + a * 0.9f, f + 0.015f, -W / 2f + 0.8f + c * 0.9f), new Vector3(0.88f, 0.01f, 0.88f), VoxelKit.Hex("#BFE3F0"), false, 0.6f);
+            VoxelKit.Cube("Douche", t, new Vector3(D - 0.9f, f + 1.1f, -W / 2f + 1.0f), new Vector3(1.1f, 2.2f, 0.04f), VoxelKit.Glass(VoxelKit.Hex("#CFEFFF"), 0.3f), false);
+            Wall(t, "Lavabo", 9.3f, 9.8f, -W / 2f + 0.3f, -W / 2f + 0.9f, f + 0.7f, f + 0.85f, Color.white);
+            Wall(t, "WC", D - 0.9f, D - 0.3f, -2.6f, -2.1f, f, f + 0.45f, Color.white);
+
+            // ---------- Lumières ----------
             for (int k = 0; k < 8; k++)
-                VoxelKit.Cube("Guirlande", t, new Vector3(0.6f + k * 0.9f, top - 0.25f - (k % 2) * 0.1f, W / 2f - 0.4f), new Vector3(0.08f, 0.08f, 0.08f),
+                VoxelKit.Cube("Guirlande", t, new Vector3(3.2f + k * 0.45f, top - 0.25f - (k % 2) * 0.1f, W / 2f - 0.4f), new Vector3(0.08f, 0.08f, 0.08f),
                               VoxelKit.Glow(VoxelKit.Hex(k % 3 == 0 ? "#FF4FD8" : k % 3 == 1 ? "#22E8FF" : "#FFD23F"), 3f), false);
-            VoxelKit.Cube("Plafonnier", t, new Vector3(D / 2f, top - 0.05f, 0f), new Vector3(0.6f, 0.06f, 0.6f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 2f), false);
-            RoomLight(t, new Vector3(D / 2f, top - 0.6f, 0f), 9f, new Color(1f, 0.85f, 0.7f), 1.8f);
+            VoxelKit.Cube("Plafonnier", t, new Vector3(5f, top - 0.05f, 0f), new Vector3(0.6f, 0.06f, 0.6f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 2f), false);
+            VoxelKit.Cube("Plafonnier", t, new Vector3(9.6f, top - 0.05f, 3f), new Vector3(0.5f, 0.06f, 0.5f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 2f), false);
+            RoomLight(t, new Vector3(5f, top - 0.6f, 0f), 9f, new Color(1f, 0.85f, 0.7f), 1.8f);
+            RoomLight(t, new Vector3(9.6f, top - 0.6f, 3f), 6f, new Color(1f, 0.85f, 0.7f), 1.2f);
 
             var zone = t.gameObject.AddComponent<ShopZone>();
             zone.kind = ShopKind.Planque;
             zone.title = "Planque de Dylan";
             zone.prompt = "dormir ou sauvegarder";
-            zone.door = t.TransformPoint(new Vector3(D - 2.9f, f, W / 2f - 1.0f));   // au pied du lit
+            zone.door = t.TransformPoint(new Vector3(bx0 - 0.7f, f, (bz0 + bz1) / 2f));   // au pied du lit, dans la chambre
             zone.carSpot = new Vector3(fx - 4.15f, 0f, zc);
             Reserve(new Vector3(fx - 1.6f, 0, zc - W / 2f - 0.3f), new Vector3(fx, 0, zc + W / 2f + 0.3f), 0f);
         }
