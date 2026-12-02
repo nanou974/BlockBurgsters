@@ -432,6 +432,9 @@ namespace BlockBurgsters
             "velo" => "Pédalo (vélo)",
             "police" => "Intercepteur (police)",
             "bus" => "Cubobus (bus)",
+            "horsbord" => "Requin (hors-bord)",
+            "jetski" => "Ricochet (scooter des mers)",
+            "yacht" => "Le Magnat (yacht)",
             _ => "Fulmina (sportive)",
         };
 
@@ -452,6 +455,9 @@ namespace BlockBurgsters
                 case "velo": return CarFactory.CreateBicycle(pos, yaw, paint);
                 case "police": return CarFactory.CreatePoliceCar(pos, yaw);
                 case "bus": return CarFactory.CreateBus(pos, yaw, paint);
+                case "horsbord": return CarFactory.CreateSpeedboat(pos, yaw, paint);
+                case "jetski": return CarFactory.CreateJetski(pos, yaw, paint);
+                case "yacht": return CarFactory.CreateYacht(pos, yaw);
                 default: return CarFactory.CreateSportsCar(pos, yaw, paint);
             }
         }

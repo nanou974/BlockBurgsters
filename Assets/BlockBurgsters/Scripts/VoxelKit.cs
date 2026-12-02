@@ -88,6 +88,22 @@ namespace BlockBurgsters
         }
 
         /// <summary>Matériau qui brille tout seul (phares, néons, lampadaires).</summary>
+        static readonly System.Collections.Generic.Dictionary<Font, Material> textMats = new System.Collections.Generic.Dictionary<Font, Material>();
+        /// <summary>
+        /// Matériau des textes 3D (TextMesh) : comme celui de la police, mais caché derrière les objets
+        /// (sinon un panneau se lit à travers les murs, et à l'envers de l'autre côté).
+        /// </summary>
+        public static Material TextMat(Font font)
+        {
+            if (font == null) return null;
+            if (textMats.TryGetValue(font, out var m) && m != null) return m;
+            m = new Material(font.material) { name = "Texte 3D" };
+            m.SetFloat("unity_GUIZTestMode", (float)UnityEngine.Rendering.CompareFunction.LessEqual);
+            m.renderQueue = 3000;
+            textMats[font] = m;
+            return m;
+        }
+
         public static Material Glow(Color color, float intensity = 2f)
         {
             string key = "g" + ColorUtility.ToHtmlStringRGBA(color) + intensity.ToString("0.0");

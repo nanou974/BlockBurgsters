@@ -136,7 +136,7 @@ namespace BlockBurgsters
             var tm = go.AddComponent<TextMesh>();
             tm.font = font; tm.text = text; tm.fontSize = 64; tm.characterSize = size;
             tm.anchor = TextAnchor.MiddleCenter; tm.fontStyle = FontStyle.Bold; tm.color = color;
-            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            go.GetComponent<MeshRenderer>().sharedMaterial = VoxelKit.TextMat(font);
         }
     }
 

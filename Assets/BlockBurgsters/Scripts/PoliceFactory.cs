@@ -82,7 +82,7 @@ namespace BlockBurgsters
             var tm = go.AddComponent<TextMesh>();
             tm.font = policeFont; tm.text = "POLICE"; tm.fontSize = 64; tm.characterSize = size;
             tm.anchor = TextAnchor.MiddleCenter; tm.fontStyle = FontStyle.Bold; tm.color = PoliceNavy;
-            go.GetComponent<MeshRenderer>().sharedMaterial = policeFont.material;
+            go.GetComponent<MeshRenderer>().sharedMaterial = VoxelKit.TextMat(policeFont);
             return go.transform;
         }
     }

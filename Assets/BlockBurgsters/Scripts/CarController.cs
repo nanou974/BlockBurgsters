@@ -8,7 +8,7 @@ namespace BlockBurgsters
     /// Pas de vraie simulation de roues, pour que ce soit facile à régler.
     /// </summary>
     /// <summary>Type de véhicule : chacun se pilote à sa façon (voir CarController).</summary>
-    public enum VehicleKind { Car, Bike, Bicycle, Heli, Plane }
+    public enum VehicleKind { Car, Bike, Bicycle, Heli, Plane, Boat }
 
     [RequireComponent(typeof(Rigidbody))]
     public class CarController : MonoBehaviour
@@ -28,6 +28,13 @@ namespace BlockBurgsters
 
         public bool IsAircraft => kind == VehicleKind.Heli || kind == VehicleKind.Plane;
         public bool IsTwoWheeler => kind == VehicleKind.Bike || kind == VehicleKind.Bicycle;
+        public bool IsBoat => kind == VehicleKind.Boat;
+        [Header("Bateau")]
+        public float draft = 0.35f;            // de combien la coque s'enfonce sous l'eau
+        public float hullLength = 5f;          // longueur (pour l'écume à l'arrière)
+        public float waveRock = 1f;            // les petits bateaux dansent plus sur les vagues
+        /// <summary>Le bateau est sur l'eau (et non échoué sur la plage).</summary>
+        public bool Afloat { get; private set; }
         /// <summary>Où s'assoit le pilote (le cadre qui penche, pour une moto ou un vélo).</summary>
         public Transform SeatParent => leanRoot != null ? leanRoot : transform;
         /// <summary>Puissance du moteur ou des pales (0..1), pour le son des avions et hélicoptères.</summary>
@@ -131,7 +138,7 @@ namespace BlockBurgsters
         /// <summary>Vol déjà signalé (ou voiture du joueur) : le propriétaire n'appelle plus la police.</summary>
         [HideInInspector] public bool theftReported;
         /// <summary>Voiture chère et rare (sportive, hélico, avion) : son propriétaire appelle la police si on la vole.</summary>
-        public bool Valuable => modelId == "fulmina" || modelId == "helico" || modelId == "avion";
+        public bool Valuable => modelId == "fulmina" || modelId == "helico" || modelId == "avion" || modelId == "yacht";
         [HideInInspector] public string modelId;      // modèle (pour le garage) : fulmina, petoche, taxi
         [HideInInspector] public Color paint = Color.white;
         [HideInInspector] public TrafficDriver ai;   // non nul : un PNJ conduit
@@ -387,6 +394,7 @@ namespace BlockBurgsters
             if (Wrecked) { EnginePower = Mathf.MoveTowards(EnginePower, 0f, Time.fixedDeltaTime * 0.3f); return; }
             if (kind == VehicleKind.Heli) { HeliPhysics(); return; }
             if (kind == VehicleKind.Plane) { PlanePhysics(); return; }
+            if (kind == VehicleKind.Boat) { BoatPhysics(); return; }
             EnginePower = EngineOn ? 1f : 0f;
 
             int contacts = Suspension();
@@ -575,6 +583,75 @@ namespace BlockBurgsters
             KeepInsideWorld();
         }
 
+        // ---------------- Bateau ----------------
+
+        float sprayTimer;
+
+        /// <summary>
+        /// Pilotage arcade : RT / Z avancer, LT / S freiner puis reculer, stick / Q-D pour tourner.
+        /// Le bateau flotte sur les vagues, glisse un peu dans les virages, lève le nez en accélérant
+        /// et se penche dans les virages. Sans pilote, il reste à l'ancre.
+        /// </summary>
+        void BoatPhysics()
+        {
+            float dt = Time.fixedDeltaTime, t = Time.time;
+            bool on = driver != null || HasAI;
+            Vector2 input = driver != null ? new Vector2(BBInput.Move.x, BBInput.Drive) : IsAI ? aiInput : Vector2.zero;
+            Vector3 pos = transform.position;
+            float sea = Island.SeaLevel;
+            float wave = (0.22f * Mathf.Sin(t * 1.3f + pos.x * 0.08f) + 0.14f * Mathf.Sin(t * 0.9f + pos.z * 0.11f)) * waveRock;
+            Afloat = pos.y < sea + 0.6f && CityTerrain.Height(pos.x, pos.z) < sea - 0.2f;
+            grounded = Afloat;
+
+            Vector3 v = rb.linearVelocity;
+            Vector3 fwdDir = Quaternion.Euler(0f, heading, 0f) * Vector3.forward, rightDir = Quaternion.Euler(0f, heading, 0f) * Vector3.right;
+            float fwd = Vector3.Dot(v, fwdDir), side = Vector3.Dot(v, rightDir);
+            EnginePower = Mathf.MoveTowards(EnginePower, on ? 0.3f + 0.7f * Mathf.Abs(input.y) : 0f, dt * 2f);
+
+            if (pos.y < sea + 0.6f)
+            {
+                // La coque flotte : elle suit la surface (et les vagues), sans couler
+                float err = sea - draft + wave - pos.y;
+                rb.AddForce(-Physics.gravity + Vector3.up * Mathf.Clamp(err * 30f - v.y * 6f, -25f, 25f), ForceMode.Acceleration);
+            }
+            if (Afloat)
+            {
+                float pedal = Mathf.Abs(input.y);
+                if (input.y > 0.05f) fwd = fwd < -0.5f ? Mathf.MoveTowards(fwd, 0f, brakeForce * dt)
+                                                       : Mathf.MoveTowards(fwd, maxSpeed * pedal, acceleration * Mathf.Lerp(0.5f, 1f, pedal) * dt);
+                else if (input.y < -0.05f) fwd = fwd > 0.5f ? Mathf.MoveTowards(fwd, 0f, brakeForce * pedal * dt)
+                                                            : Mathf.MoveTowards(fwd, -reverseSpeed * pedal, acceleration * 0.5f * dt);
+                else fwd = Mathf.MoveTowards(fwd, 0f, (on ? 2f : 4f) * dt);   // l'eau freine ; à l'ancre, il s'arrête
+                side = Mathf.MoveTowards(side, 0f, grip * Mathf.Max(1f, Mathf.Abs(side)) * dt);   // ça glisse un peu dans les virages
+                // On tourne même lentement (l'hélice pousse), à l'envers en marche arrière
+                float steerF = Mathf.Clamp(Mathf.Abs(fwd) / 6f, on ? 0.3f : 0f, 1f) * (fwd < -0.5f ? -1f : 1f);
+                heading += input.x * steerAngle * steerF * dt;
+                rb.linearVelocity = fwdDir * fwd + rightDir * side + Vector3.up * rb.linearVelocity.y;
+            }
+            else if (pos.y >= sea + 0.6f && Altitude < 0.6f)
+            {
+                // Échoué sur la plage : il ne glisse presque plus
+                rb.linearVelocity = Vector3.MoveTowards(rb.linearVelocity, Vector3.up * Mathf.Min(0f, v.y), 6f * dt);
+            }
+
+            // Assiette : le nez se lève avec la vitesse, le bateau se penche dans les virages et danse sur l'eau
+            float speedF = Mathf.Clamp01(fwd / Mathf.Max(1f, maxSpeed));
+            float pitch = -speedF * 6f + Mathf.Sin(t * 1.7f + pos.z * 0.1f) * 2.2f * waveRock * (1f - 0.6f * speedF);
+            float roll = -input.x * 9f * Mathf.Clamp01(Mathf.Abs(fwd) / 10f) + Mathf.Sin(t * 1.1f + pos.x * 0.07f) * 2.5f * waveRock;
+            rb.MoveRotation(Quaternion.Slerp(rb.rotation, Quaternion.Euler(pitch, heading, roll), 5f * dt));
+            rb.angularVelocity = Vector3.zero;
+
+            // L'écume à l'arrière quand on fonce
+            if (Afloat && Mathf.Abs(fwd) > 4f && (sprayTimer -= dt) <= 0f)
+            {
+                sprayTimer = 0.06f;
+                Vector3 stern = transform.TransformPoint(new Vector3(0f, 0f, -hullLength * 0.5f));
+                stern.y = sea + 0.1f;
+                TireSmoke.Spawn(stern + rightDir * Random.Range(-0.6f, 0.6f), new Color(0.95f, 0.98f, 1f), Mathf.Lerp(0.6f, 1.4f, speedF));
+            }
+            KeepInsideWorld();
+        }
+
         // ---------------- Avion ----------------
 
         /// <summary>
@@ -673,7 +750,7 @@ namespace BlockBurgsters
             {
                 Vector3 back = -d.normalized;
                 rb.AddForce(back * 6f, ForceMode.Acceleration);
-                if (kind == VehicleKind.Heli) heading = Mathf.MoveTowardsAngle(heading, Quaternion.LookRotation(back).eulerAngles.y, 40f * Time.fixedDeltaTime);
+                if (kind == VehicleKind.Heli || kind == VehicleKind.Boat) heading = Mathf.MoveTowardsAngle(heading, Quaternion.LookRotation(back).eulerAngles.y, 40f * Time.fixedDeltaTime);
                 else rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(back, Vector3.up), 25f * Time.fixedDeltaTime));
             }
             if (transform.position.y > 400f) rb.AddForce(Vector3.down * 8f, ForceMode.Acceleration);

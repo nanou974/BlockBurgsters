@@ -89,6 +89,7 @@
   - **le Périphérique**, une boucle autour du centre-ville, à ~40 m de ses bords. Échangeurs (4 bretelles) : **Porte de l'Ouest** (route de l'ouest), **Porte du Nord** (route du nord), **Porte des Contreforts** (rue des Contreforts, au sud). Il passe sur des ponts au-dessus des autres routes (rue du quartier Ouest, route en lacets, route de l'Est) ;
   - **l'A1**, qui fait le tour de l'île : elle part du Périphérique (échangeur Ouest, au sud-ouest de la ville), descend la côte ouest, passe à côté de **Pointe-aux-Blocs** (échangeur avec la route des Cubières), longe la côte sud jusqu'à **Bloc-Plage** (échangeur), franchit l'embouchure du ravin, remonte à **Saint-Cube-les-Bains** (échangeur), traverse les **Hauts de l'Est** (échangeur), passe le **ravin de l'Est** sur un grand viaduc, rejoint le Périphérique (échangeur Est) puis file vers l'**aéroport** sur un long pont au-dessus de la mer ;
   - **le Pont du Port**, qui part de la Corniche au nord de la ville et rejoint la pointe ouest de l'île de l'aéroport.
+- **La marina**, sur la côte nord-ouest, tout près du centre-ville : une longue jetée en bois, des pontons, la capitainerie, et des **bateaux à piloter** : le hors-bord **Requin** (~100 km/h), le scooter des mers **Ricochet** et le yacht **Le Magnat**. On les pilote comme une voiture (accélérer, freiner/reculer, tourner) ; ils dansent sur les vagues et glissent dans les virages. On peut monter à bord depuis le ponton ou en nageant (E / Y), et en descendant on pose le pied sur le ponton s'il y en a un, sinon on saute à l'eau.
 - **Les Jardins du Piton**, le quartier riche, au pied de la montagne côté ville (rue des Contreforts, ses deux allées et le bas de la route en lacets) : de grandes villas modernes blanches à toits plats, baies vitrées, garage, piscine et transats, haie tout autour, portail entre deux piliers à lanternes dorées, palmiers.
 - **La zone industrielle**, au nord de la ville : entrepôts à quais de chargement et toits en sheds, silos à grain.
 - **Le port de Blockburg**, au nord, entre le Pont du Port et l'A1 : une esplanade en béton gagnée sur la mer, un quai avec ses bollards, trois portiques à conteneurs, des piles de conteneurs, et le cargo **BLOCK EXPRESS** amarré. Une route descend de la Corniche jusqu'à la rue des quais. Les noms des quartiers sont écrits sur la grande carte.
@@ -198,6 +199,8 @@ Tout est dans `Assets/BlockBurgsters/` :
 | `Scripts/Pedestrian.cs` | Comportement d'un passant : marche, téléphone, fuite, colère, chute |
 | `Scripts/VehicleFactory.cs` | Fabrique la moto, le vélo, l'hélicoptère et l'avion, et leur son en boucle |
 | `Scripts/Airfield.cs` | L'aéroport (sur son île) et les emplacements où les appareils réapparaissent |
+| `Scripts/Boats.cs` | Les bateaux : hors-bord Requin, scooter des mers Ricochet, yacht Le Magnat |
+| `Scripts/Marina.cs` | La marina : jetée, pontons, bateaux amarrés, capitainerie |
 | `Scripts/Port.cs` | Le port de Blockburg : esplanade, quai, portiques, conteneurs et cargo |
 | `Scripts/Highways.cs` | Les autoroutes : Périphérique, A1, Pont du Port, échangeurs, ponts, talus et tranchées |
 | `Scripts/Explosion.cs` | Explosions (boule de feu, souffle, dégâts) et feux d'épave |
