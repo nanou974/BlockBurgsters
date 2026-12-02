@@ -437,6 +437,13 @@ namespace BlockBurgsters
 
         public static CarController SpawnCar(string model, Color paint, Vector3 pos, float yaw)
         {
+            var car = SpawnModel(model, paint, pos, yaw);
+            if (car != null) car.theftReported = true;   // c'est la voiture du joueur : personne n'appelle la police
+            return car;
+        }
+
+        static CarController SpawnModel(string model, Color paint, Vector3 pos, float yaw)
+        {
             switch (model)
             {
                 case "taxi": return CarFactory.CreateTaxi(pos, yaw);

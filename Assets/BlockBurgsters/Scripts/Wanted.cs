@@ -133,7 +133,24 @@ namespace BlockBurgsters
         }
 
         public static void OnGunshot(Vector3 where) => Crime(where, 1, null, copSeenBonus: 0);
-        public static void OnCarjack(Vector3 where) => Crime(where, 1, null, onlyIfCop: true);
+        /// <summary>
+        /// Vol de voiture : pas d'étoile en soi. Seulement si un policier le voit,
+        /// ou si c'est une voiture chère et rare : son propriétaire appelle la police (l'étoile arrive ~8 s plus tard).
+        /// </summary>
+        public static void OnCarTheft(CarController car, Vector3 where, bool carjack)
+        {
+            if (car == null || car.theftReported) return;
+            car.theftReported = true;
+            if (PlayerHealth.I != null && PlayerHealth.I.Incapacitated) return;
+            if (CopSees(where)) { Set(Mathf.Max(Stars, 1), where); return; }
+            if (!car.Valuable || Stars >= 1) return;
+            if (pendingAt < 0f || pendingStars < 1)
+            {
+                pendingStars = Mathf.Max(pendingStars, 1);
+                pendingAt = Time.time + (carjack ? 5f : 8f);
+                pendingPos = where;
+            }
+        }
         public static void OnPoliceCarStolen(Vector3 where) => Set(Mathf.Max(Stars, 2), where);
 
         /// <summary>Appelé chaque image par PoliceManager : appels des témoins.</summary>

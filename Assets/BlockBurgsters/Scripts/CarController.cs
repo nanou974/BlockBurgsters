@@ -128,6 +128,10 @@ namespace BlockBurgsters
         public bool HasDriver => driver != null;
 
         // ---------- Pilote automatique (voitures PNJ) ----------
+        /// <summary>Vol déjà signalé (ou voiture du joueur) : le propriétaire n'appelle plus la police.</summary>
+        [HideInInspector] public bool theftReported;
+        /// <summary>Voiture chère et rare (sportive, hélico, avion) : son propriétaire appelle la police si on la vole.</summary>
+        public bool Valuable => modelId == "fulmina" || modelId == "helico" || modelId == "avion";
         [HideInInspector] public string modelId;      // modèle (pour le garage) : fulmina, petoche, taxi
         [HideInInspector] public Color paint = Color.white;
         [HideInInspector] public TrafficDriver ai;   // non nul : un PNJ conduit
