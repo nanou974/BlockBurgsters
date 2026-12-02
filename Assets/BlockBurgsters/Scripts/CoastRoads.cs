@@ -319,7 +319,7 @@ namespace BlockBurgsters
                     {
                         sincePile = 0f;
                         float bottom = ground - 2f, topY = mid.y - 1.3f;
-                        var pile = VoxelKit.Cube("Pile", root, new Vector3(mid.x, (bottom + topY) / 2f, mid.z), new Vector3(2.2f, topY - bottom, 5f), dark);
+                        var pile = VoxelKit.Cube("Pile", root, new Vector3(mid.x, (bottom + topY) / 2f, mid.z), new Vector3(6f, topY - bottom, 2.2f), dark);
                         pile.transform.rotation = rot;
                         var cap = VoxelKit.Cube("Chevetre", root, new Vector3(mid.x, topY - 0.5f, mid.z), new Vector3(half * 2f, 1f, 2.4f), dark);
                         cap.transform.rotation = rot;
