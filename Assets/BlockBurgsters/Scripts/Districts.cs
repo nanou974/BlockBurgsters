@@ -1,0 +1,409 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BlockBurgsters
+{
+    /// <summary>
+    /// Les quartiers autour de Blockburg : plus on s'éloigne du centre-ville, moins c'est dense.
+    /// - tout près de la ville : petits immeubles de 4 à 9 étages ;
+    /// - un peu plus loin : immeubles bas et pavillons mélangés ;
+    /// - loin : pavillons, puis quelques villas ;
+    /// - en montagne : seulement quelques chalets, bien espacés (quelques-uns au km²).
+    /// Quartiers : Ouest, Nord (au-delà de la route du nord), les Contreforts (au sud) et les Hauts de l'Est (sur le plateau).
+    /// </summary>
+    public static class Districts
+    {
+        public enum Kind { Immeuble, Pavillon, Villa, Chalet }
+
+        public struct Lot
+        {
+            public Vector2 c;
+            public float yaw;       // l'avant (+z local) regarde la rue
+            public float w, d;      // largeur (x local), profondeur (z local)
+            public float height;    // hauteur des immeubles (m)
+            public Kind kind;
+            public float R => 0.5f * Mathf.Sqrt(w * w + d * d);
+        }
+
+        public static readonly List<Lot> Lots = new List<Lot>();
+        static readonly List<(Vector2[] pts, float half)> streets = new List<(Vector2[], float)>();
+        const float StreetHalf = 4f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay() { Lots.Clear(); streets.Clear(); }
+
+        /// <summary>Un terrain (ou un bâtiment) occupe-t-il ce point ?</summary>
+        public static bool Occupied(Vector2 p, float pad)
+        {
+            foreach (var l in Lots)
+                if ((l.c - p).sqrMagnitude < (l.R + pad) * (l.R + pad)) return true;
+            return false;
+        }
+
+        /// <summary>Distance au centre-ville (au carré de la ville).</summary>
+        static float CityDist(Vector2 p)
+        {
+            float t = CityGrid.Total;
+            float dx = Mathf.Max(-p.x, 0f, p.x - t), dz = Mathf.Max(-p.y, 0f, p.y - t);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        // ---------------- Tracé ----------------
+
+        public static void Plan()
+        {
+            Lots.Clear(); streets.Clear();
+            if (!Island.Planned) return;
+            float total = CityGrid.Total, k = total / 220f;
+            int n = CityGrid.N;
+            float x0 = CityGrid.X[0], z1 = CityGrid.Z[Mathf.Min(1, n)], nx = CityGrid.X[Mathf.Min(3, n)], cx = CityGrid.X[Mathf.Min(4, n)], z0 = CityGrid.Z[0];
+
+            // Quartier Ouest : une rue principale qui prolonge la rue du sud-ouest, et des rues de traverse
+            var w1 = Street(new Vector2(x0, z1), new Vector2(x0 - 175f * k, z1 - 10f * k), 3f, 0.4f, true);
+            if (w1 != null)
+            {
+                Cross(w1, 0.2f, new Vector2(0f, 1f), 50f * k, 1.1f);
+                Cross(w1, 0.2f, new Vector2(0f, -1f), 45f * k, 2.3f);
+                Cross(w1, 0.55f, new Vector2(0f, -1f), 60f * k, 0.9f);
+                Cross(w1, 0.85f, new Vector2(0f, -1f), 55f * k, 1.7f);
+            }
+
+            // Quartier Nord : des rues de part et d'autre de la route du nord
+            for (int r = 0; r < 3; r++)
+            {
+                float z = total + (30f + 35f * r) * k;
+                Street(new Vector2(nx, z), new Vector2(nx + 90f * k, z + 4f), 2.5f, r * 1.3f, true);
+                Street(new Vector2(nx, z), new Vector2(nx - 120f * k, z - 3f), 2.5f, r * 0.7f + 0.5f, true);
+            }
+
+            // Les Contreforts : une rue qui descend du sud de la ville vers le massif, et deux traverses
+            var c1 = Street(new Vector2(cx, z0), new Vector2(cx + 6f * k, z0 - 140f * k), 3f, 1.9f, true);
+            if (c1 != null)
+            {
+                CoastRoads.SouthRoadsX.Add(cx);   // le métro aérien ne pose pas de pile sur cette rue
+                Street(new Vector2(cx - 30f * k, -45f * k), new Vector2(cx + 40f * k, -46f * k), 2f, 0.3f, false);
+                Street(new Vector2(cx - 30f * k, -112f * k), new Vector2(cx + 38f * k, -115f * k), 2f, 2.6f, false);
+            }
+
+            // Les Hauts de l'Est : sur le plateau, au bout de l'autoroute
+            Street(new Vector2(515f, 125f) * k, new Vector2(500f, 215f) * k, 3f, 0.8f, false);
+            Street(new Vector2(518f, 120f) * k, new Vector2(530f, -70f) * k, 3f, 2.2f, false);
+            Street(new Vector2(445f, 165f) * k, new Vector2(615f, 170f) * k, 2.5f, 1.4f, false);
+            Street(new Vector2(492f, 60f) * k, new Vector2(620f, 60f) * k, 2.5f, 0.2f, false);
+            Street(new Vector2(440f, -10f) * k, new Vector2(620f, -12f) * k, 2.5f, 2.9f, false);
+
+            // Les terrains le long des rues
+            int seed = 17;
+            foreach (var (pts, half) in streets) PlaceAlong(pts, half, new System.Random(seed++));
+            // Les chalets de montagne, le long de la route en lacets et des chemins
+            PlaceChalets(new System.Random(99));
+        }
+
+        /// <summary>Une rue de a vers b (qui ondule un peu), coupée là où il ne faut pas construire (mer, ravin, ville…).</summary>
+        static Vector2[] Street(Vector2 a, Vector2 b, float amp, float phase, bool fromCity)
+        {
+            var raw = Wiggle(a, b, amp, phase);
+            // On garde le plus long morceau continu de points valables
+            int bestS = -1, bestE = -1, s = -1;
+            for (int i = 0; i <= raw.Length; i++)
+            {
+                bool ok = i < raw.Length && (fromCity && i * 4f < 18f || RoadOk(raw[i]));
+                if (ok && s < 0) s = i;
+                if (!ok && s >= 0)
+                {
+                    if (i - s > bestE - bestS) { bestS = s; bestE = i; }
+                    s = -1;
+                }
+            }
+            if (bestS < 0 || (bestE - bestS) * 4f < 30f) return null;
+            var pts = new Vector2[bestE - bestS];
+            System.Array.Copy(raw, bestS, pts, 0, pts.Length);
+            CoastRoads.Roads.Add((pts, StreetHalf));
+            streets.Add((pts, StreetHalf));
+            return pts;
+        }
+
+        /// <summary>Une rue de traverse qui part de la rue « main » à la fraction t, dans la direction dir.</summary>
+        static void Cross(Vector2[] main, float t, Vector2 dir, float len, float phase)
+        {
+            Vector2 a = main[Mathf.Clamp(Mathf.RoundToInt(t * (main.Length - 1)), 0, main.Length - 1)];
+            var pts = Street(a, a + dir * len, 2f, phase, true);
+        }
+
+        static bool RoadOk(Vector2 p)
+        {
+            if (Island.Inland(p.x, p.y) < 62f) return false;              // la Corniche et la plage restent libres
+            if (Island.DistToKeep(p.x, p.y) < 8f) return false;           // ni dans la ville, ni sur l'aérodrome
+            if (Island.RavineDist(p.x, p.y, out _) < Island.RavineHalf + 8f) return false;
+            if (Island.Mountain(p.x, p.y) > 32f) return false;            // trop raide pour un quartier
+            return true;
+        }
+
+        static Vector2[] Wiggle(Vector2 a, Vector2 b, float amp, float phase)
+        {
+            float len = (b - a).magnitude;
+            int count = Mathf.Max(2, Mathf.CeilToInt(len / 4f));
+            Vector2 dir = (b - a) / Mathf.Max(0.01f, len), side = new Vector2(dir.y, -dir.x);
+            var pts = new Vector2[count + 1];
+            for (int i = 0; i <= count; i++)
+            {
+                float t = i / (float)count;
+                float w = Mathf.Sin(t * Mathf.PI) * (amp * Mathf.Sin(t * len / 45f + phase) + amp * 0.5f * Mathf.Sin(t * len / 17f + phase * 2f));
+                pts[i] = Vector2.Lerp(a, b, t) + side * w;
+            }
+            return pts;
+        }
+
+        // ---------------- Terrains ----------------
+
+        static void PlaceAlong(Vector2[] pts, float half, System.Random rnd)
+        {
+            var cum = new float[pts.Length];
+            for (int i = 1; i < pts.Length; i++) cum[i] = cum[i - 1] + (pts[i] - pts[i - 1]).magnitude;
+            float len = cum[pts.Length - 1];
+            foreach (float o in new[] { -1f, 1f })
+            {
+                float s = 9f + (float)rnd.NextDouble() * 4f;
+                while (s < len - 6f)
+                {
+                    int i = 1;
+                    while (i < pts.Length - 1 && cum[i] < s) i++;
+                    float u = Mathf.InverseLerp(cum[i - 1], cum[i], s);
+                    Vector2 p = Vector2.Lerp(pts[i - 1], pts[i], u);
+                    Vector2 dir = (pts[i] - pts[i - 1]).normalized, side = new Vector2(dir.y, -dir.x) * o;
+                    float dist = CityDist(p);
+                    var lot = new Lot();
+                    float step;
+                    double r = rnd.NextDouble();
+                    if (dist < 110f)
+                    {
+                        lot.kind = Kind.Immeuble;
+                        lot.w = 12f + (float)rnd.NextDouble() * 5f; lot.d = 10f + (float)rnd.NextDouble() * 4f;
+                        lot.height = Mathf.Round(Mathf.Lerp(27f, 12f, dist / 110f) + (float)rnd.NextDouble() * 4f);
+                        step = lot.w + 3f;
+                    }
+                    else if (dist < 220f)
+                    {
+                        if (r < 0.45)
+                        {
+                            lot.kind = Kind.Immeuble;
+                            lot.w = 10f + (float)rnd.NextDouble() * 3f; lot.d = 9f + (float)rnd.NextDouble() * 2f;
+                            lot.height = 8f + (float)rnd.NextDouble() * 4f;
+                        }
+                        else { lot.kind = Kind.Pavillon; lot.w = 7f; lot.d = 6f; }
+                        step = 16f;
+                    }
+                    else if (dist < 350f)
+                    {
+                        lot.kind = r < 0.2 ? Kind.Villa : Kind.Pavillon;
+                        lot.w = lot.kind == Kind.Villa ? 11f : 7f; lot.d = lot.kind == Kind.Villa ? 8f : 6f;
+                        step = lot.kind == Kind.Villa ? 26f : 18f;
+                        if (rnd.NextDouble() < 0.15) { s += step; continue; }
+                    }
+                    else
+                    {
+                        lot.kind = Kind.Villa; lot.w = 11f; lot.d = 8f;
+                        step = 34f;
+                        if (rnd.NextDouble() < 0.4) { s += step; continue; }
+                    }
+                    float back = half + 2.6f + (lot.kind == Kind.Immeuble ? 0.5f : 2.5f);   // trottoir ou jardin devant
+                    lot.c = p + side * (back + lot.d / 2f);
+                    lot.yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg;          // l'avant regarde la rue
+                    if (LotOk(lot, pts)) Lots.Add(lot);
+                    s += step;
+                }
+            }
+        }
+
+        static bool LotOk(Lot lot, Vector2[] own)
+        {
+            Vector2 c = lot.c; float r = lot.R;
+            if (Island.Inland(c.x, c.y) < 45f + r) return false;
+            if (Island.DistToKeep(c.x, c.y) < 6f + r) return false;
+            if (Island.RavineDist(c.x, c.y, out _) < Island.RavineHalf + r + 4f) return false;
+            if (CityGrid.AvenueDistance(c.x, c.y) < 6f + r) return false;
+            if (lot.kind != Kind.Chalet && Island.Mountain(c.x, c.y) > 25f) return false;
+            foreach (var (pts, half) in CoastRoads.Roads)
+            {
+                if (pts == own) continue;
+                if (CoastRoads.DistToPolyline(c, pts) < half + r + 1.5f) return false;
+            }
+            if (own != null && CoastRoads.DistToPolyline(c, own) < StreetHalf + r * 0.55f) return false;
+            if (CoastRoads.Viaduct.Length > 1 && CoastRoads.DistToPolyline(c, CoastRoads.Viaduct) < 6.5f + r + 4f) return false;
+            foreach (var p in CoastRoads.Paths) if (CoastRoads.DistToPolyline(c, p) < r + 2f) return false;
+            foreach (var (cc, cr) in CoastRoads.Circles) if ((cc - c).magnitude < cr + r + 2f) return false;
+            if (Occupied(c, r + 1.5f)) return false;
+            CityTerrain.MinMax(c.x - r, c.y - r, c.x + r, c.y + r, out float gMin, out float gMax);
+            if (gMax - gMin > (lot.kind == Kind.Immeuble ? 6f : 4f)) return false;
+            if (gMin < Island.SeaLevel + 1.5f) return false;
+            return true;
+        }
+
+        static void PlaceChalets(System.Random rnd)
+        {
+            var chalets = new List<Vector2>();
+            var routes = new List<Vector2[]>(CoastRoads.Paths);
+            if (CoastRoads.Lacets.Length > 2) routes.Insert(0, CoastRoads.Lacets);
+            foreach (var pts in routes)
+                for (int i = 2; i < pts.Length - 2; i += 2)
+                {
+                    Vector2 p = pts[i];
+                    if (Island.Mountain(p.x, p.y) < 25f) continue;
+                    bool far = true;
+                    foreach (var q in chalets) if ((q - p).sqrMagnitude < 95f * 95f) { far = false; break; }
+                    if (!far || (p - CoastRoads.Belvedere).magnitude < 35f || rnd.NextDouble() < 0.35) continue;
+                    Vector2 dir = (pts[i + 1] - pts[i - 1]).normalized;
+                    Vector2 side = new Vector2(dir.y, -dir.x) * (rnd.NextDouble() < 0.5 ? -1f : 1f);
+                    var lot = new Lot { kind = Kind.Chalet, w = 7f, d = 6f };
+                    lot.c = p + side * 12f;
+                    lot.yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg;
+                    if (!LotOk(lot, pts))
+                    {
+                        lot.c = p - side * 12f; lot.yaw += 180f;
+                        if (!LotOk(lot, pts)) continue;
+                    }
+                    Lots.Add(lot);
+                    chalets.Add(p);
+                }
+        }
+
+        // ---------------- Construction ----------------
+
+        static readonly string[] Walls = { "#FFE3B3", "#CDEBFF", "#FFD0DC", "#D8F5C8", "#F3F0E8", "#E6D8FF", "#FFF1C9", "#D9E4EA" };
+        static readonly string[] Roofs = { "#C2553F", "#3F5E8C", "#5C4B3E", "#3D7A55" };
+        static readonly string[] AptWalls = { "#F2C9A0", "#BFD8E8", "#E8B8C8", "#CFE3B0", "#E9E2D0", "#C8B8E8", "#F0D78C" };
+        static readonly string[] AptGlass = { "#3A6EA5", "#2E8FA3", "#4B4F8C", "#2F5F7F" };
+
+        public static void Build(Transform parent)
+        {
+            var root = new GameObject("Quartiers de l'ile").transform;
+            root.SetParent(parent, false);
+            var rnd = new System.Random(4242);
+            foreach (var lot in Lots)
+            {
+                switch (lot.kind)
+                {
+                    case Kind.Immeuble: Apartment(root, lot, rnd); break;
+                    case Kind.Pavillon:
+                        CoastRoads.House(root, lot.c, lot.yaw, VoxelKit.Hex(Walls[rnd.Next(Walls.Length)]), VoxelKit.Hex(Roofs[rnd.Next(Roofs.Length)]), rnd);
+                        break;
+                    case Kind.Villa: Villa(root, lot, rnd); break;
+                    case Kind.Chalet: Chalet(root, lot, rnd); break;
+                }
+            }
+            StreetLamps(root);
+        }
+
+        static Transform Place(Transform parent, string name, Lot lot, out float up)
+        {
+            float r = lot.R;
+            CityTerrain.MinMax(lot.c.x - r * 0.8f, lot.c.y - r * 0.8f, lot.c.x + r * 0.8f, lot.c.y + r * 0.8f, out float gMin, out float gMax);
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.SetPositionAndRotation(new Vector3(lot.c.x, gMin - 0.3f, lot.c.y), Quaternion.Euler(0f, lot.yaw, 0f));
+            up = gMax - gMin + 0.3f;   // partie enterrée côté haut
+            t.gameObject.isStatic = true;
+            return t;
+        }
+
+        /// <summary>Petit immeuble de quartier : façade à fenêtres, hall vitré, toit avec rebord.</summary>
+        static void Apartment(Transform parent, Lot lot, System.Random rnd)
+        {
+            var t = Place(parent, "Immeuble", lot, out float up);
+            float h = lot.height + up;
+            var mat = VoxelKit.Facade(VoxelKit.Hex(AptWalls[rnd.Next(AptWalls.Length)]), VoxelKit.Hex(AptGlass[rnd.Next(AptGlass.Length)]), rnd.Next(3));
+            var b = VoxelKit.Block("Bloc", t, Vector3.zero, new Vector3(Mathf.Floor(lot.w), h, Mathf.Floor(lot.d)), mat);
+            b.transform.localRotation = Quaternion.identity;
+            b.isStatic = true;
+            Color rim = VoxelKit.Hex("#8E8A84");
+            VoxelKit.Cube("Rebord", t, new Vector3(0f, h + 0.15f, 0f), new Vector3(Mathf.Floor(lot.w) + 0.3f, 0.3f, Mathf.Floor(lot.d) + 0.3f), rim);
+            VoxelKit.Cube("Clim", t, new Vector3(lot.w * 0.2f, h + 0.7f, -lot.d * 0.15f), new Vector3(1.2f, 0.8f, 1.2f), VoxelKit.Hex("#D5D8DE"));
+            // Hall d'entrée vitré et auvent, côté rue (+z)
+            float fz = Mathf.Floor(lot.d) / 2f + 0.03f;
+            VoxelKit.Cube("Hall", t, new Vector3(0f, up + 1.3f, fz), new Vector3(2.4f, 2.6f, 0.06f), VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.8f), false);
+            VoxelKit.Cube("Auvent", t, new Vector3(0f, up + 2.9f, fz + 0.7f), new Vector3(3.4f, 0.15f, 1.4f), VoxelKit.Hex("#3C4250"), false);
+            // Quelques balcons
+            for (float y = up + 4f; y < h - 2f; y += 3f)
+                if (rnd.NextDouble() < 0.6)
+                {
+                    float x = (rnd.NextDouble() < 0.5 ? -1f : 1f) * lot.w * 0.28f;
+                    VoxelKit.Cube("Balcon", t, new Vector3(x, y, fz + 0.5f), new Vector3(2.6f, 0.15f, 1f), VoxelKit.Hex("#E8E8EE"), false);
+                    VoxelKit.Cube("Garde-corps", t, new Vector3(x, y + 0.5f, fz + 0.98f), new Vector3(2.6f, 0.9f, 0.06f), VoxelKit.Glass(VoxelKit.Hex("#BFE6FF"), 0.4f), false);
+                }
+        }
+
+        /// <summary>Villa moderne : cube blanc à toit plat, grande baie vitrée, piscine et palmier derrière.</summary>
+        static void Villa(Transform parent, Lot lot, System.Random rnd)
+        {
+            var t = Place(parent, "Villa", lot, out float up);
+            float w = lot.w, d = lot.d, hh = 3.4f + up;
+            Color white = VoxelKit.Hex(rnd.NextDouble() < 0.6 ? "#F6F4EE" : "#E9DCC8");
+            VoxelKit.Cube("Rez", t, new Vector3(0f, hh / 2f, 0f), new Vector3(w, hh, d), white);
+            VoxelKit.Cube("Etage", t, new Vector3(-w * 0.18f, hh + 1.6f, -0.6f), new Vector3(w * 0.62f, 3.2f, d - 1.2f), white);
+            VoxelKit.Cube("Toit", t, new Vector3(-w * 0.18f, hh + 3.3f, -0.6f), new Vector3(w * 0.62f + 0.5f, 0.25f, d - 0.7f), VoxelKit.Hex("#3C4250"), false);
+            var glass = VoxelKit.Glow(VoxelKit.Hex("#FFE6B0"), 0.6f);
+            VoxelKit.Cube("Baie", t, new Vector3(w * 0.15f, up + 1.5f, d / 2f + 0.03f), new Vector3(w * 0.5f, 2.2f, 0.05f), glass, false);
+            VoxelKit.Cube("Baie haut", t, new Vector3(-w * 0.18f, hh + 1.6f, d / 2f - 0.57f), new Vector3(w * 0.4f, 1.6f, 0.05f), glass, false);
+            VoxelKit.Cube("Porte", t, new Vector3(-w * 0.32f, up + 1.1f, d / 2f + 0.03f), new Vector3(1.1f, 2.2f, 0.06f), VoxelKit.Hex("#5A3E2B"), false);
+            // Piscine derrière la maison
+            VoxelKit.Cube("Margelle", t, new Vector3(0f, up + 0.05f, -d / 2f - 3.2f), new Vector3(w * 0.8f, 0.2f, 5f), VoxelKit.Hex("#E9E2D0"), false);
+            VoxelKit.Cube("Eau", t, new Vector3(0f, up + 0.17f, -d / 2f - 3.2f), new Vector3(w * 0.7f, 0.06f, 4f), VoxelKit.Glow(VoxelKit.Hex("#3FD0F0"), 0.5f), false);
+            Island.Palm(t, t.position + t.rotation * new Vector3(w / 2f + 1.5f, up, -d / 2f - 1f), (float)rnd.NextDouble() * 360f, 5f + (float)rnd.NextDouble() * 2f);
+            // Haie et portail
+            VoxelKit.Cube("Haie", t, new Vector3(w * 0.25f, up + 0.5f, d / 2f + 2.4f), new Vector3(w * 0.45f, 1f, 0.7f), VoxelKit.Hex("#3FAE4E"), false);
+            VoxelKit.Cube("Portail", t, new Vector3(-w * 0.3f, up + 0.6f, d / 2f + 2.4f), new Vector3(2.6f, 1.2f, 0.1f), VoxelKit.Hex("#2E3138"), false);
+        }
+
+        /// <summary>Chalet de montagne : bois, toit très pentu en marches, balcon, cheminée (et neige en altitude).</summary>
+        static void Chalet(Transform parent, Lot lot, System.Random rnd)
+        {
+            var t = Place(parent, "Chalet", lot, out float up);
+            float w = lot.w, d = lot.d, hh = 3.2f + up;
+            Color wood = VoxelKit.Hex(rnd.NextDouble() < 0.5 ? "#9A6440" : "#7E5235"), roof = VoxelKit.Hex("#4A3A30");
+            VoxelKit.Cube("Soubassement", t, new Vector3(0f, (up + 0.8f) / 2f, 0f), new Vector3(w + 0.2f, up + 0.8f, d + 0.2f), VoxelKit.Hex("#8C8A80"));
+            VoxelKit.Cube("Murs", t, new Vector3(0f, hh / 2f + 0.2f, 0f), new Vector3(w, hh - 0.4f, d), wood);
+            bool snowy = t.position.y > Island.SnowLine - 14f;
+            for (int k = 0; k < 6; k++)
+            {
+                var c = VoxelKit.Cube("Toit", t, new Vector3(0f, hh + 0.25f + k * 0.55f, 0f), new Vector3(w + 1.2f - k * 1.25f, 0.55f, d + 1.4f), k == 5 || snowy && k >= 3 ? (snowy ? VoxelKit.Hex("#F4F8FF") : roof) : roof, false);
+                if (w + 1.2f - k * 1.25f < 1f) Object.Destroy(c);
+            }
+            VoxelKit.Cube("Cheminee", t, new Vector3(w * 0.25f, hh + 2.6f, -1f), new Vector3(0.7f, 1.8f, 0.7f), VoxelKit.Hex("#8C8A80"), false);
+            var lit = VoxelKit.Glow(VoxelKit.Hex("#FFD9A0"), 1f);
+            VoxelKit.Cube("Porte", t, new Vector3(-1.6f, up + 1.1f, d / 2f + 0.02f), new Vector3(1f, 2.1f, 0.06f), VoxelKit.Hex("#4A2E1E"), false);
+            VoxelKit.Cube("Fenetre", t, new Vector3(1.4f, up + 1.7f, d / 2f + 0.02f), new Vector3(1.4f, 1f, 0.05f), lit, false);
+            // Balcon en bois à l'étage, sous le pignon
+            VoxelKit.Cube("Balcon", t, new Vector3(0f, hh - 0.1f, d / 2f + 0.6f), new Vector3(w - 1f, 0.15f, 1.2f), wood, false);
+            VoxelKit.Cube("Rambarde", t, new Vector3(0f, hh + 0.4f, d / 2f + 1.15f), new Vector3(w - 1f, 0.8f, 0.1f), VoxelKit.Hex("#6B4A35"), false);
+            // Tas de bois
+            VoxelKit.Cube("Bois", t, new Vector3(w / 2f + 0.6f, up + 0.5f, 0f), new Vector3(0.9f, 1f, 2.4f), VoxelKit.Hex("#A87A4F"), false);
+        }
+
+        /// <summary>Des lampadaires le long des rues des quartiers (un tous les ~32 m, en quinconce).</summary>
+        static void StreetLamps(Transform parent)
+        {
+            var glow = VoxelKit.Glow(VoxelKit.Hex("#FFE6A8"), 2f);
+            Color pole = VoxelKit.Hex("#5A606C");
+            foreach (var (pts, half) in streets)
+            {
+                float acc = 12f; int side = 1;
+                for (int i = 1; i < pts.Length; i++)
+                {
+                    acc += (pts[i] - pts[i - 1]).magnitude;
+                    if (acc < 32f) continue;
+                    acc = 0f; side = -side;
+                    Vector2 dir = (pts[i] - pts[i - 1]).normalized, sd = new Vector2(dir.y, -dir.x) * side;
+                    Vector2 p = pts[i] + sd * (half + 0.9f);
+                    if (Occupied(p, 0.5f)) continue;
+                    float g = CityTerrain.Height(p.x, p.y);
+                    var l = new GameObject("Lampadaire").transform;
+                    l.SetParent(parent, false);
+                    l.SetPositionAndRotation(new Vector3(p.x, g, p.y), Quaternion.LookRotation(new Vector3(-sd.x, 0f, -sd.y)));
+                    VoxelKit.Cube("Mat", l, new Vector3(0f, 2.8f, 0f), new Vector3(0.15f, 5.6f, 0.15f), pole, false);
+                    VoxelKit.Cube("Bras", l, new Vector3(0f, 5.6f, 0.6f), new Vector3(0.1f, 0.1f, 1.2f), pole, false);
+                    VoxelKit.Cube("Lampe", l, new Vector3(0f, 5.5f, 1.1f), new Vector3(0.5f, 0.15f, 0.5f), glow, false);
+                }
+            }
+        }
+    }
+}

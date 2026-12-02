@@ -70,6 +70,17 @@ namespace BlockBurgsters
             }
             for (int i = 0; i < Rays; i++) max = Mathf.Max(max, radius[i]);
             MaxR = max;
+            // Le ravin de l'Est : une gorge nord-sud qui sépare l'aérodrome des Hauts de l'Est (plateau)
+            float k = total / 220f;
+            Vector2[] raw = { new Vector2(348f, -340f), new Vector2(362f, -250f), new Vector2(372f, -165f), new Vector2(384f, -80f),
+                              new Vector2(393f, 0f), new Vector2(398f, 80f), new Vector2(392f, 160f), new Vector2(400f, 240f) };
+            RavineAxis = new Vector2[raw.Length];
+            ravMin = new Vector2(1e9f, 1e9f); ravMax = new Vector2(-1e9f, -1e9f);
+            for (int i = 0; i < raw.Length; i++)
+            {
+                RavineAxis[i] = raw[i] * k;
+                ravMin = Vector2.Min(ravMin, RavineAxis[i]); ravMax = Vector2.Max(ravMax, RavineAxis[i]);
+            }
             Planned = true;
         }
 
@@ -85,6 +96,52 @@ namespace BlockBurgsters
             }
             return far;
         }
+
+        // ---------------- Le ravin de l'Est ----------------
+
+        public static Vector2[] RavineAxis = new Vector2[0];
+        public const float RavineHalf = 34f, RavineDepth = 32f, PlateauUp = 18f;
+        static Vector2 ravMin, ravMax;
+
+        /// <summary>Distance à l'axe du ravin ; east = vrai si l'on est du côté du plateau (à l'est).</summary>
+        public static float RavineDist(float x, float z, out bool east)
+        {
+            float best = float.MaxValue; east = false;
+            for (int i = 0; i < RavineAxis.Length - 1; i++)
+            {
+                Vector2 a = RavineAxis[i], ab = RavineAxis[i + 1] - a, ap = new Vector2(x, z) - a;
+                float u = Mathf.Clamp01(Vector2.Dot(ap, ab) / ab.sqrMagnitude);
+                float d = (a + ab * u - new Vector2(x, z)).magnitude;
+                if (d < best) { best = d; east = ab.x * ap.y - ab.y * ap.x < 0f; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Le relief autour du ravin : les deux bords sont relevés (le plateau des Hauts de l'Est est large à l'est),
+        /// puis la gorge est creusée jusqu'à une rivière, un peu au-dessus de la mer. Rien près de la côte.
+        /// </summary>
+        public static float Gorge(float x, float z, float h)
+        {
+            if (!Planned || RavineAxis.Length < 2) return h;
+            if (x < ravMin.x - 110f || x > ravMax.x + 270f || z < ravMin.y - 270f || z > ravMax.y + 270f) return h;
+            float d = RavineDist(x, z, out bool east);
+            if (d > (east ? 260f : 100f)) return h;
+            float fi = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 110f, Inland(x, z)));
+            if (fi <= 0f) return h;
+            float up = east ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(150f, 260f, d))
+                            : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 100f, d));
+            h += PlateauUp * up * fi;
+            if (d >= RavineHalf) return h;
+            float bottom = Mathf.Max(SeaLevel + 1.6f, h - RavineDepth);
+            float cut = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(7f, RavineHalf, d));
+            return Mathf.Lerp(h, bottom, cut * fi);
+        }
+
+        /// <summary>La gorge est-elle vraiment creusée ici (pour la rivière) ?</summary>
+        public static float RavineStrength(float x, float z) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 110f, Inland(x, z)));
+
+        public const float SnowLine = 84f;
 
         public static float Angle(float x, float z) { float a = Mathf.Atan2(z - C.y, x - C.x); return a < 0f ? a + Mathf.PI * 2f : a; }
 
@@ -109,7 +166,7 @@ namespace BlockBurgsters
             return CoastR(x, z) - Mathf.Sqrt(dx * dx + dz * dz);
         }
 
-        static float DistToKeep(float x, float z)
+        internal static float DistToKeep(float x, float z)
         {
             float best = 9999f;
             foreach (var k in keep)
@@ -154,6 +211,7 @@ namespace BlockBurgsters
             BuildLand(root);
             BuildOcean(root);
             BuildIslets(root);
+            BuildRiver(root);
             root.gameObject.AddComponent<Ocean>();
         }
 
@@ -204,6 +262,24 @@ namespace BlockBurgsters
                     Tri(sandV, sandT, S(a, k + 1), S(a + 1, k + 1), S(a + 1, k));
                 }
             Mesh(root, "Herbe et collines", grassV, grassUV, grassT, VoxelKit.Solid(VoxelKit.Hex("#7DCB6A")));
+            // La neige sur les sommets : une couche blanche, un peu au-dessus de l'herbe, aux bords irréguliers
+            var snowV = new List<Vector3>(); var snowUV = new List<Vector2>(); var snowT = new List<int>();
+            var remap = new Dictionary<int, int>();
+            int Snow(int i)
+            {
+                if (remap.TryGetValue(i, out int j)) return j;
+                j = snowV.Count; snowV.Add(grassV[i] + Vector3.up * 0.12f); snowUV.Add(grassUV[i]); remap[i] = j;
+                return j;
+            }
+            for (int i = 0; i < grassT.Count; i += 3)
+            {
+                Vector3 a = grassV[grassT[i]], b = grassV[grassT[i + 1]], c = grassV[grassT[i + 2]];
+                float y = Mathf.Min(a.y, Mathf.Min(b.y, c.y));
+                float wobble = 3f * Mathf.Sin(a.x * 0.09f) + 2f * Mathf.Sin(a.z * 0.13f + 1f);
+                if (y < SnowLine + wobble) continue;
+                snowT.Add(Snow(grassT[i])); snowT.Add(Snow(grassT[i + 1])); snowT.Add(Snow(grassT[i + 2]));
+            }
+            if (snowT.Count > 0) Mesh(root, "Neige", snowV, snowUV, snowT, VoxelKit.Solid(VoxelKit.Hex("#F4F8FF"), 0.35f));
             Mesh(root, "Plage", sandV, sandUV, sandT, VoxelKit.Solid(VoxelKit.Hex("#F2DA94"), 0.1f));
 
             // Rochers sur les hauteurs, palmiers et parasols sur la plage
@@ -245,6 +321,14 @@ namespace BlockBurgsters
         {
             if (DistToKeep(p.x, p.y) < 6f) return true;
             if (CityGrid.AvenueDistance(p.x, p.y) < 9f) return true;
+            if (Districts.Occupied(p, 2f)) return true;
+            var hw = CoastRoads.Viaduct;
+            for (int k = 0; k < hw.Length - 1; k++)
+            {
+                Vector2 a = hw[k], ab = hw[k + 1] - a;
+                float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.01f, ab.sqrMagnitude));
+                if ((a + ab * u - p).magnitude < 10f) return true;
+            }
             foreach (var pts in CoastRoads.Paths)
                 for (int k = 0; k < pts.Length - 1; k++)
                 {
@@ -307,6 +391,45 @@ namespace BlockBurgsters
             r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return go;
+        }
+
+        /// <summary>La rivière au fond du ravin, jusqu'à la mer des deux côtés.</summary>
+        static void BuildRiver(Transform root)
+        {
+            if (RavineAxis.Length < 2) return;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            var dense = new List<Vector2>();
+            for (int i = 0; i < RavineAxis.Length - 1; i++)
+            {
+                int n = Mathf.CeilToInt((RavineAxis[i + 1] - RavineAxis[i]).magnitude / 3f);
+                for (int s = 0; s < n; s++) dense.Add(Vector2.Lerp(RavineAxis[i], RavineAxis[i + 1], s / (float)n));
+            }
+            dense.Add(RavineAxis[RavineAxis.Length - 1]);
+            const float half = 3.5f;
+            float dist = 0f;
+            bool open = false;
+            for (int i = 0; i < dense.Count; i++)
+            {
+                Vector2 p = dense[i];
+                bool wet = RavineStrength(p.x, p.y) > 0.3f && Inland(p.x, p.y) > 20f;
+                if (!wet) { open = false; continue; }
+                Vector2 dir = (dense[Mathf.Min(dense.Count - 1, i + 1)] - dense[Mathf.Max(0, i - 1)]).normalized;
+                Vector2 side = new Vector2(dir.y, -dir.x) * half;
+                float y = CityTerrain.Height(p.x, p.y) + 0.25f;
+                if (i > 0) dist += (dense[i] - dense[i - 1]).magnitude;
+                v.Add(new Vector3(p.x - side.x, y, p.y - side.y)); uv.Add(new Vector2(0f, dist));
+                v.Add(new Vector3(p.x + side.x, y, p.y + side.y)); uv.Add(new Vector2(1f, dist));
+                if (open) { int b = v.Count - 4; Tri(v, t, b, b + 1, b + 2); Tri(v, t, b + 1, b + 3, b + 2); }
+                open = true;
+            }
+            if (t.Count == 0) return;
+            var go = new GameObject("Riviere du ravin");
+            go.transform.SetParent(root, false);
+            var mesh = new UnityEngine.Mesh { name = "Riviere" };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = VoxelKit.Glass(VoxelKit.Hex("#2FB6D6"), 0.8f);
         }
 
         static void BuildOcean(Transform root)

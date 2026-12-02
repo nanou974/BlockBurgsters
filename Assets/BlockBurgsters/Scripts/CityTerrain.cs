@@ -16,6 +16,7 @@ namespace BlockBurgsters
         public static float Height(float x, float z)
         {
             float h = Raw(x, z) + Island.Mountain(x, z);   // collines de la ville + massif de l'île
+            h = Island.Gorge(x, z, h);                        // le ravin de l'Est et le plateau des Hauts
             if (flatZone.width > 0f)
             {
                 // Zone aplanie (l'aérodrome) : le sol rejoint en douceur une hauteur constante
