@@ -76,7 +76,7 @@ namespace BlockBurgsters
 
             // L'autoroute A1 « la Transcube » : du quartier Ouest, elle contourne la ville par le sud,
             // longe l'aérodrome et franchit le ravin de l'Est sur un grand viaduc pour monter aux Hauts de l'Est.
-            float k = total / 220f;
+            float scale = total / 220f;
             Vector2[] ctrl =
             {
                 new Vector2(-58f, 51f), new Vector2(-62f, 0f), new Vector2(-50f, -45f), new Vector2(-15f, -66f), new Vector2(50f, -72f),
@@ -84,7 +84,7 @@ namespace BlockBurgsters
                 new Vector2(342f, -20f), new Vector2(345f, 15f), new Vector2(360f, 30f), new Vector2(420f, 32f), new Vector2(455f, 45f),
                 new Vector2(480f, 70f), new Vector2(500f, 95f), new Vector2(515f, 125f),
             };
-            for (int i = 0; i < ctrl.Length; i++) ctrl[i] *= k;
+            for (int i = 0; i < ctrl.Length; i++) ctrl[i] *= scale;
             Viaduct = Smooth(ctrl, 2.5f);
 
             // Chemins de terre : du belvédère au sommet, à travers les collines vers le second piton, et jusqu'à la côte sud
