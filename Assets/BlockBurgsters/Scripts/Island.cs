@@ -24,7 +24,7 @@ namespace BlockBurgsters
         static Vector2 peak, peak2;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { SeaLevel = -10f; Planned = false; }
+        static void ResetOnPlay() { SeaLevel = -10f; Planned = false; flatReady = false; Settlements.Clear(); }
 
         /// <summary>Dessine l'île (contour, mer, montagnes) avant que quoi que ce soit ne soit construit.</summary>
         public static void Plan(float total, float amplitude)
@@ -41,6 +41,14 @@ namespace BlockBurgsters
             C = new Vector2(total * 0.75f, -total * 0.55f);
             peak = C + new Vector2(-30f, -70f);
             peak2 = C + new Vector2(230f, -130f);
+            // Les petites villes et les villages (aplanis, et toujours bien à l'intérieur des terres)
+            Settlements.Clear(); flatReady = false;
+            float sk = total / 220f;
+            AddSettlement("Pointe-aux-Blocs", new Vector2(-185f, -385f) * sk, new Vector2(45f, 40f), 55f, true);
+            AddSettlement("Saint-Cube-les-Bains", new Vector2(525f, -215f) * sk, new Vector2(45f, 40f), 55f, true);
+            AddSettlement("Les Cubières", new Vector2(-60f, -250f) * sk, new Vector2(25f, 25f), 35f, false);
+            AddSettlement("Bloc-Plage", new Vector2(90f, -450f) * sk, new Vector2(25f, 25f), 35f, false);
+            AddSettlement("Le Hameau du Ravin", new Vector2(300f, -170f) * sk, new Vector2(25f, 25f), 35f, false);
             // Rayon de la côte dans chaque direction : un ovale découpé, mais toujours 80 m au-delà de la ville
             float max = 0f;
             var need = new float[Rays];
@@ -82,6 +90,19 @@ namespace BlockBurgsters
                 ravMin = Vector2.Min(ravMin, RavineAxis[i]); ravMax = Vector2.Max(ravMax, RavineAxis[i]);
             }
             Planned = true;
+            // Hauteur de chaque ville : la hauteur médiane du terrain d'origine (sans aplanir)
+            for (int i = 0; i < Settlements.Count; i++)
+            {
+                var st = Settlements[i];
+                var hs = new List<float>();
+                for (int a = 0; a <= 4; a++)
+                    for (int b = 0; b <= 4; b++)
+                        hs.Add(CityTerrain.Height(Mathf.Lerp(st.rect.xMin, st.rect.xMax, a / 4f), Mathf.Lerp(st.rect.yMin, st.rect.yMax, b / 4f)));
+                hs.Sort();
+                st.target = Mathf.Max(hs[hs.Count / 2], SeaLevel + 3.5f);
+                Settlements[i] = st;
+            }
+            flatReady = true;
         }
 
         /// <summary>Jusqu'où, dans la direction t, s'étendent la ville et l'aérodrome (vus du centre de l'île).</summary>
@@ -93,8 +114,55 @@ namespace BlockBurgsters
             {
                 Vector2 p = C + d * r;
                 foreach (var k in keep) if (k.Contains(p)) { far = r; break; }
+                foreach (var st in Settlements) if (st.rect.Contains(p)) { far = r; break; }
             }
             return far;
+        }
+
+        // ---------------- Petites villes et villages ----------------
+
+        public struct Settlement
+        {
+            public string name;
+            public Rect rect;
+            public float blend, target;
+            public bool town;
+            public Vector2 Center => rect.center;
+        }
+        public static readonly List<Settlement> Settlements = new List<Settlement>();
+        static bool flatReady;
+
+        static void AddSettlement(string name, Vector2 c, Vector2 half, float blend, bool town)
+        {
+            Settlements.Add(new Settlement { name = name, rect = new Rect(c - half, half * 2f), blend = blend, town = town });
+        }
+
+        /// <summary>Distance au bord de la ville / du village (0 dedans).</summary>
+        public static float SettlementDist(Settlement st, float x, float z)
+        {
+            float dx = Mathf.Max(st.rect.xMin - x, 0f, x - st.rect.xMax), dz = Mathf.Max(st.rect.yMin - z, 0f, z - st.rect.yMax);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Dans une ville ou un village (ou tout près) ?</summary>
+        public static bool InSettlement(float x, float z, float margin)
+        {
+            foreach (var st in Settlements) if (SettlementDist(st, x, z) <= margin) return true;
+            return false;
+        }
+
+        /// <summary>Les villes et villages sont posés sur un terrain aplani, qui rejoint le relief en douceur.</summary>
+        public static float Flatten(float x, float z, float h)
+        {
+            if (!flatReady) return h;
+            foreach (var st in Settlements)
+            {
+                float d = SettlementDist(st, x, z);
+                if (d >= st.blend) continue;
+                float w = 1f - Mathf.SmoothStep(0f, 1f, d / st.blend);
+                h = Mathf.Lerp(h, st.target, w);
+            }
+            return h;
         }
 
         // ---------------- Le ravin de l'Est ----------------
@@ -322,6 +390,7 @@ namespace BlockBurgsters
             if (DistToKeep(p.x, p.y) < 6f) return true;
             if (CityGrid.AvenueDistance(p.x, p.y) < 9f) return true;
             if (Districts.Occupied(p, 2f)) return true;
+            if (InSettlement(p.x, p.y, 6f)) return true;
             var hw = CoastRoads.Viaduct;
             for (int k = 0; k < hw.Length - 1; k++)
             {
