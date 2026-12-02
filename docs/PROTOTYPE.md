@@ -230,3 +230,17 @@ Tout est dans `Assets/BlockBurgsters/` :
 ## Prochaines idées (étape 2)
 
 Ville générée plus grande, police avec étoiles de recherche, argent, cycle jour / nuit avec néons.
+
+## Menu du jeu (Échap / Start)
+
+- Le jeu se met en pause. LB / RB (ou Page préc. / suiv.) changent d'onglet.
+- **Carte** : toute l'île, zoom (molette, gâchettes). Cliquer un point, ou choisir une destination dans la liste (armurerie, garage, planque, hôpital, banque, métro, aéroport, quartiers, villes, mission…), active le **GPS** : itinéraire violet par les routes et les autoroutes, sur la minicarte et la grande carte. Clic droit / X / Suppr efface l'itinéraire. La touche M ouvre directement la carte.
+- **Visée et caméra** : sensibilités séparées souris / manette pour la caméra, la visée et la lunette ; inversion de l'axe vertical ; zone morte ; champ de vision.
+- **Vidéo** : qualité, résolution, plein écran, synchro verticale, limite d'images, échelle de rendu.
+- **Touches** : chaque action se change au clavier et à la manette (on clique la case puis on appuie sur la nouvelle touche).
+- Tout est enregistré sur le PC (PlayerPrefs, clés `bb.`).
+
+## Rues et stationnement
+
+- Rues de la ville de 14 m (deux voies et une file de stationnement de chaque côté), autoroutes de 22 m.
+- Places peintes le long d'environ la moitié des trottoirs, allées des maisons, parking de la marina : des voitures garées apparaissent autour du joueur (130 m) et peuvent être volées.
