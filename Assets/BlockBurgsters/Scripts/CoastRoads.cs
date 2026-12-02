@@ -203,6 +203,8 @@ namespace BlockBurgsters
         {
             if (Island.DistToKeep(e.x, e.y) < 8f) return true;                 // la ville
             if (Island.AirInland(e.x, e.y) > -20f) return true;                 // l'île de l'aéroport (les ponts y arrivent)
+            foreach (var w in Highways.Ways)                                    // le bout d'un pont (Pont du Port)
+                if (!w.ramp && ((w.p[0] - e).magnitude < 10f || (w.p[w.N - 1] - e).magnitude < 10f)) return true;
             foreach (var (c, r) in Circles) if ((e - c).magnitude < r + 3f) return true;
             for (int j = 0; j < Roads.Count; j++)
             {

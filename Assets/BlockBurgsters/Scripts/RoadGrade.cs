@@ -73,7 +73,7 @@ namespace BlockBurgsters
                             {
                                 float dk = Mathf.Lerp(w.d[i], w.d[(i + 1) % w.N], 0.5f);
                                 float gx = CityTerrain.Height(x.x, x.y);
-                                if (dk - gx > 4f) pins.Add((Mathf.Lerp(s[k], s[k + 1], u), gx));   // sous un pont : au niveau du sol
+                                if (dk - gx > 4f) pins.Add((Mathf.Lerp(s[k], s[k + 1], u), Mathf.Min(gx, dk - Highways.Clearance)));   // sous un pont : hauteur libre garantie
                             }
                     }
                 }
@@ -223,6 +223,9 @@ namespace BlockBurgsters
             if (W < 0.001f) return h;
             return Mathf.Lerp(h, WT / W, Mathf.Clamp01(W));
         }
+
+        /// <summary>Le profil calculé de la route r (pour les outils de vérification).</summary>
+        public static float[] ProfileOf(int r) => r >= 0 && r < profiles.Count ? profiles[r] : null;
 
         /// <summary>Hauteur de la chaussée de la route r au point le plus proche de q (pour les outils de vérification).</summary>
         public static float RoadHeight(int r, Vector2 q)

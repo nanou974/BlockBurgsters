@@ -413,6 +413,15 @@ namespace BlockBurgsters
                 if (dist < 1.5f) break;
             }
             if (pts.Count < 6) return;
+            // Une bretelle qui couperait une autre route en chemin (à niveau) : on y renonce
+            float acc = 0f;
+            for (int i = 1; i < pts.Count; i++)
+            {
+                acc += (pts[i] - pts[i - 1]).magnitude;
+                if (us[i] < Taper * 0.5f || CoastRoads.DistToPolyline(pts[i], road) < 12f) continue;
+                foreach (var (op, oh) in CoastRoads.Roads)
+                    if (op != road && CoastRoads.DistToPolyline(pts[i], op) < oh + RampHalf + 1f) return;
+            }
             Vector2 end = ClosestOn(road, pts[pts.Count - 1]);
             pts.Add(end); us.Add(us[us.Count - 1] + (end - pts[pts.Count - 2]).magnitude);
             var r = NewWay("Bretelle " + name, pts.ToArray(), RampHalf, false, false);
@@ -618,7 +627,8 @@ namespace BlockBurgsters
                             if (r > R) continue;
                             int c = cz * gw + cx;
                             // Une route croise ici (sous un pont) : on ne la recouvre pas (bretelles exceptées : elles y descendent)
-                            float open = w.ramp ? 1f : Mathf.SmoothStep(0f, 1f, (clear[c] - 1.5f) / 5f);
+                            bool rampEnd = w.ramp && (q - w.p[w.N - 1]).sqrMagnitude < 18f * 18f;
+                            float open = rampEnd ? 1f : Mathf.SmoothStep(0f, 1f, (clear[c] - 1.5f) / 5f);
                             float wt = (r <= core ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (r - core) / blend)) * wf * Mathf.SmoothStep(0f, 1f, dk / 10f) * open;
                             if (wt > gW[c]) { gW[c] = wt; gT[c] = Mathf.Lerp(w.d[i], w.d[j], u) - 0.15f; }
                         }
