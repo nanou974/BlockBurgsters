@@ -319,6 +319,8 @@ namespace BlockBurgsters
             mini.Apply(false);
         }
 
+        GUIStyle townStyle;
+
         void DrawBigMap()
         {
             GUI.color = new Color(0f, 0f, 0f, 0.8f);
@@ -337,6 +339,21 @@ namespace BlockBurgsters
                 float rr = Wanted.SearchRadius * s;
                 GUI.color = new Color(1f, 0.2f, 0.25f, 0.3f);
                 GUI.DrawTexture(new Rect(c.x - rr, c.y - rr, 2 * rr, 2 * rr), Disc());
+            }
+            // Les noms des villes et des villages
+            if (townStyle == null)
+            {
+                townStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 15, fontStyle = FontStyle.Bold };
+                townStyle.normal.textColor = Color.white;
+            }
+            foreach (var st in Island.Settlements)
+            {
+                Vector2 c = ToMap(new Vector3(st.Center.x, 0f, st.rect.yMax + 14f));
+                townStyle.fontSize = st.town ? 16 : 12;
+                GUI.color = new Color(0f, 0f, 0f, 0.6f);
+                GUI.Label(new Rect(c.x - 119f, c.y - 11f, 240f, 24f), st.name, townStyle);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(c.x - 120f, c.y - 12f, 240f, 24f), st.name, townStyle);
             }
             foreach (var z in ShopZone.All) Blip(ToMap(z.door), ZoneColor(z), ShopIcon(z.kind), 20f);
             Career.CollectBlips(missionBlips);
