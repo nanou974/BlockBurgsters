@@ -270,9 +270,41 @@ namespace BlockBurgsters
         {
             if (!Planned) return h;
             float s = Inland(x, z);
-            if (s >= Beach) return h;
-            if (s > 0f) return Mathf.Lerp(SeaLevel + 0.5f, h, Mathf.SmoothStep(0f, 1f, s / Beach));
-            return Mathf.Max(SeaLevel + 0.5f + s * 0.14f, SeaLevel - 9f);
+            float r = s >= Beach ? h
+                    : s > 0f ? Mathf.Lerp(SeaLevel + 0.5f, h, Mathf.SmoothStep(0f, 1f, s / Beach))
+                    : Mathf.Max(SeaLevel + 0.5f + s * 0.14f, SeaLevel - 9f);
+            float w = PortWeight(x, z);
+            return w > 0f ? Mathf.Lerp(r, PortLevel, w) : r;
+        }
+
+        // ---------------- Le port (au nord, entre le Pont du Port et l'A1) ----------------
+
+        /// <summary>Le port s'étend de PortA0 à PortA1 (angles autour du centre de l'île), jusqu'au quai à QuayOut m en mer.</summary>
+        public const float PortA0 = 69f * Mathf.Deg2Rad, PortA1 = 82f * Mathf.Deg2Rad, QuayOut = 40f, PortInner = 15f;
+        const float PortBlendA = 2f * Mathf.Deg2Rad, PortBlendIn = 28f;
+        public static float PortLevel => SeaLevel + 5f;
+
+        /// <summary>1 sur les quais du port, 0 ailleurs (avec un fondu vers l'intérieur et sur les côtés).</summary>
+        public static float PortWeight(float x, float z)
+        {
+            if (!Planned) return 0f;
+            float a = Angle(x, z);
+            if (a < PortA0 - PortBlendA || a > PortA1 + PortBlendA) return 0f;
+            float s = Inland(x, z);
+            if (s < -QuayOut || s > PortInner + PortBlendIn) return 0f;
+            float wa = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PortA0 - PortBlendA, PortA0, a))
+                     * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PortA1 + PortBlendA, PortA1, a));
+            float wi = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PortInner, PortInner + PortBlendIn, s));
+            return wa * wi;
+        }
+
+        /// <summary>Sur les quais (là où on peut poser des conteneurs) ?</summary>
+        public static bool InPort(float x, float z, float margin = 0f)
+        {
+            if (!Planned) return false;
+            float a = Angle(x, z), s = Inland(x, z), r = Mathf.Max(1f, CoastR(x, z));
+            float m = margin / r;
+            return a > PortA0 + m && a < PortA1 - m && s > -QuayOut + margin && s < PortInner - margin;
         }
 
         // ---------------- L'île de l'aéroport ----------------
@@ -483,6 +515,7 @@ namespace BlockBurgsters
         /// <summary>Près d'une route ou d'un bâtiment (pour ne pas planter un palmier au milieu) ?</summary>
         static bool NearRoad(Vector2 p)
         {
+            if (PortWeight(p.x, p.y) > 0f) return true;
             if (DistToKeep(p.x, p.y) < 6f) return true;
             if (CityGrid.AvenueDistance(p.x, p.y) < 9f) return true;
             if (Districts.Occupied(p, 2f)) return true;

@@ -126,7 +126,7 @@ namespace BlockBurgsters
 
         static Font font;
 
-        static void Label(Transform parent, Vector3 pos, string text, Color color, float size, float yaw)
+        internal static void Label(Transform parent, Vector3 pos, string text, Color color, float size, float yaw)
         {
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var go = new GameObject("Texte");

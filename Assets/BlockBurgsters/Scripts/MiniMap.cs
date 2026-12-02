@@ -81,6 +81,7 @@ namespace BlockBurgsters
                         else if (rd < Island.RavineHalf) c = Color.Lerp(c, VoxelKit.Hex("#5E6B4A"), 0.55f * str * (1f - rd / Island.RavineHalf));
                     }
                 }
+                if (Island.InPort(wx, wz)) c = Concrete;   // les quais du port
                 c.a = 1f;
                 px[y * W + x] = c;
             }
@@ -369,6 +370,17 @@ namespace BlockBurgsters
                 GUI.color = Color.white;
                 GUI.Label(new Rect(c.x - 120f, c.y - 12f, 240f, 24f), st.name, townStyle);
             }
+            // Les noms des quartiers (en italique, plus discrets)
+            townStyle.fontSize = 12; townStyle.fontStyle = FontStyle.BoldAndItalic;
+            foreach (var (name, at) in Districts.Labels)
+            {
+                Vector2 c = ToMap(new Vector3(at.x, 0f, at.y));
+                GUI.color = new Color(0f, 0f, 0f, 0.6f);
+                GUI.Label(new Rect(c.x - 119f, c.y - 11f, 240f, 24f), name, townStyle);
+                GUI.color = new Color(1f, 0.93f, 0.7f);
+                GUI.Label(new Rect(c.x - 120f, c.y - 12f, 240f, 24f), name, townStyle);
+            }
+            GUI.color = Color.white; townStyle.fontStyle = FontStyle.Bold;
             foreach (var z in ShopZone.All) Blip(ToMap(z.door), ZoneColor(z), ShopIcon(z.kind), 20f);
             Career.CollectBlips(missionBlips);
             foreach (var b in missionBlips) Blip(ToMap(b.pos), b.color, b.letter, 20f * b.size + MissionPulse(b));
