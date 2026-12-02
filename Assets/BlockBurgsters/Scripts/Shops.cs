@@ -435,6 +435,8 @@ namespace BlockBurgsters
             "horsbord" => "Requin (hors-bord)",
             "jetski" => "Ricochet (scooter des mers)",
             "yacht" => "Le Magnat (yacht)",
+            "helico" => "Libellule (hélicoptère)",
+            "avion" => "Albatros (avion)",
             _ => "Fulmina (sportive)",
         };
 
@@ -458,6 +460,8 @@ namespace BlockBurgsters
                 case "horsbord": return CarFactory.CreateSpeedboat(pos, yaw, paint);
                 case "jetski": return CarFactory.CreateJetski(pos, yaw, paint);
                 case "yacht": return CarFactory.CreateYacht(pos, yaw);
+                case "helico": return CarFactory.CreateHeli(pos, yaw, paint);
+                case "avion": return CarFactory.CreatePlane(pos, yaw);
                 default: return CarFactory.CreateSportsCar(pos, yaw, paint);
             }
         }

@@ -13,7 +13,7 @@ namespace BlockBurgsters
     public static class BBInput
     {
         /// <summary>Téléphone ouvert (ou tout juste refermé) : les commandes de jeu sont coupées.</summary>
-        public static bool Blocked => Phone.BlocksInput;
+        public static bool Blocked => Phone.BlocksInput || GameMenu.BlocksInput;
 
         /// <summary>Téléphone : touche P, ou croix droite de la manette.</summary>
         public static bool PhonePressed
@@ -23,7 +23,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && k.pKey.wasPressedThisFrame) || (gp != null && gp.dpad.right.wasPressedThisFrame);
+                return Bindings.Down(Act.Phone);
 #else
                 return Input.GetKeyDown(KeyCode.P);
 #endif
@@ -52,7 +52,7 @@ namespace BlockBurgsters
                 if (g != null)
                 {
                     Vector2 stick = g.leftStick.ReadValue();
-                    if (stick.magnitude > 0.15f) { x += stick.x; y += stick.y; } // petite zone morte
+                    if (stick.magnitude > GameSettings.PadDeadzone) { x += stick.x; y += stick.y; } // petite zone morte (réglable)
                 }
                 x = Mathf.Clamp(x, -1f, 1f); y = Mathf.Clamp(y, -1f, 1f);
 #else
@@ -74,7 +74,7 @@ namespace BlockBurgsters
                 var g = Gamepad.current;
                 if (g == null) return Vector2.zero;
                 Vector2 v = g.rightStick.ReadValue();
-                if (v.magnitude < 0.15f) return Vector2.zero;
+                if (v.magnitude < GameSettings.PadDeadzone) return Vector2.zero;
                 return v * 55f * Time.deltaTime;
 #else
                 return Vector2.zero;
@@ -157,7 +157,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed)) || (gp != null && (gp.leftStickButton.isPressed || gp.buttonEast.isPressed));
+                return Bindings.Held(Act.Run) || (gp != null && gp.buttonEast.isPressed);
 #else
                 return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 #endif
@@ -172,7 +172,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && k.spaceKey.wasPressedThisFrame) || (gp != null && (gp.buttonSouth.wasPressedThisFrame));
+                return Bindings.Down(Act.Jump);
 #else
                 return Input.GetKeyDown(KeyCode.Space);
 #endif
@@ -188,7 +188,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && k.spaceKey.isPressed) || (gp != null && (gp.buttonSouth.isPressed || gp.rightShoulder.isPressed));
+                return Bindings.Held(Act.Brake) || (gp != null && gp.rightShoulder.isPressed);
 #else
                 return Input.GetKey(KeyCode.Space);
 #endif
@@ -204,7 +204,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && (k.eKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame)) || (gp != null && (gp.buttonNorth.wasPressedThisFrame));
+                return Bindings.Down(Act.Interact) || (k != null && k.fKey.wasPressedThisFrame && Bindings.Key[Act.Interact] == "e");
 #else
                 return Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F);
 #endif
@@ -220,8 +220,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current;
                 var gp = Gamepad.current;
-                return (gp != null && gp.buttonWest.wasPressedThisFrame)
-                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.leftButton.wasPressedThisFrame);
+                return Bindings.Down(Act.Punch);
 #else
                 return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButtonDown(0);
 #endif
@@ -237,8 +236,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current;
                 var gp = Gamepad.current;
-                return (gp != null && gp.rightTrigger.wasPressedThisFrame)
-                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.rightButton.wasPressedThisFrame);
+                return Bindings.Down(Act.Kick);
 #else
                 return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButtonDown(1);
 #endif
@@ -253,7 +251,7 @@ namespace BlockBurgsters
                 if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current; var gp = Gamepad.current;
-                return (k != null && k.tabKey.isPressed) || (gp != null && gp.leftShoulder.isPressed);
+                return Bindings.Held(Act.Wheel);
 #else
                 return Input.GetKey(KeyCode.Tab);
 #endif
@@ -271,7 +269,7 @@ namespace BlockBurgsters
                 if (Blocked) return false;
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current; var gp = Gamepad.current;
-                return (k != null && (k.leftCtrlKey.isPressed || k.cKey.isPressed)) || (gp != null && gp.rightShoulder.isPressed);
+                return Bindings.Held(Act.Dive) || (k != null && k.cKey.isPressed);
 #else
                 return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.C);
 #endif
@@ -439,8 +437,7 @@ namespace BlockBurgsters
                 if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current; var gp = Gamepad.current;
-                return (gp != null && gp.leftTrigger.ReadValue() > 0.3f)
-                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.rightButton.isPressed);
+                return Bindings.Held(Act.Aim) || (gp != null && Bindings.Pad[Act.Aim] == "leftTrigger" && gp.leftTrigger.ReadValue() > 0.3f);
 #else
                 return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButton(1);
 #endif
@@ -455,8 +452,7 @@ namespace BlockBurgsters
                 if (Blocked) return default;
 #if ENABLE_INPUT_SYSTEM
                 var m = Mouse.current; var gp = Gamepad.current;
-                return (gp != null && gp.rightTrigger.ReadValue() > 0.3f)
-                    || (m != null && Cursor.lockState == CursorLockMode.Locked && m.leftButton.isPressed);
+                return Bindings.Held(Act.Fire) || (gp != null && Bindings.Pad[Act.Fire] == "rightTrigger" && gp.rightTrigger.ReadValue() > 0.3f);
 #else
                 return Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButton(0);
 #endif
@@ -491,6 +487,81 @@ namespace BlockBurgsters
                 if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) return -1;
                 if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)) return 1;
                 return 0;
+#endif
+            }
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        static float menuStickX;
+#endif
+        /// <summary>-1 : gauche (diminuer), +1 : droite (augmenter) — flèches, croix, stick gauche.</summary>
+        public static int MenuSide
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                int v = 0;
+                if (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) v = -1;
+                if (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) v = 1;
+                if (gp != null)
+                {
+                    if (gp.dpad.left.wasPressedThisFrame) v = -1;
+                    if (gp.dpad.right.wasPressedThisFrame) v = 1;
+                    float x = gp.leftStick.ReadValue().x;
+                    if (x > 0.6f && menuStickX <= 0.6f) v = 1;
+                    if (x < -0.6f && menuStickX >= -0.6f) v = -1;
+                    menuStickX = x;
+                }
+                return v;
+#else
+                if (Input.GetKeyDown(KeyCode.LeftArrow)) return -1;
+                if (Input.GetKeyDown(KeyCode.RightArrow)) return 1;
+                return 0;
+#endif
+            }
+        }
+
+        /// <summary>Onglet précédent / suivant : LB / RB, ou Page préc. / Page suiv.</summary>
+        public static int MenuTab
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                if ((k != null && k.pageUpKey.wasPressedThisFrame) || (gp != null && gp.leftShoulder.wasPressedThisFrame)) return -1;
+                if ((k != null && k.pageDownKey.wasPressedThisFrame) || (gp != null && gp.rightShoulder.wasPressedThisFrame)) return 1;
+#endif
+                return 0;
+            }
+        }
+
+        /// <summary>Le stick gauche de la manette (pour déplacer le curseur sur la carte).</summary>
+        public static Vector2 MenuStick
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var gp = Gamepad.current;
+                if (gp == null) return Vector2.zero;
+                Vector2 v = gp.leftStick.ReadValue();
+                return v.magnitude < 0.2f ? Vector2.zero : v;
+#else
+                return Vector2.zero;
+#endif
+            }
+        }
+
+        /// <summary>Le bouton X de la manette (ou Suppr) : effacer l'itinéraire.</summary>
+        public static bool MenuClear
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                return (k != null && (k.deleteKey.wasPressedThisFrame)) || (gp != null && gp.buttonWest.wasPressedThisFrame);
+#else
+                return Input.GetKeyDown(KeyCode.Delete);
 #endif
             }
         }
@@ -534,7 +605,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var g = Gamepad.current;
-                return (k != null && k.kKey.isPressed) || (g != null && g.rightStickButton.isPressed);
+                return Bindings.Held(Act.Horn);
 #else
                 return Input.GetKey(KeyCode.K);
 #endif
@@ -550,9 +621,23 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && k.rKey.wasPressedThisFrame) || (gp != null && (gp.buttonWest.wasPressedThisFrame));
+                return Bindings.Down(Act.Reset);
 #else
                 return Input.GetKeyDown(KeyCode.R);
+#endif
+            }
+        }
+
+        /// <summary>Ouvrir / fermer le menu : Échap, ou Start / Options à la manette.</summary>
+        public static bool MenuPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                return (k != null && k.escapeKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame);
+#else
+                return Input.GetKeyDown(KeyCode.Escape);
 #endif
             }
         }
@@ -620,7 +705,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && k.mKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame);
+                return Bindings.Down(Act.Map);
 #else
                 return Input.GetKeyDown(KeyCode.M);
 #endif
@@ -634,7 +719,7 @@ namespace BlockBurgsters
 #if ENABLE_INPUT_SYSTEM
                 var k = Keyboard.current;
                 var gp = Gamepad.current;
-                return (k != null && k.hKey.wasPressedThisFrame) || (gp != null && (gp.selectButton.wasPressedThisFrame));
+                return Bindings.Down(Act.Help);
 #else
                 return Input.GetKeyDown(KeyCode.H);
 #endif

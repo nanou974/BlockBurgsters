@@ -158,7 +158,7 @@ namespace BlockBurgsters
             var car = pc.CurrentCar;
             Vector3 p = car != null ? car.transform.position : pc.transform.position;
             float yaw = (car != null ? car.transform : pc.transform).eulerAngles.y;
-            string model = car != null && !car.IsAircraft && car.modelId != null ? car.modelId : "";
+            string model = car != null && car.modelId != null ? car.modelId : "";   // (hélico, avion, bateau compris : on les retrouve à la reprise)
             string paint = car != null ? ColorUtility.ToHtmlStringRGB(car.paint) : "";
             PlayerPrefs.SetString(Key + HeroKey(Career.Current), string.Format(Inv, "{0};{1};{2};{3};{4};{5}", p.x, p.y, p.z, yaw, model, paint));
             if (Career.I != null && Career.I.TryLastPos(Career.Current == CharacterFactory.Hero.Victor ? CharacterFactory.Hero.Dylan : CharacterFactory.Hero.Victor, out var other, out var oh))

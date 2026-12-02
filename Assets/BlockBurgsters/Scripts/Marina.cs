@@ -36,7 +36,7 @@ namespace BlockBurgsters
             var acc = new List<Vector2>();
             for (int k = 0; k <= 12; k++) acc.Add(At(Mathf.Lerp(-54f, -PierIn - 2f, k / 12f), -9f));
             access = acc.ToArray();
-            CoastRoads.Roads.Add((access, 4f));
+            CoastRoads.Roads.Add((access, 5f));
             CoastRoads.Circles.Add((access[access.Length - 1], 9f));   // le parking au pied de la jetée
             Districts.Labels.Add(("Marina", At(40f, 0f)));
             planned = true;
@@ -104,6 +104,8 @@ namespace BlockBurgsters
                 VoxelKit.Cube("Feu", t, new Vector3(b.x, sea + 1.15f, b.y), new Vector3(0.3f, 0.3f, 0.3f), VoxelKit.Glow(VoxelKit.Hex(sd < 0 ? "#FF3B30" : "#3BFF6A"), 3f), false);
             }
             Capitainerie(t, yaw);
+            // Le parking au pied de la jetée
+            ParkedCars.Lot(access[access.Length - 1], 9f, (access[access.Length - 2] - access[access.Length - 1]).normalized, 61);
         }
 
         static void Plank(Transform t, Vector2 c, float yaw, Vector3 size, float top, Color col)

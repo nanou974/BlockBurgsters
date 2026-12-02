@@ -22,12 +22,13 @@ namespace BlockBurgsters
             public float w, d;      // largeur (x local), profondeur (z local)
             public float height;    // hauteur des immeubles (m)
             public Kind kind;
+            public Vector2[] own;   // la rue devant le terrain
             public float R => 0.5f * Mathf.Sqrt(w * w + d * d);
         }
 
         public static readonly List<Lot> Lots = new List<Lot>();
         static readonly List<(Vector2[] pts, float half)> streets = new List<(Vector2[], float)>();
-        const float StreetHalf = 4f;
+        public const float StreetHalf = 5.5f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOnPlay() { Lots.Clear(); streets.Clear(); Routes.Clear(); rich.Clear(); industry.Clear(); Labels.Clear(); }
@@ -43,6 +44,49 @@ namespace BlockBurgsters
             foreach (var l in Lots)
                 if ((l.c - p).sqrMagnitude < (l.R + pad) * (l.R + pad)) return true;
             return false;
+        }
+
+        /// <summary>Une route a changé de tracé (raccourcie ou prolongée) : on suit partout.</summary>
+        public static void Replace(Vector2[] old, Vector2[] neu)
+        {
+            for (int i = 0; i < streets.Count; i++) if (streets[i].pts == old) streets[i] = (neu, streets[i].half);
+            for (int i = 0; i < settleStreets.Count; i++) if (settleStreets[i].pts == old) settleStreets[i] = (neu, settleStreets[i].st);
+            for (int i = 0; i < rich.Count; i++) if (rich[i] == old) rich[i] = neu;
+            for (int i = 0; i < industry.Count; i++) if (industry[i] == old) industry[i] = neu;
+            for (int i = 0; i < Routes.Count; i++) if (Routes[i] == old) Routes[i] = neu;
+            for (int i = 0; i < Lots.Count; i++) if (Lots[i].own == old) { var l = Lots[i]; l.own = neu; Lots[i] = l; }
+            if (Contreforts == old) Contreforts = neu;
+            if (PlateauSouth == old) PlateauSouth = neu;
+            if (Cubieres == old) Cubieres = neu;
+            if (AccessBlocPlage == old) AccessBlocPlage = neu;
+            if (AccessSaintCube == old) AccessSaintCube = neu;
+        }
+
+        /// <summary>
+        /// Dernier passage, une fois toutes les routes tracées et raccordées : on retire tout terrain dont la maison,
+        /// le jardin, la haie ou la boîte aux lettres empiéterait sur une chaussée, un rond-point ou une autoroute.
+        /// </summary>
+        public static void PruneLots()
+        {
+            for (int i = Lots.Count - 1; i >= 0; i--)
+            {
+                var lot = Lots[i];
+                if (lot.kind == Kind.Place) continue;
+                // Tout ce qui dépasse devant la maison (haie, boîte aux lettres) : jusqu'à d/2 + 3 m vers la rue
+                float reach = Mathf.Max(lot.R, lot.d / 2f + 3f);
+                bool bad = Highways.Near(lot.c, reach + 2f);
+                foreach (var (pts, half) in CoastRoads.Roads)
+                {
+                    if (bad) break;
+                    float d = CoastRoads.DistToPolyline(lot.c, pts);
+                    // sa propre rue : elle passe devant, à bonne distance (le terrain a été placé pour)
+                    if (pts == lot.own) bad = d < half + lot.d / 2f + 1.5f;
+                    else bad = d < half + reach + 0.8f;
+                }
+                foreach (var (cc, cr) in CoastRoads.Circles) if (!bad && (cc - lot.c).magnitude < cr + reach + 1f) bad = true;
+                foreach (var (cc, cr) in CoastRoads.Junctions) if (!bad && (cc - lot.c).magnitude < cr + reach + 1f) bad = true;
+                if (bad) Lots.RemoveAt(i);
+            }
         }
 
         /// <summary>Distance au centre-ville (au carré de la ville).</summary>
@@ -137,7 +181,7 @@ namespace BlockBurgsters
             int seed = 17;
             // Les terrains le long des rues
             // Le quartier riche et la zone industrielle d'abord (ils ont leurs propres bâtiments)
-            foreach (var pts in rich) PlaceSpecial(pts, pts == CoastRoads.Lacets ? 3.8f : StreetHalf, new System.Random(seed++), false);
+            foreach (var pts in rich) PlaceSpecial(pts, pts == CoastRoads.Lacets ? CoastRoads.LacetsHalf : StreetHalf, new System.Random(seed++), false);
             foreach (var pts in industry) PlaceSpecial(pts, StreetHalf, new System.Random(seed++), true);
             foreach (var (pts, half) in streets)
             {
@@ -307,7 +351,7 @@ namespace BlockBurgsters
                     else { lot.kind = Kind.Entrepot; lot.w = 24f + (float)rnd.NextDouble() * 8f; lot.d = 18f; lot.height = 8f + (float)rnd.NextDouble() * 4f; }
                     lot.c = p + side * (half + 2f + lot.d / 2f);
                     lot.yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg;
-                    if (LotOk(lot, pts)) { Lots.Add(lot); s += lot.w + (industrial ? 6f : 10f); }
+                    if (LotOk(lot, pts)) { lot.own = pts; Lots.Add(lot); s += lot.w + (industrial ? 6f : 10f); }
                     else s += 6f;
                 }
             }
@@ -367,7 +411,7 @@ namespace BlockBurgsters
                     float back = half + 2.6f + (lot.kind == Kind.Immeuble ? 0.5f : 2.5f);   // trottoir ou jardin devant
                     lot.c = p + side * (back + lot.d / 2f);
                     lot.yaw = Mathf.Atan2(-side.x, -side.y) * Mathf.Rad2Deg;          // l'avant regarde la rue
-                    if (LotOk(lot, pts)) Lots.Add(lot);
+                    if (LotOk(lot, pts)) { lot.own = pts; Lots.Add(lot); }
                     s += step;
                 }
             }
@@ -420,6 +464,7 @@ namespace BlockBurgsters
                         lot.c = p - side * 12f; lot.yaw += 180f;
                         if (!LotOk(lot, pts)) continue;
                     }
+                    lot.own = pts;
                     Lots.Add(lot);
                     chalets.Add(p);
                 }
@@ -512,6 +557,7 @@ namespace BlockBurgsters
             VoxelKit.Cube("Margelle", t, new Vector3(0f, up + 0.05f, -d / 2f - 3.2f), new Vector3(w * 0.8f, 0.2f, 5f), VoxelKit.Hex("#E9E2D0"), false);
             VoxelKit.Cube("Eau", t, new Vector3(0f, up + 0.17f, -d / 2f - 3.2f), new Vector3(w * 0.7f, 0.06f, 4f), VoxelKit.Glow(VoxelKit.Hex("#3FD0F0"), 0.5f), false);
             Island.Palm(t, t.position + t.rotation * new Vector3(w / 2f + 1.5f, up, -d / 2f - 1f), (float)rnd.NextDouble() * 360f, 5f + (float)rnd.NextDouble() * 2f);
+            Car(parent, t, new Vector3(w / 2f + 2f, 0f, d / 2f - 0.5f), lot.yaw, rnd);
             // Haie et portail
             VoxelKit.Cube("Haie", t, new Vector3(w * 0.25f, up + 0.5f, d / 2f + 2.4f), new Vector3(w * 0.45f, 1f, 0.7f), VoxelKit.Hex("#3FAE4E"), false);
             VoxelKit.Cube("Portail", t, new Vector3(-w * 0.3f, up + 0.6f, d / 2f + 2.4f), new Vector3(2.6f, 1.2f, 0.1f), VoxelKit.Hex("#2E3138"), false);
@@ -539,6 +585,7 @@ namespace BlockBurgsters
             VoxelKit.Cube("Baie haut", t, new Vector3(-2.5f, b + 5.4f, 1.73f), new Vector3(6f, 2f, 0.05f), glass, false);
             VoxelKit.Cube("Garage", t, new Vector3(4.8f, b + 1.4f, 3.03f), new Vector3(4f, 2.6f, 0.06f), VoxelKit.Hex("#5A606C"), false);
             VoxelKit.Cube("Allee", t, new Vector3(4.8f, b + 0.07f, 7f), new Vector3(4f, 0.1f, 8f), VoxelKit.Hex("#C9C4BA"), false);
+            Car(parent, t, new Vector3(4.8f, 0f, 6.6f), lot.yaw, rnd, true);
             // La piscine derrière, avec sa margelle et deux transats
             VoxelKit.Cube("Margelle", t, new Vector3(0f, b + 0.08f, -8f), new Vector3(14f, 0.16f, 5.4f), VoxelKit.Hex("#EFE8D8"), false);
             VoxelKit.Cube("Eau", t, new Vector3(0f, b + 0.18f, -8f), new Vector3(12.5f, 0.06f, 4f), VoxelKit.Glow(VoxelKit.Hex("#3FD0F0"), 0.5f), false);
@@ -631,8 +678,16 @@ namespace BlockBurgsters
             // Balcon en bois à l'étage, sous le pignon
             VoxelKit.Cube("Balcon", t, new Vector3(0f, hh - 0.1f, d / 2f + 0.6f), new Vector3(w - 1f, 0.15f, 1.2f), wood, false);
             VoxelKit.Cube("Rambarde", t, new Vector3(0f, hh + 0.4f, d / 2f + 1.15f), new Vector3(w - 1f, 0.8f, 0.1f), VoxelKit.Hex("#6B4A35"), false);
+            Car(parent, t, new Vector3(-w / 2f - 2.2f, 0f, 0.5f), lot.yaw, rnd);
             // Tas de bois
             VoxelKit.Cube("Bois", t, new Vector3(w / 2f + 0.6f, up + 0.5f, 0f), new Vector3(0.9f, 1f, 2.4f), VoxelKit.Hex("#A87A4F"), false);
+        }
+
+        /// <summary>Une voiture garée (parfois) à cet endroit du terrain (repère local de la maison).</summary>
+        static void Car(Transform parent, Transform house, Vector3 local, float yaw, System.Random rnd, bool rich = false)
+        {
+            Vector3 p = house.TransformPoint(local);
+            ParkedCars.Driveway(parent, new Vector2(p.x, p.z), yaw, rnd, rich);
         }
 
         /// <summary>La place : dalles claires, fontaine, bancs, et la mairie (ou la chapelle, au village) avec son horloge.</summary>

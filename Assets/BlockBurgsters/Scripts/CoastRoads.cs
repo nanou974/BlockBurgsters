@@ -13,7 +13,8 @@ namespace BlockBurgsters
     /// </summary>
     public static class CoastRoads
     {
-        public const float Half = 4.5f;      // demi-largeur de la chaussée
+        public const float Half = 6f;        // demi-largeur de la chaussée
+        public const float ImpasseHalf = 4.5f, LacetsHalf = 4.8f;
         const float Lift = 0.06f;            // au-dessus de l'herbe
         /// <summary>Tous les tracés (pour la carte) : (points, demi-largeur).</summary>
         public static readonly List<(Vector2[] pts, float half)> Roads = new List<(Vector2[], float)>();
@@ -54,8 +55,8 @@ namespace BlockBurgsters
             Vector2 b1 = Along(westRoad, 0.78f);
             var imp1 = Wiggle(b1, b1 + new Vector2(-8f, 58f), 3f, 2.1f);
             var imp2 = Wiggle(b1, b1 + new Vector2(-6f, -50f), 3f, 0.4f);
-            Roads.Add((imp1, 3.5f)); Circles.Add((imp1[imp1.Length - 1], 8f));
-            Roads.Add((imp2, 3.5f)); Circles.Add((imp2[imp2.Length - 1], 8f));
+            Roads.Add((imp1, ImpasseHalf)); Circles.Add((imp1[imp1.Length - 1], 9.5f));
+            Roads.Add((imp2, ImpasseHalf)); Circles.Add((imp2[imp2.Length - 1], 9.5f));
 
             // La route en lacets : du sud de la ville, elle grimpe vers le Piton des Blocs jusqu'au belvédère
             float sx = CityGrid.X[Mathf.Min(2, n)];
@@ -71,7 +72,7 @@ namespace BlockBurgsters
                 lac.Add(Vector2.Lerp(start, end, t) + side * swing);
             }
             Lacets = lac.ToArray();
-            Roads.Add((Lacets, 3.8f));
+            Roads.Add((Lacets, LacetsHalf));
             Belvedere = end;
 
             // Chemins de terre : du belvédère au sommet, à travers les collines vers le second piton, et jusqu'à la côte sud
@@ -90,6 +91,11 @@ namespace BlockBurgsters
             Marina.Plan();             // la route de la marina
             Districts.PlanLots();      // les maisons et immeubles (jamais sur une autoroute)
             Tidy();                    // plus de route qui ne mène nulle part, et des carrefours propres
+            Highways.RebuildShape();   // les talus des autoroutes s'ouvrent pour les routes qui passent dessous
+            RoadGrade.Plan();          // le profil en long de chaque route (pentes douces, raccords à la bonne hauteur)
+            Highways.RefitRamps();     // les bretelles descendent jusqu'à la chaussée terrassée
+            Highways.RebuildShape();
+            Districts.PruneLots();     // rien sur la chaussée (maisons, haies, boîtes aux lettres)
         }
 
         // ---------------- Un réseau cohérent ----------------
@@ -105,6 +111,7 @@ namespace BlockBurgsters
         static void Tidy()
         {
             Junctions.Clear();
+            TrimOverlaps();
             for (int i = 1; i < Roads.Count; i++)
             {
                 var (pts, half) = Roads[i];
@@ -121,7 +128,7 @@ namespace BlockBurgsters
                         var list = new List<Vector2>(pts);
                         if (end == 0) { link.Reverse(); list.InsertRange(0, link); }
                         else list.AddRange(link);
-                        Roads[i] = (list.ToArray(), half);
+                        SetRoad(i, list.ToArray());
                     }
                     else
                     {
@@ -134,11 +141,72 @@ namespace BlockBurgsters
             FindJunctions();
         }
 
+        /// <summary>Remplace le tracé de la route i (et partout où il est mémorisé).</summary>
+        static void SetRoad(int i, Vector2[] pts)
+        {
+            var old = Roads[i].pts;
+            Roads[i] = (pts, Roads[i].half);
+            Districts.Replace(old, pts);
+        }
+
+        /// <summary>
+        /// Deux routes qui se superposent (l'une posée sur l'autre, dans le même sens) : on raccourcit la plus récente
+        /// pour qu'elle s'arrête là où elle rejoint l'autre, au lieu de rouler en double sur la même chaussée.
+        /// </summary>
+        static void TrimOverlaps()
+        {
+            for (int i = 1; i < Roads.Count; i++)
+            {
+                var (pts, half) = Roads[i];
+                if (pts.Length < 6 || pts == Lacets) continue;
+                bool Over(int k)
+                {
+                    Vector2 p = pts[k], dk = (pts[Mathf.Min(k + 1, pts.Length - 1)] - pts[Mathf.Max(k - 1, 0)]).normalized;
+                    for (int j = 0; j < i; j++)
+                    {
+                        var (q, hq) = Roads[j];
+                        if (q.Length < 2) continue;
+                        int seg = NearestSeg(q, p, out float dist);
+                        if (dist > Mathf.Max(half, hq) * 0.9f) continue;
+                        Vector2 dq = (q[seg + 1] - q[seg]).normalized;
+                        if (Mathf.Abs(Vector2.Dot(dk, dq)) > 0.7f) return true;
+                    }
+                    return false;
+                }
+                int a = 0, b = pts.Length - 1;
+                while (a < b && Over(a)) a++;
+                while (b > a && Over(b)) b--;
+                // On garde un point dans la zone commune : le raccord se fait sur l'autre route
+                a = Mathf.Max(0, a - 1); b = Mathf.Min(pts.Length - 1, b + 1);
+                if (a == 0 && b == pts.Length - 1) continue;
+                if (b - a < 4) continue;   // presque toute la route est en double : on la laisse (rare)
+                var kept = new Vector2[b - a + 1];
+                System.Array.Copy(pts, a, kept, 0, kept.Length);
+                SetRoad(i, kept);
+            }
+        }
+
+        static int NearestSeg(Vector2[] pts, Vector2 p, out float dist)
+        {
+            int best = 0; float bd = float.MaxValue;
+            for (int k = 0; k < pts.Length - 1; k++)
+            {
+                Vector2 a = pts[k], ab = pts[k + 1] - a;
+                float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude));
+                float d = (a + ab * u - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = k; }
+            }
+            dist = Mathf.Sqrt(bd);
+            return best;
+        }
+
         /// <summary>Ce bout de route rejoint-il déjà quelque chose ?</summary>
         static bool Connected(int self, Vector2 e)
         {
             if (Island.DistToKeep(e.x, e.y) < 8f) return true;                 // la ville
             if (Island.AirInland(e.x, e.y) > -20f) return true;                 // l'île de l'aéroport (les ponts y arrivent)
+            foreach (var w in Highways.Ways)                                    // le bout d'un pont (Pont du Port)
+                if (!w.ramp && ((w.p[0] - e).magnitude < 10f || (w.p[w.N - 1] - e).magnitude < 10f)) return true;
             foreach (var (c, r) in Circles) if ((e - c).magnitude < r + 3f) return true;
             for (int j = 0; j < Roads.Count; j++)
             {
@@ -151,7 +219,7 @@ namespace BlockBurgsters
         /// <summary>Un raccord (points tous les 4 m) du bout e jusqu'à la route la plus proche, ou null si impossible.</summary>
         static List<Vector2> Link(int self, Vector2 e, Vector2 dir, float half)
         {
-            var cands = new List<(float d, Vector2 q)>();
+            var cands = new List<(float d, Vector2 q, int road)>();
             for (int j = 0; j < Roads.Count; j++)
             {
                 if (j == self) continue;
@@ -161,21 +229,29 @@ namespace BlockBurgsters
                 {
                     Vector2 q = NearestOn(p, aim);
                     float d = (q - e).magnitude;
-                    if (d < 110f) cands.Add((d, q));
+                    if (d < 110f) cands.Add((d, q, j));
                 }
             }
             cands.Sort((a, b) => a.d.CompareTo(b.d));
-            foreach (var (d, q) in cands)
+            foreach (var (d, q, road) in cands)
+            foreach (bool curved in new[] { true, false })
             {
                 Vector2 to = q - e;
                 if (Vector2.Dot(to.normalized, dir) < -0.3f) continue;          // pas de demi-tour
-                int n = Mathf.Max(1, Mathf.CeilToInt(d / 4f));
+                // En courbe : on part dans l'axe de la route et on arrive bien en face de l'autre (carrefour en T)
+                var rp = Roads[road].pts;
+                int sg = NearestSeg(rp, q, out _);
+                Vector2 tq = (rp[sg + 1] - rp[sg]).normalized, nq = new Vector2(tq.y, -tq.x);
+                if (Vector2.Dot(nq, e - q) < 0f) nq = -nq;
+                Vector2 P1 = e + dir * d * 0.4f, P2 = q + nq * d * 0.4f;
+                int n = Mathf.Max(1, Mathf.CeilToInt(d * (curved ? 1.15f : 1f) / 4f));
                 var pts = new List<Vector2>();
                 bool ok = true;
                 float prevH = CityTerrain.Height(e.x, e.y);
                 for (int k = 1; k <= n && ok; k++)
                 {
-                    Vector2 p = Vector2.Lerp(e, q, k / (float)n);
+                    float t = k / (float)n, mt = 1f - t;
+                    Vector2 p = curved ? mt * mt * mt * e + 3f * mt * mt * t * P1 + 3f * mt * t * t * P2 + t * t * t * q : Vector2.Lerp(e, q, t);
                     float h = CityTerrain.Height(p.x, p.y);
                     if (Island.Inland(p.x, p.y) < 20f || Mathf.Abs(h - prevH) > 1.4f
                         || Highways.Near(p, 1f) || Districts.Occupied(p, half * 0.6f)
@@ -337,8 +413,8 @@ namespace BlockBurgsters
             foreach (var (c, r) in Junctions) Disc(root, c, r, Lift + 0.025f);   // les carrefours, par-dessus les routes
 
             Statue(root, Circles[0].c);
-            Houses(root, Roads[3].pts[0], Roads[3].pts[Roads[3].pts.Length - 1], 11);
-            Houses(root, Roads[4].pts[0], Roads[4].pts[Roads[4].pts.Length - 1], 23);
+            Houses(root, 3, 11);
+            Houses(root, 4, 23);
             DeadEndSign(root, Roads[3].pts[0], Roads[3].pts[2]);
             DeadEndSign(root, Roads[4].pts[0], Roads[4].pts[2]);
             BuildBelvedere(root, Belvedere, Lacets.Length > 2 ? (Lacets[Lacets.Length - 1] - Lacets[Lacets.Length - 3]).normalized : Vector2.up);
@@ -540,21 +616,33 @@ namespace BlockBurgsters
             VoxelKit.Cube("Ecran", s, new Vector3(2.8f, b + 7.4f, 1.04f), new Vector3(0.55f, 0.9f, 0.02f), VoxelKit.Glow(VoxelKit.Hex("#FF4FD8"), 2f), false);
         }
 
-        /// <summary>Des pavillons des deux côtés d'une impasse (de a vers b).</summary>
-        static void Houses(Transform parent, Vector2 a, Vector2 b, int seed)
+        /// <summary>Des pavillons des deux côtés d'une impasse (la route n° r), en suivant ses courbes.</summary>
+        static void Houses(Transform parent, int r, int seed)
         {
             var rnd = new System.Random(seed);
-            Vector2 dir = (b - a).normalized, side = new Vector2(dir.y, -dir.x);
-            float len = (b - a).magnitude;
+            var (pts, half) = Roads[r];
             string[] walls = { "#FFE3B3", "#CDEBFF", "#FFD0DC", "#D8F5C8", "#F3F0E8", "#E6D8FF" };
             string[] roofs = { "#C2553F", "#3F5E8C", "#5C4B3E", "#3D7A55" };
-            for (float s = 10f; s < len - 6f; s += 13f)
+            float acc = 0f, next = 10f;
+            for (int k = 1; k < pts.Length - 1; k++)
+            {
+                acc += (pts[k] - pts[k - 1]).magnitude;
+                if (acc < next) continue;
+                next += 13f;
+                Vector2 dir = (pts[k + 1] - pts[k - 1]).normalized, side = new Vector2(dir.y, -dir.x);
             foreach (float o in new[] { -1f, 1f })
             {
-                Vector2 p = a + dir * s + side * o * 10.5f;
-                if (CityGrid.AvenueDistance(p.x, p.y) < 12f) continue;
+                Vector2 p = pts[k] + side * o * (half + 7.5f);
+                if (CityGrid.AvenueDistance(p.x, p.y) < 12f || Island.DistToKeep(p.x, p.y) < 10f) continue;
+                bool clear = true;
+                for (int j = 0; j < Roads.Count && clear; j++)
+                    if (DistToPolyline(p, Roads[j].pts) < Roads[j].half + (j == r ? 6.4f : 7f)) clear = false;
+                foreach (var (cc, cr) in Circles) if ((cc - p).magnitude < cr + 7f) clear = false;
+                foreach (var (cc, cr) in Junctions) if ((cc - p).magnitude < cr + 7f) clear = false;
+                if (!clear || Highways.Near(p, 9f) || Districts.Occupied(p, 5f)) continue;
                 float yaw = Mathf.Atan2(-side.x * o, -side.y * o) * Mathf.Rad2Deg;   // la façade regarde la rue
                 House(parent, p, yaw, VoxelKit.Hex(walls[rnd.Next(walls.Length)]), VoxelKit.Hex(roofs[rnd.Next(roofs.Length)]), rnd);
+            }
             }
         }
 
@@ -581,6 +669,9 @@ namespace BlockBurgsters
             VoxelKit.Cube("BoiteLettres", h, new Vector3(-3f, y0 + 0.6f, d / 2f + 2.6f), new Vector3(0.4f, 0.4f, 0.5f),
                           rnd.NextDouble() < 0.5 ? VoxelKit.Hex("#E0383E") : VoxelKit.Hex("#FFD23F"), false);
             VoxelKit.Cube("PiedBoite", h, new Vector3(-3f, y0 + 0.2f, d / 2f + 2.6f), new Vector3(0.1f, 0.4f, 0.1f), VoxelKit.Hex("#3C4250"), false);
+            // L'allée sur le côté, et souvent la voiture de la famille garée dessus (le nez vers la rue)
+            Vector3 drive = h.TransformPoint(new Vector3(w / 2f + 1.9f, 0f, d / 2f - 0.2f));
+            ParkedCars.Driveway(parent, new Vector2(drive.x, drive.z), yaw, rnd);
         }
 
         static void DeadEndSign(Transform parent, Vector2 a, Vector2 b)

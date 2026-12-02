@@ -29,7 +29,8 @@ namespace BlockBurgsters
                 w = w * w * (3f - 2f * w);
                 h = Mathf.Lerp(h, flatHeight, w);
             }
-            return Mathf.Max(Island.Coast(x, z, h), Island.AirportHeight(x, z));   // plages, fond marin et île de l'aéroport
+            h = Mathf.Max(Island.Coast(x, z, h), Island.AirportHeight(x, z));      // plages, fond marin et île de l'aéroport
+            return RoadGrade.Shape(x, z, h);                                       // terrassement des routes de l'île (pentes douces)
         }
 
         static float Raw(float x, float z)
