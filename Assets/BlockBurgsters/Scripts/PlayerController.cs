@@ -113,6 +113,9 @@ namespace BlockBurgsters
             if (climbing != null) { ClimbUpdate(); return; }
             if (hanging) { HangUpdate(); return; }
 
+            // Dans l'eau : on nage (et RB pour plonger)
+            if (UpdateWater()) { NearbyCar = null; NearbyShop = null; NearbyLadder = null; SwimUpdate(); return; }
+
             // Pendant un coup, on finit le geste avant tout le reste
             if (attackTime >= 0f) { Move(); UpdateAttack(); return; }
 
@@ -474,6 +477,128 @@ namespace BlockBurgsters
             if (controller.isGrounded && Mathf.Floor(walkCycle / Mathf.PI) != Mathf.Floor(before / Mathf.PI))
                 SoundBank.PlayAt(SoundBank.RandomStep(), transform.position, BBInput.Run ? 0.55f : 0.35f,
                                  Random.Range(0.92f, 1.08f), 0.6f);
+        }
+
+        // ---------------- Nage ----------------
+
+        bool swimming;
+        float breathTimer = BreathMax, drownTick, swimPhase, swimPitch;
+        public const float BreathMax = 25f;    // secondes d'apnée
+        public bool IsSwimming => swimming;
+        /// <summary>La tête sous l'eau ?</summary>
+        public bool IsUnderwater => swimming && transform.position.y + 1.65f < Island.SeaLevel;
+        /// <summary>Réserve d'air, de 0 à 1.</summary>
+        public float Breath => breathTimer / BreathMax;
+        float SurfaceFeet => Island.SeaLevel - 1.45f;   // pieds sous l'eau, la tête dehors
+
+        /// <summary>Entre ou sort de l'eau selon la profondeur ; vrai si l'on nage.</summary>
+        bool UpdateWater()
+        {
+            float feet = transform.position.y;
+            float sea = Island.SeaLevel;
+            bool was = swimming;
+            if (!swimming) swimming = feet < sea - 1.3f;
+            else if (feet > sea - 0.95f) swimming = false;   // on a pied : on sort en marchant
+            if (swimming && !was)
+            {
+                if (ParachuteOpen) SetParachute(false);
+                runJump = false;
+                velocity.y = Mathf.Max(velocity.y, -7f);   // l'eau freine la chute (pas de dégâts)
+                var splash = SoundBank.Rec("chute_corps");
+                if (splash != null) SoundBank.PlayAt(splash, transform.position, 0.35f, 0.6f, 0.4f);
+            }
+            else if (!swimming && was)
+            {
+                ResetVisual();
+                velocity.y = 0f;
+            }
+            if (!swimming)
+            {
+                breathTimer = Mathf.Min(BreathMax, breathTimer + Time.deltaTime * BreathMax / 3f);
+                return false;
+            }
+            return true;
+        }
+
+        void SwimUpdate()
+        {
+            EnsureVisual();
+            float dt = Time.deltaTime;
+            Vector2 input = Vector2.ClampMagnitude(BBInput.Move, 1f);
+            Transform camT = cam != null ? cam.transform : transform;
+            Vector3 forward = Vector3.ProjectOnPlane(camT.forward, Vector3.up).normalized;
+            Vector3 right = Vector3.ProjectOnPlane(camT.right, Vector3.up).normalized;
+            Vector3 dir = forward * input.y + right * input.x;
+            bool dive = BBInput.DiveHeld;
+            float speed = BBInput.Run ? 3.8f : 2.3f;
+            if (dir.sqrMagnitude > 0.01f)
+            {
+                Quaternion target = Quaternion.LookRotation(dir, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, target, turnSpeed * 0.6f * dt);
+            }
+
+            // Vertical : RB pour descendre ; sinon on remonte doucement vers la surface (Espace / A pour remonter vite)
+            float feet = transform.position.y;
+            float vy;
+            if (dive) vy = -2.6f;
+            else if (feet < SurfaceFeet - 0.15f) vy = BBInput.Brake ? 3f : 1.3f;   // Espace / A : on remonte vite
+            else vy = (SurfaceFeet - feet) * 4f;
+            velocity.y = Mathf.MoveTowards(velocity.y, vy, 9f * dt);
+
+            controller.Move((dir * speed + knockback) * dt + Vector3.up * velocity.y * dt);
+            knockback = Vector3.MoveTowards(knockback, Vector3.zero, 18f * dt);
+            currentSpeed = dir.magnitude * speed;
+
+            // Apnée : sous l'eau, l'air baisse ; à zéro, on se noie petit à petit
+            if (IsUnderwater)
+            {
+                breathTimer -= dt;
+                if (breathTimer <= 0f)
+                {
+                    breathTimer = 0f;
+                    drownTick += dt;
+                    if (drownTick >= 1f && PlayerHealth.I != null) { drownTick = 0f; PlayerHealth.I.Damage(12f, transform.position); }
+                }
+            }
+            else { breathTimer = Mathf.Min(BreathMax, breathTimer + dt * BreathMax / 3f); drownTick = 0f; }
+
+            AnimateSwim(dir.sqrMagnitude > 0.01f, dive || feet < SurfaceFeet - 0.4f);
+        }
+
+        /// <summary>Crawl en surface, brasse sous l'eau, battements de jambes sur place.</summary>
+        void AnimateSwim(bool moving, bool under)
+        {
+            float rate = moving ? (BBInput.Run ? 6.5f : 4.5f) : 2.5f;
+            swimPhase += Time.deltaTime * rate;
+            float sn = Mathf.Sin(swimPhase);
+            // Corps : allongé quand on avance, piqué vers le bas quand on plonge, droit sur place
+            float wantPitch = moving ? (BBInput.DiveHeld ? 110f : 78f) : (under && BBInput.DiveHeld ? 140f : 0f);
+            swimPitch = Mathf.MoveTowards(swimPitch, wantPitch, 220f * Time.deltaTime);
+            float lay = Mathf.Clamp01(swimPitch / 78f);
+            visual.localRotation = Quaternion.Euler(swimPitch, 0f, moving && !under ? sn * 10f : 0f);
+            visual.localPosition = new Vector3(0f, 1.1f * lay, -0.9f * lay);
+            if (moving && !under)
+            {
+                // Crawl : les bras tournent l'un après l'autre
+                Set(leftArm, -90f - 90f * sn, 1f); Set(rightArm, -90f + 90f * sn, 1f);
+                Set(leftElbow, -20f, 0.5f); Set(rightElbow, -20f, 0.5f);
+            }
+            else if (moving)
+            {
+                // Brasse sous l'eau : les bras s'ouvrent et reviennent ensemble
+                float a = -150f + 60f * (0.5f + 0.5f * sn);
+                Set(leftArm, a, 0.6f); Set(rightArm, a, 0.6f);
+                Set(leftElbow, -30f * (0.5f - 0.5f * sn), 0.6f); Set(rightElbow, -30f * (0.5f - 0.5f * sn), 0.6f);
+            }
+            else
+            {
+                // Sur place : on fait du surplace, les bras qui godillent
+                Set(leftArm, -40f + sn * 25f, 0.5f); Set(rightArm, -40f - sn * 25f, 0.5f);
+                Set(leftElbow, -40f, 0.5f); Set(rightElbow, -40f, 0.5f);
+            }
+            float kick = Mathf.Sin(swimPhase * 2.2f) * (moving ? 22f : 14f);
+            Set(leftLeg, kick, 0.6f); Set(rightLeg, -kick, 0.6f);
+            Set(leftKnee, 12f + Mathf.Max(0f, kick) * 0.6f, 0.6f); Set(rightKnee, 12f + Mathf.Max(0f, -kick) * 0.6f, 0.6f);
         }
 
         float currentSpeed;
