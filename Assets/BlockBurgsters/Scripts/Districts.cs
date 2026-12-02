@@ -157,7 +157,11 @@ namespace BlockBurgsters
                 var seg = Wiggle(ctrl[i] * k, ctrl[i + 1] * k, amp, i * 1.7f);
                 for (int j = i == 0 ? 0 : 1; j < seg.Length; j++) pts.Add(seg[j]);
             }
-            var arr = pts.ToArray();
+            // On s'arrête avant la plage (la Corniche passe à 48 m de la côte)
+            int keepN = pts.Count;
+            for (int i = 0; i < pts.Count; i++) if (Island.Inland(pts[i].x, pts[i].y) < 44f) { keepN = i; break; }
+            if (keepN < 4) return;
+            var arr = pts.GetRange(0, keepN).ToArray();
             CoastRoads.Roads.Add((arr, StreetHalf));
             Routes.Add(arr);
         }
