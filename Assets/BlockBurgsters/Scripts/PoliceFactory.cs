@@ -31,8 +31,8 @@ namespace BlockBurgsters
             SideLabel(t, new Vector3(wid / 2f + 0.03f, 0.66f, -0.2f), -90f);
 
             c.modelId = "police";
-            c.maxSpeed = 40f;       // ~145 km/h
-            c.acceleration = 18f;
+            c.maxSpeed = 32f;       // ~115 km/h (un peu moins nerveuse que les sportives)
+            c.acceleration = 15f;
             return c;
         }
 
