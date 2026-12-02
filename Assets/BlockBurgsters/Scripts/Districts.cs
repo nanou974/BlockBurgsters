@@ -78,9 +78,9 @@ namespace BlockBurgsters
             {
                 float z = total + (30f + 35f * r) * k;
                 Add(industry, Street(new Vector2(nx, z), new Vector2(nx + 120f * k, z + 4f), 2f, r * 1.3f, true));
-                Add(industry, Street(new Vector2(nx, z), new Vector2(nx - 120f * k, z - 3f), 2f, r * 0.7f + 0.5f, true));
+                Street(new Vector2(nx, z), new Vector2(nx - 120f * k, z - 3f), 2.5f, r * 0.7f + 0.5f, true);   // (vers la marina : des maisons)
             }
-            Labels.Add(("Zone industrielle", new Vector2(nx - 40f * k, total + 70f * k)));
+            Labels.Add(("Zone industrielle", new Vector2(nx + 60f * k, total + 70f * k)));
 
             // Les Jardins du Piton (le quartier riche) : au pied de la montagne, côté ville. La rue des Contreforts
             // descend de la ville, deux allées la traversent, et la route en lacets monte au milieu des villas.
@@ -690,7 +690,7 @@ namespace BlockBurgsters
                 tm.font = labelFont; tm.text = st.name; tm.fontSize = 64; tm.characterSize = st.name.Length > 14 ? 0.03f : 0.04f;
                 tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.fontStyle = FontStyle.Bold;
                 tm.color = VoxelKit.Hex("#2E3138");
-                txt.GetComponent<MeshRenderer>().sharedMaterial = labelFont.material;
+                txt.GetComponent<MeshRenderer>().sharedMaterial = VoxelKit.TextMat(labelFont);
             }
         }
 

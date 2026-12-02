@@ -100,7 +100,7 @@ namespace BlockBurgsters
                 // Au volant : la voiture gère tout, on attend juste la touche E pour sortir
                 // (devant son garage, E range la voiture).
                 PoseSitting(0.5f);
-                NearbyGarage = CurrentCar.SpeedKmh < 25f && !CurrentCar.IsAircraft && !GarageHall.Holds(CurrentCar) ? ShopZone.GarageNear(CurrentCar.transform.position) : null;
+                NearbyGarage = CurrentCar.SpeedKmh < 25f && !CurrentCar.IsAircraft && !CurrentCar.IsBoat && !GarageHall.Holds(CurrentCar) ? ShopZone.GarageNear(CurrentCar.transform.position) : null;
                 if (BBInput.InteractPressed)
                 {
                     if (NearbyGarage != null && Inventory.Garage.Count < Inventory.GarageSlots) StartCoroutine(StoreCarRoutine());
@@ -114,7 +114,22 @@ namespace BlockBurgsters
             if (hanging) { HangUpdate(); return; }
 
             // Dans l'eau : on nage (et RB pour plonger)
-            if (UpdateWater()) { NearbyCar = null; NearbyShop = null; NearbyLadder = null; SwimUpdate(); return; }
+            if (UpdateWater())
+            {
+                NearbyShop = null; NearbyLadder = null;
+                // À la nage, on peut grimper à bord d'un bateau
+                NearbyCar = FindNearestCar();
+                if (NearbyCar != null && !NearbyCar.IsBoat) NearbyCar = null;
+                if (NearbyCar != null && BBInput.InteractPressed)
+                {
+                    swimming = false;
+                    ResetVisual();
+                    StartCoroutine(EnterRoutine(NearbyCar));
+                    return;
+                }
+                SwimUpdate();
+                return;
+            }
 
             // Pendant un coup, on finit le geste avant tout le reste
             if (attackTime >= 0f) { Move(); UpdateAttack(); return; }
@@ -998,8 +1013,8 @@ namespace BlockBurgsters
             if (ai != null) ai.StopForCarjack();
             if (car.modelId != "police") Wanted.OnCarTheft(car, transform.position, ai != null);
 
-            // 1. Marcher jusqu'à la portière (2 secondes maximum)
-            for (float time = 0f; time < 3f; time += Time.deltaTime)
+            // 1. Marcher jusqu'à la portière (2 secondes maximum) ; un bateau, on y saute directement
+            for (float time = 0f; time < 3f && !car.IsBoat; time += Time.deltaTime)
             {
                 Vector3 to = car.DoorStandWorld - transform.position;
                 to.y = 0f;
@@ -1016,7 +1031,7 @@ namespace BlockBurgsters
 
             // 2. Se tourner vers la voiture
             Quaternion faceCar = Quaternion.LookRotation(Vector3.ProjectOnPlane(car.transform.right, Vector3.up));
-            for (float t = 0f; t < 1f; t += Time.deltaTime / 0.2f)
+            for (float t = 0f; t < 1f && !car.IsBoat; t += Time.deltaTime / 0.2f)
             {
                 transform.rotation = Quaternion.Slerp(transform.rotation, faceCar, t);
                 AnimateLimbs();
@@ -1078,7 +1093,13 @@ namespace BlockBurgsters
             bool blocked = Physics.CheckCapsule(standWorld + Vector3.up * 0.5f, standWorld + Vector3.up * 1.5f, 0.35f,
                                                 ~0, QueryTriggerInteraction.Ignore);
             Vector3 standLocal = car.doorStand;
-            if (blocked) standLocal.x = -standLocal.x; // on sort par l'autre côté
+            if (car.IsBoat)
+            {
+                // Bateau : on descend sur le ponton ou le quai s'il y en a un à côté, sinon on saute à l'eau
+                standLocal = BoatLanding(car);
+                blocked = true;
+            }
+            else if (blocked) standLocal.x = -standLocal.x; // on sort par l'autre côté
             else yield return StartCoroutine(car.SwingDoor(true));
 
             if (cam != null) cam.SetTarget(transform, cam.defaultDistance, cam.defaultHeight);
@@ -1105,6 +1126,23 @@ namespace BlockBurgsters
             controller.enabled = true;
             if (!blocked) StartCoroutine(car.SwingDoor(false));
             busy = false;
+        }
+
+        /// <summary>Où poser les pieds en quittant un bateau (en coordonnées du bateau) : un ponton, un quai, la plage, ou l'eau.</summary>
+        Vector3 BoatLanding(CarController boat)
+        {
+            foreach (float sx in new[] { -1f, 1f })
+                for (float d = 1.6f; d <= 4.6f; d += 1f)
+                    foreach (float z in new[] { 0f, 1.5f, -1.5f })
+                    {
+                        Vector3 local = new Vector3(sx * (Mathf.Abs(boat.doorStand.x) + d - 1.6f), 0f, z);
+                        Vector3 w = boat.transform.TransformPoint(local);
+                        if (!Physics.Raycast(new Vector3(w.x, Island.SeaLevel + 6f, w.z), Vector3.down, out RaycastHit hit, 8f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        if (hit.transform.IsChildOf(boat.transform) || hit.point.y < Island.SeaLevel + 0.1f) continue;
+                        if (Physics.CheckCapsule(hit.point + Vector3.up * 0.5f, hit.point + Vector3.up * 1.5f, 0.3f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        return boat.transform.InverseTransformPoint(hit.point + Vector3.up * 0.05f);
+                    }
+            return boat.doorStand;   // personne à côté : on saute à l'eau (et on nage)
         }
 
         /// <summary>Garé devant son garage : on descend, et la voiture rentre au garage.</summary>

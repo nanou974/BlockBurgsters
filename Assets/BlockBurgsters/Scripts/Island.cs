@@ -515,7 +515,7 @@ namespace BlockBurgsters
         /// <summary>Près d'une route ou d'un bâtiment (pour ne pas planter un palmier au milieu) ?</summary>
         static bool NearRoad(Vector2 p)
         {
-            if (PortWeight(p.x, p.y) > 0f) return true;
+            if (PortWeight(p.x, p.y) > 0f || Marina.Near(p)) return true;
             if (DistToKeep(p.x, p.y) < 6f) return true;
             if (CityGrid.AvenueDistance(p.x, p.y) < 9f) return true;
             if (Districts.Occupied(p, 2f)) return true;
@@ -571,9 +571,23 @@ namespace BlockBurgsters
             var mesh = new Mesh { name = name };
             float h = size / 2f;
             Vector3 c = Center;
-            mesh.vertices = new[] { c + new Vector3(-h, y, -h), c + new Vector3(-h, y, h), c + new Vector3(h, y, h), c + new Vector3(h, y, -h) };
-            mesh.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
-            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            // Découpé en carreaux de moins de 400 m (la physique n'aime pas les très grands triangles)
+            int n = Mathf.Max(1, Mathf.CeilToInt(size / 400f));
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
+            for (int i = 0; i <= n; i++)
+                for (int j = 0; j <= n; j++)
+                {
+                    float u = i / (float)n, w = j / (float)n;
+                    v.Add(c + new Vector3(-h + size * u, y, -h + size * w)); uv.Add(new Vector2(u, w));
+                }
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    int a = i * (n + 1) + j, b = a + n + 1;
+                    tri.Add(a); tri.Add(a + 1); tri.Add(b + 1);
+                    tri.Add(a); tri.Add(b + 1); tri.Add(b);
+                }
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             var go = new GameObject(name);
@@ -766,7 +780,7 @@ namespace BlockBurgsters
             if (car != null)
             {
                 // La voiture coule : on sort et on nage
-                if (!car.IsAircraft && car.transform.position.y + 0.6f < sea - 0.9f) pc.EjectFromVehicle(false);
+                if (!car.IsAircraft && !car.IsBoat && car.transform.position.y + 0.6f < sea - 0.9f) pc.EjectFromVehicle(false);
                 return;
             }
             // Perdu au large (plus de 600 m de la côte) : un bateau te ramène sur la plage

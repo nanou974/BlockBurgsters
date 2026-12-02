@@ -1366,7 +1366,7 @@ namespace BlockBurgsters
             tm.alignment = TextAlignment.Center;
             tm.fontStyle = FontStyle.Bold;
             tm.color = color;
-            go.GetComponent<MeshRenderer>().sharedMaterial = labelFont.material;
+            go.GetComponent<MeshRenderer>().sharedMaterial = VoxelKit.TextMat(labelFont);
         }
 
         void BuildPark(Transform parent, Vector3 corner)

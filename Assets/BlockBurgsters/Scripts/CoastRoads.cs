@@ -87,6 +87,7 @@ namespace BlockBurgsters
             Districts.PlanStreets();   // les rues des quartiers, des villes et des villages (ajoutées à Roads)
             Highways.Plan();           // le périphérique, l'autoroute de l'île, les échangeurs et les ponts
             Port.Plan();               // la route qui descend au port et la rue des quais
+            Marina.Plan();             // la route de la marina
             Districts.PlanLots();      // les maisons et immeubles (jamais sur une autoroute)
         }
 
@@ -159,6 +160,7 @@ namespace BlockBurgsters
             BuildBelvedere(root, Belvedere, Lacets.Length > 2 ? (Lacets[Lacets.Length - 1] - Lacets[Lacets.Length - 3]).normalized : Vector2.up);
             Highways.Build(root);
             Port.Build(root);
+            Marina.Build(root);
             BuildPaths(root);
             Districts.Build(root);
         }
