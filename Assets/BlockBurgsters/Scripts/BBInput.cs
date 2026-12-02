@@ -491,6 +491,81 @@ namespace BlockBurgsters
             }
         }
 
+#if ENABLE_INPUT_SYSTEM
+        static float menuStickX;
+#endif
+        /// <summary>-1 : gauche (diminuer), +1 : droite (augmenter) — flèches, croix, stick gauche.</summary>
+        public static int MenuSide
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                int v = 0;
+                if (k != null && (k.leftArrowKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame)) v = -1;
+                if (k != null && (k.rightArrowKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame)) v = 1;
+                if (gp != null)
+                {
+                    if (gp.dpad.left.wasPressedThisFrame) v = -1;
+                    if (gp.dpad.right.wasPressedThisFrame) v = 1;
+                    float x = gp.leftStick.ReadValue().x;
+                    if (x > 0.6f && menuStickX <= 0.6f) v = 1;
+                    if (x < -0.6f && menuStickX >= -0.6f) v = -1;
+                    menuStickX = x;
+                }
+                return v;
+#else
+                if (Input.GetKeyDown(KeyCode.LeftArrow)) return -1;
+                if (Input.GetKeyDown(KeyCode.RightArrow)) return 1;
+                return 0;
+#endif
+            }
+        }
+
+        /// <summary>Onglet précédent / suivant : LB / RB, ou Page préc. / Page suiv.</summary>
+        public static int MenuTab
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                if ((k != null && k.pageUpKey.wasPressedThisFrame) || (gp != null && gp.leftShoulder.wasPressedThisFrame)) return -1;
+                if ((k != null && k.pageDownKey.wasPressedThisFrame) || (gp != null && gp.rightShoulder.wasPressedThisFrame)) return 1;
+#endif
+                return 0;
+            }
+        }
+
+        /// <summary>Le stick gauche de la manette (pour déplacer le curseur sur la carte).</summary>
+        public static Vector2 MenuStick
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var gp = Gamepad.current;
+                if (gp == null) return Vector2.zero;
+                Vector2 v = gp.leftStick.ReadValue();
+                return v.magnitude < 0.2f ? Vector2.zero : v;
+#else
+                return Vector2.zero;
+#endif
+            }
+        }
+
+        /// <summary>Le bouton X de la manette (ou Suppr) : effacer l'itinéraire.</summary>
+        public static bool MenuClear
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current; var gp = Gamepad.current;
+                return (k != null && (k.deleteKey.wasPressedThisFrame)) || (gp != null && gp.buttonWest.wasPressedThisFrame);
+#else
+                return Input.GetKeyDown(KeyCode.Delete);
+#endif
+            }
+        }
+
         /// <summary>Valider : A / Entrée / Espace.</summary>
         public static bool MenuConfirm
         {

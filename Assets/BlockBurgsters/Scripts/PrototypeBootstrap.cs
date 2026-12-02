@@ -29,6 +29,7 @@ namespace BlockBurgsters
         {
             Random.InitState(seed);
             roadWidth = Mathf.Max(roadWidth, 14f);   // des rues larges : deux voies et une file de stationnement de chaque côté
+            GameSettings.Load();   // sensibilités, vidéo, touches
             SaveGame.Load();   // argent, armes, munitions et voitures du garage de la dernière partie
             SetupLighting();
             var city = new GameObject("Blockburg").transform;
@@ -77,6 +78,7 @@ namespace BlockBurgsters
             gameObject.AddComponent<MiniMap>();
             gameObject.AddComponent<Career>();   // missions de Dylan et Victor, changement de personnage
             gameObject.AddComponent<Phone>();
+            gameObject.AddComponent<GameMenu>();
             gameObject.AddComponent<ParkedCars>();   // les voitures garées apparaissent autour du joueur
         }
 
