@@ -191,11 +191,28 @@ namespace BlockBurgsters
             }
             var U = Env(true); var L = Env(false);
             for (int i = 0; i < n; i++) d[i] = (U[i] + L[i]) * 0.5f;
-            // 3) Les points imposés (en ville, raccords, ronds-points, sous les ponts)
-            foreach (var (sp, h) in pins)
+            // 3) Les points imposés (en ville, raccords, ronds-points, sous les ponts). Ils doivent TOUS être respectés :
+            // si deux d'entre eux sont trop près pour la pente normale, la route monte plus fort entre eux.
+            var ps = new List<(float s, float h)>();
+            pins.Sort((x, y) => x.s.CompareTo(y.s));
+            foreach (var pin in pins)
+            {
+                if (ps.Count > 0 && pin.s - ps[ps.Count - 1].s < 1f)
+                {
+                    var last = ps[ps.Count - 1];
+                    ps[ps.Count - 1] = (last.s, (last.h + pin.h) * 0.5f);   // deux exigences au même endroit : on coupe la poire en deux
+                }
+                else ps.Add(pin);
+            }
+            float Gp = G;
+            for (int k = 1; k < ps.Count; k++)
+                Gp = Mathf.Max(Gp, Mathf.Abs(ps[k].h - ps[k - 1].h) / Mathf.Max(1f, ps[k].s - ps[k - 1].s) * 1.02f);
+            if (loop && ps.Count > 1)
+                Gp = Mathf.Max(Gp, Mathf.Abs(ps[0].h - ps[ps.Count - 1].h) / Mathf.Max(1f, len - ps[ps.Count - 1].s + ps[0].s) * 1.02f);
+            foreach (var (sp, h) in ps)
                 for (int i = 0; i < n; i++)
                 {
-                    float m = G * SD(s[i], sp);
+                    float m = Gp * SD(s[i], sp);
                     d[i] = Mathf.Clamp(d[i], h - m, h + m);
                 }
             return d;

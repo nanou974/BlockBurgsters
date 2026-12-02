@@ -19,7 +19,6 @@ namespace BlockBurgsters
             h = Island.Gorge(x, z, h);                        // le ravin de l'Est et le plateau des Hauts
             h = Island.Flatten(x, z, h);                      // les petites villes et les villages, sur du plat
             h = Highways.Shape(x, z, h);                      // talus et tranchées des autoroutes
-            h = RoadGrade.Shape(x, z, h);                     // terrassement des routes de l'île (pentes douces)
             if (flatZone.width > 0f)
             {
                 // Zone aplanie (l'aérodrome) : le sol rejoint en douceur une hauteur constante
@@ -30,7 +29,8 @@ namespace BlockBurgsters
                 w = w * w * (3f - 2f * w);
                 h = Mathf.Lerp(h, flatHeight, w);
             }
-            return Mathf.Max(Island.Coast(x, z, h), Island.AirportHeight(x, z));   // plages, fond marin et île de l'aéroport
+            h = Mathf.Max(Island.Coast(x, z, h), Island.AirportHeight(x, z));      // plages, fond marin et île de l'aéroport
+            return RoadGrade.Shape(x, z, h);                                       // terrassement des routes de l'île (pentes douces)
         }
 
         static float Raw(float x, float z)
