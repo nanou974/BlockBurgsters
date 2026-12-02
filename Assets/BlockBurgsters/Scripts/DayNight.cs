@@ -60,6 +60,7 @@ namespace BlockBurgsters
         {
             I = this;
             Hour = startHour;
+            if (SaveGame.TryTime(out float h, out int d)) { Hour = Mathf.Repeat(h, 24f); Day = Mathf.Max(0, d); }   // on reprend à l'heure de la dernière partie
             nextWeatherHour = Hour + Random.Range(2f, 5f);
         }
 
