@@ -183,7 +183,7 @@ namespace BlockBurgsters
             // Renforts
             if (stars > 0 && Time.time >= nextSpawn && !(PlayerHealth.I != null && PlayerHealth.I.Incapacitated))
             {
-                nextSpawn = Time.time + 4f;
+                nextSpawn = Time.time + 6f;
                 int active = 0;
                 foreach (var d in PoliceDriver.All) if (d.Chasing) active++;
                 if (active < CarsPerStar[stars]) SpawnCar();
@@ -192,29 +192,68 @@ namespace BlockBurgsters
             Cleanup(stars);
         }
 
+        int spawnCount;
+
+        /// <summary>
+        /// Les renforts partent du commissariat, sur la rue devant le poste (jamais sur un toit).
+        /// Si le joueur est juste à côté du poste, ils viennent d'une rue de la ville assez loin de lui.
+        /// </summary>
         void SpawnCar()
         {
-            // Un point de route entre 70 et 140 m, de préférence hors de l'écran
-            Camera cam = Camera.main;
-            Vector3 best = Vector3.zero; float bestScore = float.MinValue; bool alongX = true;
-            for (int tries = 0; tries < 24; tries++)
+            Vector3 best = Vector3.zero; float yaw = 0f; bool found = false;
+            var station = ShopZone.Find(ShopKind.Police);
+            if (station != null && Flat(station.carSpot - player.transform.position).magnitude > 60f)
             {
-                int i = Random.Range(0, ts.n + 1), j = Random.Range(0, ts.n + 1);
-                bool ax = Random.value < 0.5f;
-                Vector3 a = ts.Node(new Vector2Int(i, j));
-                Vector3 b = ts.Node(new Vector2Int(Mathf.Min(ts.n, i + (ax ? 1 : 0)), Mathf.Min(ts.n, j + (ax ? 0 : 1))));
-                Vector3 p = Vector3.Lerp(a, b, Random.Range(0.25f, 0.75f));
-                float d = Flat(p - player.transform.position).magnitude;
-                float score = -Mathf.Abs(d - 100f);
-                if (cam != null && Vector3.Dot(cam.transform.forward, (p - cam.transform.position).normalized) > 0.5f) score -= 40f;
-                if (Physics.CheckBox(CityTerrain.OnGround(p, 1.2f), new Vector3(1.2f, 0.5f, 2.5f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore)) score -= 200f;
-                if (score > bestScore) { bestScore = score; best = p; alongX = ax; }
+                // La rue devant le poste : voie qui part vers le joueur, voitures décalées l'une derrière l'autre
+                int i = CityGrid.NearestX(station.carSpot.x);
+                bool north = player.transform.position.z >= station.carSpot.z;
+                float x = CityGrid.X[i] + (north ? TrafficSystem.Lane : -TrafficSystem.Lane);
+                yaw = north ? 0f : 180f;
+                float[] offsets = { 0f, -8f, 8f, -14f, 14f };
+                for (int k = 0; k < offsets.Length && !found; k++)
+                {
+                    float z = station.carSpot.z + offsets[(k + spawnCount) % offsets.Length];
+                    var p = new Vector3(x, 0f, z);
+                    if (!Clear(p)) continue;
+                    best = p; found = true;
+                }
             }
-            Vector3 toPlayer = player.transform.position - best;
-            float yaw = alongX ? (toPlayer.x >= 0f ? 90f : -90f) : (toPlayer.z >= 0f ? 0f : 180f);
-            var car = CarFactory.CreatePoliceCar(CityTerrain.OnGround(best, 0.6f), yaw);
+            if (!found)
+            {
+                // Une rue de la grille à 110-170 m du joueur, libre, de préférence hors de l'écran
+                Camera cam = Camera.main;
+                float bestScore = float.MinValue; bool alongX = true;
+                for (int tries = 0; tries < 40; tries++)
+                {
+                    int i = Random.Range(0, ts.n + 1), j = Random.Range(0, ts.n + 1);
+                    bool ax = Random.value < 0.5f;
+                    if (ax && i >= ts.n || !ax && j >= ts.n) continue;
+                    Vector3 a = ts.Node(new Vector2Int(i, j));
+                    Vector3 b = ts.Node(new Vector2Int(i + (ax ? 1 : 0), j + (ax ? 0 : 1)));
+                    Vector3 p = Vector3.Lerp(a, b, Random.Range(0.3f, 0.7f));
+                    float d = Flat(p - player.transform.position).magnitude;
+                    if (d < 90f || !Clear(p)) continue;
+                    float score = -Mathf.Abs(d - 140f);
+                    if (cam != null && Vector3.Dot(cam.transform.forward, (p - cam.transform.position).normalized) > 0.5f) score -= 40f;
+                    if (score > bestScore) { bestScore = score; best = p; alongX = ax; found = true; }
+                }
+                if (!found) return;   // on réessaiera au prochain renfort
+                Vector3 toPlayer = player.transform.position - best;
+                yaw = alongX ? (toPlayer.x >= 0f ? 90f : -90f) : (toPlayer.z >= 0f ? 0f : 180f);
+            }
+            spawnCount++;
+            var car = CarFactory.CreatePoliceCar(new Vector3(best.x, CityTerrain.Height(best.x, best.z) + 0.6f, best.z), yaw);
             var pd = car.gameObject.AddComponent<PoliceDriver>();
             pd.Init(ts, Wanted.Stars >= 2 ? 2 : 1);
+        }
+
+        /// <summary>La place est libre au ras du sol (pas de voiture, de mur ni de bâtiment dessus).</summary>
+        static bool Clear(Vector3 p)
+        {
+            float g = CityTerrain.Height(p.x, p.z);
+            if (Physics.CheckBox(new Vector3(p.x, g + 1.3f, p.z), new Vector3(1.4f, 1.1f, 3f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore)) return false;
+            // Rien au-dessus non plus (passage couvert, métro aérien, bâtiment)
+            return !Physics.Raycast(new Vector3(p.x, g + 3f, p.z), Vector3.up, 30f, ~0, QueryTriggerInteraction.Ignore);
         }
 
         void SpawnHeli()
@@ -317,17 +356,33 @@ namespace BlockBurgsters
             crew.RemoveAll(c => c == null || c.IsDead);
             if (car.Wrecked || player == null) { car.aiInput = Vector2.zero; return; }
             if (car.PlayerDriving) return;   // le joueur l'a volée
+            // Sécurité : une voiture coincée en hauteur (sur un toit, un mur) est rappelée au poste
+            if (!dismounted && transform.position.y > CityTerrain.Height(transform.position.x, transform.position.z) + 3f && car.SpeedKmh < 5f)
+            {
+                perchedTime += Time.deltaTime;
+                if (perchedTime > 2f) { Despawn(); return; }
+            }
+            else perchedTime = 0f;
 
             if (dismounted && !stolen && crew.Count > 0 && TryRemount()) { }
             if (dismounted || crew.Count == 0) { car.aiInput = Vector2.zero; car.aiHold = true; return; }
             if (Wanted.Stars == 0) { car.aiInput = Vector2.zero; car.aiHold = true; return; }
 
+            // Code de conduite : on suit le suspect, on ne le percute pas, on n'écrase personne
             Vector3 target = Wanted.SeenNow ? player.transform.position : Wanted.LastSeenPos;
-            if (player.CurrentCar != null && Wanted.SeenNow) target = player.CurrentCar.transform.position + player.CurrentCar.Velocity * 0.6f;
+            var pc = player.CurrentCar;
+            bool tailing = pc != null && Wanted.SeenNow;
+            if (tailing)
+            {
+                // On se cale derrière sa voiture (pas sur elle)
+                Vector3 fwd = pc.Velocity.sqrMagnitude > 4f ? pc.Velocity.normalized : pc.transform.forward;
+                target = pc.transform.position - Flat(fwd) * 9f;
+            }
             float dist = Flat(target - transform.position).magnitude;
+            float suspectDist = Flat(player.transform.position - transform.position).magnitude;
 
-            // Le joueur est à pied tout près : on s'arrête et on descend
-            if (player.CurrentCar == null && Wanted.SeenNow && dist < 16f)
+            // Le joueur est à pied tout près : on freine bien avant, on s'arrête et on descend
+            if (player.CurrentCar == null && Wanted.SeenNow && suspectDist < 22f)
             {
                 car.aiInput = new Vector2(0f, car.SpeedKmh > 4f ? -1f : 0f);
                 car.aiHold = car.SpeedKmh < 4f;
@@ -336,13 +391,24 @@ namespace BlockBurgsters
             }
             car.aiHold = false;
 
-            // Tirs depuis la voiture (3 étoiles et plus)
-            if (Wanted.Stars >= 3 && Wanted.SeenNow && dist < 30f && Time.time >= nextShot)
+            // Tirs depuis la voiture : seulement quand c'est très grave (4 étoiles et plus)
+            if (Wanted.Stars >= 4 && Wanted.SeenNow && suspectDist < 30f && Time.time >= nextShot)
             {
-                nextShot = Time.time + Random.Range(1.1f, 1.8f);
+                nextShot = Time.time + Random.Range(1.4f, 2.2f);
                 Pedestrian.PoliceShot(transform.position + Vector3.up * 1.4f + transform.right * 0.9f, transform, 0.3f);
             }
 
+            // Vitesse voulue : on ralentit en approchant du suspect, on ne fonce jamais dessus
+            float wantKmh = MaxKmh;
+            if (tailing)
+            {
+                float suspectKmh = pc.SpeedKmh;
+                if (suspectDist < 30f) wantKmh = Mathf.Min(wantKmh, suspectKmh + (suspectDist - 12f) * 2f);
+            }
+            else if (Wanted.SeenNow && suspectDist < 60f) wantKmh = Mathf.Min(wantKmh, 15f + (suspectDist - 22f) * 1.6f);
+            // Quelqu'un (piéton, joueur à pied) ou le suspect juste devant : coup de frein
+            if (SomeoneAhead()) wantKmh = 0f;
+            limitKmh = Mathf.Max(0f, wantKmh);
             Vector3 waypoint = NextWaypoint(target);
             Steer(waypoint);
         }
@@ -385,16 +451,40 @@ namespace BlockBurgsters
             float kmh = car.SpeedKmh;
             if (Mathf.Abs(angle) > 35f && dist < 25f) throttle = kmh > 45f ? -0.6f : 0.5f;   // on ralentit avant de tourner
             if (Mathf.Abs(angle) > 120f && dist < 12f) throttle = 0.4f;
+            // Limitation de vitesse (code de conduite et voiture moins nerveuse)
+            if (kmh > limitKmh + 4f) throttle = kmh > limitKmh + 15f ? -1f : -0.3f;
+            else if (kmh > limitKmh - 3f) throttle = Mathf.Min(throttle, 0.15f);
+            if (limitKmh < 1f) throttle = kmh > 3f ? -1f : 0f;
 
             // Coincé : marche arrière en braquant de l'autre côté
             if (Time.time < reverseUntil) { car.aiInput = new Vector2(-steer, -1f); return; }
-            if (throttle > 0.3f && kmh < 4f) stuckTime += Time.deltaTime; else stuckTime = 0f;
+            if (throttle > 0.3f && kmh < 4f && limitKmh > 5f) stuckTime += Time.deltaTime; else stuckTime = 0f;
             if (stuckTime > 1.4f) { reverseUntil = Time.time + 1.3f; stuckTime = 0f; }
             car.aiInput = new Vector2(steer, throttle);
             car.aiHorn = false;
         }
 
         bool stolen;
+        float perchedTime;
+        const float MaxKmh = 105f;
+        float limitKmh = MaxKmh;
+
+        /// <summary>Un piéton, un policier ou le joueur (à pied ou en voiture) juste devant le capot ?</summary>
+        bool SomeoneAhead()
+        {
+            float look = 5f + car.SpeedKmh / 3.6f * 0.9f;   // environ une seconde d'avance
+            Vector3 o = transform.position + Vector3.up * 1f + transform.forward * 2.6f;
+            var hits = Physics.SphereCastAll(o, 1.3f, transform.forward, look, ~0, QueryTriggerInteraction.Ignore);
+            foreach (var h in hits)
+            {
+                if (h.collider.transform.IsChildOf(transform)) continue;
+                if (h.collider.GetComponentInParent<Pedestrian>() != null) return true;
+                if (h.collider.GetComponentInParent<PlayerController>() != null) return true;
+                var other = h.collider.GetComponentInParent<CarController>();
+                if (other != null && other == player.CurrentCar) return true;
+            }
+            return false;
+        }
 
         /// <summary>Le joueur repart en voiture : l'équipage, revenu près de sa voiture, remonte et reprend la poursuite.</summary>
         bool TryRemount()
