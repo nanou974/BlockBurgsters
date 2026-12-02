@@ -347,7 +347,7 @@ namespace BlockBurgsters
             var car = hit.collider.GetComponentInParent<CarController>();
             if (car != null)
             {
-                car.TakeDamage(w.damage * 0.35f, transform);
+                car.TakeDamage(w.damage * 0.25f, transform);
                 var rb = car.GetComponent<Rigidbody>();
                 if (rb != null) rb.AddForceAtPosition(dir * w.damage * 6f, hit.point, ForceMode.Impulse);
                 if (car.ai != null)

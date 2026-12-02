@@ -25,7 +25,7 @@ namespace BlockBurgsters
         public static readonly List<Vector2[]> Paths = new List<Vector2[]>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { Paths.Clear(); Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Lacets = new Vector2[0]; }
+        static void ResetOnPlay() { Paths.Clear(); Roads.Clear(); Circles.Clear(); Junctions.Clear(); SouthRoadsX.Clear(); Lacets = new Vector2[0]; }
 
         static Material asphalt;
 
@@ -89,6 +89,189 @@ namespace BlockBurgsters
             Port.Plan();               // la route qui descend au port et la rue des quais
             Marina.Plan();             // la route de la marina
             Districts.PlanLots();      // les maisons et immeubles (jamais sur une autoroute)
+            Tidy();                    // plus de route qui ne mène nulle part, et des carrefours propres
+        }
+
+        // ---------------- Un réseau cohérent ----------------
+
+        /// <summary>Les carrefours : un disque de bitume qui recouvre proprement les routes qui s'y rejoignent.</summary>
+        public static readonly List<(Vector2 c, float r)> Junctions = new List<(Vector2, float)>();
+
+        /// <summary>
+        /// Chaque bout de route doit arriver quelque part : sur une autre route, en ville, à un rond-point.
+        /// Sinon on la prolonge jusqu'à la route la plus proche (si le terrain le permet), et à défaut
+        /// elle se termine par une vraie raquette d'impasse. Puis on repère tous les carrefours.
+        /// </summary>
+        static void Tidy()
+        {
+            Junctions.Clear();
+            for (int i = 1; i < Roads.Count; i++)
+            {
+                var (pts, half) = Roads[i];
+                if (pts.Length < 2 || pts == Lacets) continue;
+                for (int end = 0; end < 2; end++)
+                {
+                    pts = Roads[i].pts;
+                    Vector2 e = end == 0 ? pts[0] : pts[pts.Length - 1];
+                    Vector2 inner = end == 0 ? pts[Mathf.Min(2, pts.Length - 1)] : pts[Mathf.Max(0, pts.Length - 3)];
+                    if (Connected(i, e)) continue;
+                    var link = Link(i, e, (e - inner).normalized, half);
+                    if (link != null)
+                    {
+                        var list = new List<Vector2>(pts);
+                        if (end == 0) { link.Reverse(); list.InsertRange(0, link); }
+                        else list.AddRange(link);
+                        Roads[i] = (list.ToArray(), half);
+                    }
+                    else
+                    {
+                        // Une raquette au bout : on voit que c'est une impasse, et on peut y faire demi-tour
+                        float r = Districts.Occupied(e, half + 3f) ? half + 1.5f : half + 4f;
+                        Circles.Add((e, r));
+                    }
+                }
+            }
+            FindJunctions();
+        }
+
+        /// <summary>Ce bout de route rejoint-il déjà quelque chose ?</summary>
+        static bool Connected(int self, Vector2 e)
+        {
+            if (Island.DistToKeep(e.x, e.y) < 8f) return true;                 // la ville
+            if (Island.AirInland(e.x, e.y) > -20f) return true;                 // l'île de l'aéroport (les ponts y arrivent)
+            foreach (var (c, r) in Circles) if ((e - c).magnitude < r + 3f) return true;
+            for (int j = 0; j < Roads.Count; j++)
+            {
+                if (j == self) continue;
+                if (DistToPolyline(e, Roads[j].pts) < Roads[j].half + 3f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Un raccord (points tous les 4 m) du bout e jusqu'à la route la plus proche, ou null si impossible.</summary>
+        static List<Vector2> Link(int self, Vector2 e, Vector2 dir, float half)
+        {
+            var cands = new List<(float d, Vector2 q)>();
+            for (int j = 0; j < Roads.Count; j++)
+            {
+                if (j == self) continue;
+                var p = Roads[j].pts;
+                // le point le plus proche, et celui le plus proche d'un peu plus loin devant
+                foreach (Vector2 aim in new[] { e, e + dir * 25f })
+                {
+                    Vector2 q = NearestOn(p, aim);
+                    float d = (q - e).magnitude;
+                    if (d < 110f) cands.Add((d, q));
+                }
+            }
+            cands.Sort((a, b) => a.d.CompareTo(b.d));
+            foreach (var (d, q) in cands)
+            {
+                Vector2 to = q - e;
+                if (Vector2.Dot(to.normalized, dir) < -0.3f) continue;          // pas de demi-tour
+                int n = Mathf.Max(1, Mathf.CeilToInt(d / 4f));
+                var pts = new List<Vector2>();
+                bool ok = true;
+                float prevH = CityTerrain.Height(e.x, e.y);
+                for (int k = 1; k <= n && ok; k++)
+                {
+                    Vector2 p = Vector2.Lerp(e, q, k / (float)n);
+                    float h = CityTerrain.Height(p.x, p.y);
+                    if (Island.Inland(p.x, p.y) < 20f || Mathf.Abs(h - prevH) > 1.4f
+                        || Highways.Near(p, 1f) || Districts.Occupied(p, half * 0.6f)
+                        || (Island.RavineDist(p.x, p.y, out _) < Island.RavineHalf && Island.RavineStrength(p.x, p.y) > 0.3f))
+                        ok = false;
+                    prevH = h;
+                    pts.Add(p);
+                }
+                if (ok) return pts;
+            }
+            return null;
+        }
+
+        static Vector2 NearestOn(Vector2[] pts, Vector2 p)
+        {
+            Vector2 best = pts[0]; float bd = float.MaxValue;
+            for (int k = 0; k < pts.Length - 1; k++)
+            {
+                Vector2 a = pts[k], ab = pts[k + 1] - a;
+                float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude));
+                Vector2 q = a + ab * u;
+                float d = (q - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = q; }
+            }
+            return best;
+        }
+
+        /// <summary>Repère les carrefours : un bout de route qui arrive sur une autre, ou deux routes qui se croisent.</summary>
+        static void FindJunctions()
+        {
+            void AddJ(Vector2 c, float r)
+            {
+                if (Island.DistToKeep(c.x, c.y) < 2f) return;                   // en ville, les rues ont leurs carrefours
+                foreach (var (cc, rr) in Circles) if ((cc - c).magnitude < rr + 2f) return;
+                for (int k = 0; k < Junctions.Count; k++)
+                    if ((Junctions[k].c - c).magnitude < Mathf.Max(r, Junctions[k].r))
+                    {
+                        Junctions[k] = ((Junctions[k].c + c) / 2f, Mathf.Max(r, Junctions[k].r) + 0.5f);
+                        return;
+                    }
+                Junctions.Add((c, r));
+            }
+            // Les bouts de route qui arrivent sur une autre route (en T)
+            for (int i = 0; i < Roads.Count; i++)
+            {
+                var (pts, half) = Roads[i];
+                if (i == 0 || pts.Length < 2) continue;
+                foreach (Vector2 e in new[] { pts[0], pts[pts.Length - 1] })
+                    for (int j = 0; j < Roads.Count; j++)
+                    {
+                        if (j == i) continue;
+                        if (DistToPolyline(e, Roads[j].pts) < Roads[j].half + 3f)
+                            AddJ(NearestOn(Roads[j].pts, e), Mathf.Max(half, Roads[j].half) + 1.6f);
+                    }
+            }
+            // Les croisements (deux tronçons qui se coupent), avec une grille pour aller vite
+            const float Cell = 24f;
+            var grid = new Dictionary<long, List<(int road, int seg)>>();
+            long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+            for (int i = 0; i < Roads.Count; i++)
+            {
+                var p = Roads[i].pts;
+                for (int k = 0; k < p.Length - 1; k++)
+                {
+                    int x0 = Mathf.FloorToInt(Mathf.Min(p[k].x, p[k + 1].x) / Cell), x1 = Mathf.FloorToInt(Mathf.Max(p[k].x, p[k + 1].x) / Cell);
+                    int z0 = Mathf.FloorToInt(Mathf.Min(p[k].y, p[k + 1].y) / Cell), z1 = Mathf.FloorToInt(Mathf.Max(p[k].y, p[k + 1].y) / Cell);
+                    for (int x = x0; x <= x1; x++)
+                        for (int z = z0; z <= z1; z++)
+                        {
+                            long key = Key(x, z);
+                            if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<(int, int)>();
+                            list.Add((i, k));
+                        }
+                }
+            }
+            foreach (var list in grid.Values)
+                for (int a = 0; a < list.Count; a++)
+                    for (int b = a + 1; b < list.Count; b++)
+                    {
+                        if (list[a].road == list[b].road) continue;
+                        var pa = Roads[list[a].road].pts; var pb = Roads[list[b].road].pts;
+                        if (SegCross(pa[list[a].seg], pa[list[a].seg + 1], pb[list[b].seg], pb[list[b].seg + 1], out Vector2 x))
+                            AddJ(x, Mathf.Max(Roads[list[a].road].half, Roads[list[b].road].half) + 1.6f);
+                    }
+        }
+
+        static bool SegCross(Vector2 a, Vector2 b, Vector2 c, Vector2 d, out Vector2 x)
+        {
+            x = Vector2.zero;
+            Vector2 r = b - a, s = d - c;
+            float den = r.x * s.y - r.y * s.x;
+            if (Mathf.Abs(den) < 1e-5f) return false;
+            float t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den, u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+            if (t < 0f || t > 1f || u < 0f || u > 1f) return false;
+            x = a + r * t;
+            return true;
         }
 
         /// <summary>Courbe douce (Catmull-Rom) passant par les points, un point tous les « step » mètres.</summary>
@@ -146,11 +329,12 @@ namespace BlockBurgsters
             for (int r = 0; r < Roads.Count; r++)
             {
                 var (pts, half) = Roads[r];
-                Ribbon(root, r == 0 ? "Corniche" : "Route", pts, half, Lift + r * 0.004f);
+                Ribbon(root, r == 0 ? "Corniche" : "Route", pts, half, Lift + (r % 4) * 0.004f);
                 CenterLine(root, pts, r == 0);
             }
             for (int k = 0; k < Circles.Count; k++)
                 Disc(root, Circles[k].c, Circles[k].r, Lift + 0.03f);
+            foreach (var (c, r) in Junctions) Disc(root, c, r, Lift + 0.025f);   // les carrefours, par-dessus les routes
 
             Statue(root, Circles[0].c);
             Houses(root, Roads[3].pts[0], Roads[3].pts[Roads[3].pts.Length - 1], 11);
@@ -320,6 +504,7 @@ namespace BlockBurgsters
         static bool NearCircle(Vector2 q, float extra)
         {
             foreach (var (c, r) in Circles) if ((q - c).magnitude < r + extra) return true;
+            foreach (var (c, r) in Junctions) if ((q - c).magnitude < r + extra) return true;
             return false;
         }
 

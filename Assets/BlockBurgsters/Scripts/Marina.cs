@@ -37,6 +37,7 @@ namespace BlockBurgsters
             for (int k = 0; k <= 12; k++) acc.Add(At(Mathf.Lerp(-54f, -PierIn - 2f, k / 12f), -9f));
             access = acc.ToArray();
             CoastRoads.Roads.Add((access, 4f));
+            CoastRoads.Circles.Add((access[access.Length - 1], 9f));   // le parking au pied de la jetée
             Districts.Labels.Add(("Marina", At(40f, 0f)));
             planned = true;
         }

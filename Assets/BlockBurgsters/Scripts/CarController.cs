@@ -59,8 +59,8 @@ namespace BlockBurgsters
             health -= amount;
             if (health > 0f || burnUntil >= 0f) return;
             health = 0f;
-            if (IsAircraft || amount > 120f) { Explode(); return; }   // gros souffle : tout de suite
-            burnUntil = Time.time + Random.Range(3.5f, 5f);
+            if (amount > 120f) { Explode(); return; }   // gros souffle : tout de suite
+            burnUntil = Time.time + Random.Range(7f, 9f);   // le temps de sortir
             burning = Fire.Attach(transform, EngineSpot, 30f);
         }
 
@@ -345,11 +345,12 @@ namespace BlockBurgsters
         void OnCollisionEnter(Collision collision)
         {
             // Avion ou hélicoptère : un choc un peu violent, et c'est l'explosion
-            if (IsAircraft && !Wrecked && AircraftImpact(collision) > (kind == VehicleKind.Plane ? 12f : 10f)
-                && collision.collider.GetComponentInParent<Pedestrian>() == null)
+            // Avion ou hélicoptère : un gros choc l'abîme, un très gros le fait exploser
+            if (IsAircraft && !Wrecked && collision.collider.GetComponentInParent<Pedestrian>() == null)
             {
-                Explode();
-                return;
+                float hit = AircraftImpact(collision), limit = kind == VehicleKind.Plane ? 18f : 15f;
+                if (hit > limit * 2f) { Explode(); return; }
+                if (hit > limit) { TakeDamage((hit - limit) * 6f, null); return; }
             }
             // Un véhicule PNJ (ou sans conducteur) percute le joueur à pied
             var victim = collision.collider.GetComponentInParent<PlayerController>();
@@ -373,7 +374,7 @@ namespace BlockBurgsters
                     ai.Crash(collision.contactCount > 0 ? collision.GetContact(0).point : transform.position);
                 if (impact > 10f) Pedestrian.Spectacle(transform.position, 22f);
                 // Gros choc au volant : le joueur est secoué (et blessé)
-                if (impact > 12f && !IsAircraft) TakeDamage((impact - 12f) * 2.5f, driver != null ? driver.transform : null);
+                if (impact > 16f && !IsAircraft) TakeDamage((impact - 16f) * 1.2f, driver != null ? driver.transform : null);
                 if (driver != null && impact > 18f && PlayerHealth.I != null)
                     PlayerHealth.I.Damage((impact - 18f) * 4f, transform.position);
                 if (impact > 3f)
