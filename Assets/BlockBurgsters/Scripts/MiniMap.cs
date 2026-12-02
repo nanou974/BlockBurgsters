@@ -70,6 +70,14 @@ namespace BlockBurgsters
                 {
                     float m = Island.Mountain(wx, wz);
                     c = m > 70f ? Color.Lerp(high, rocky, (m - 70f) / 40f) : Color.Lerp(Grass, high, m / 70f);
+                    if (CityTerrain.Height(wx, wz) > Island.SnowLine) c = VoxelKit.Hex("#F2F6FF");   // neige
+                    if (Island.RavineAxis.Length > 1 && wx > 200f)
+                    {
+                        float rd = Island.RavineDist(wx, wz, out _);
+                        float str = Island.RavineStrength(wx, wz);
+                        if (rd < 3.5f && str > 0.3f) c = VoxelKit.Hex("#2FB6D6");                       // la rivière
+                        else if (rd < Island.RavineHalf) c = Color.Lerp(c, VoxelKit.Hex("#5E6B4A"), 0.55f * str * (1f - rd / Island.RavineHalf));
+                    }
                 }
                 c.a = 1f;
                 px[y * W + x] = c;
@@ -119,9 +127,18 @@ namespace BlockBurgsters
                         Fill(q.x - half * 0.8f, q.y - half * 0.8f, q.x + half * 0.8f, q.y + half * 0.8f, Road);
                     }
                 }
+            // Les maisons et immeubles des quartiers
+            foreach (var lot in Districts.Lots)
+            {
+                float r = Mathf.Min(lot.w, lot.d) * 0.5f;
+                Fill(lot.c.x - r, lot.c.y - r, lot.c.x + r, lot.c.y + r, lot.kind == Districts.Kind.Immeuble ? VoxelKit.Hex("#B7A6CC") : VoxelKit.Hex("#D9C7A8"));
+            }
+            // L'autoroute A1 (plus large, bordée de clair)
             var vi = CoastRoads.Viaduct;
             for (int k = 0; k < vi.Length - 1; k++)
-                Fill(vi[k].x - 3f, vi[k].y - 3f, vi[k].x + 3f, vi[k].y + 3f, VoxelKit.Hex("#C9C4BA"));
+                Fill(vi[k].x - 5f, vi[k].y - 5f, vi[k].x + 5f, vi[k].y + 5f, VoxelKit.Hex("#C9C4BA"));
+            for (int k = 0; k < vi.Length - 1; k++)
+                Fill(vi[k].x - 3.5f, vi[k].y - 3.5f, vi[k].x + 3.5f, vi[k].y + 3.5f, VoxelKit.Hex("#5A5F6B"));
             foreach (var (cc, rr) in CoastRoads.Circles)
                 for (float x = -rr; x <= rr; x += 1f)
                 for (float z = -rr; z <= rr; z += 1f)
