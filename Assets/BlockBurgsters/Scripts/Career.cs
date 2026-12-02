@@ -175,7 +175,7 @@ namespace BlockBurgsters
 
         Vector3 BlockCenter(int bx, int bz) => CityGrid.BlockCenter(bx, bz);
         Vector3 RoadNode(int i, int j) => CityGrid.Node(i, j);
-        Vector3 AirfieldSpot => new Vector3(CityGrid.Total + 36f, 0f, CityGrid.Total / 2f);
+        Vector3 AirfieldSpot => Airfield.Spot;
         Vector3 VictorStart() => VictorHome() + new Vector3(0f, 0f, -9f);
         Vector3 VictorHome() { Vector3 d = Prop("tour"); return d == Vector3.zero ? new Vector3(Road + 1.5f, 0f, Road + 20f) : d + new Vector3(-1.5f, 0f, 2.5f); }
 

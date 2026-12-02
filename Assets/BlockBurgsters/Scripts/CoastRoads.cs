@@ -25,14 +25,14 @@ namespace BlockBurgsters
         public static readonly List<Vector2[]> Paths = new List<Vector2[]>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnPlay() { Paths.Clear(); Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Viaduct = new Vector2[0]; Lacets = new Vector2[0]; }
+        static void ResetOnPlay() { Paths.Clear(); Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Lacets = new Vector2[0]; }
 
         static Material asphalt;
 
         /// <summary>Calcule les tracés (avant de construire la ville : rien ne doit être posé dessus).</summary>
         public static void Plan()
         {
-            Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Paths.Clear(); Viaduct = new Vector2[0]; Lacets = new Vector2[0];
+            Roads.Clear(); Circles.Clear(); SouthRoadsX.Clear(); Paths.Clear(); Lacets = new Vector2[0];
             float total = CityGrid.Total;
             int n = CityGrid.N;
 
@@ -50,10 +50,10 @@ namespace BlockBurgsters
             Roads.Add((Wiggle(new Vector2(nx, total), north, 3f, 1.3f), Half));
             Circles.Add((west, 14f));   // le rond-point de la statue, là où la route de l'ouest rejoint la Corniche
 
-            // Deux impasses de pavillons, qui partent de la route de l'ouest
-            Vector2 b1 = Along(westRoad, 0.35f), b2 = Along(westRoad, 0.7f);
-            var imp1 = Wiggle(b1, b1 + new Vector2(8f, 58f), 3f, 2.1f);
-            var imp2 = Wiggle(b2, b2 + new Vector2(-6f, -58f), 3f, 0.4f);
+            // Deux impasses de pavillons, qui partent de la route de l'ouest (au-delà du périphérique)
+            Vector2 b1 = Along(westRoad, 0.78f);
+            var imp1 = Wiggle(b1, b1 + new Vector2(-8f, 58f), 3f, 2.1f);
+            var imp2 = Wiggle(b1, b1 + new Vector2(-6f, -50f), 3f, 0.4f);
             Roads.Add((imp1, 3.5f)); Circles.Add((imp1[imp1.Length - 1], 8f));
             Roads.Add((imp2, 3.5f)); Circles.Add((imp2[imp2.Length - 1], 8f));
 
@@ -74,19 +74,6 @@ namespace BlockBurgsters
             Roads.Add((Lacets, 3.8f));
             Belvedere = end;
 
-            // L'autoroute A1 « la Transcube » : du quartier Ouest, elle contourne la ville par le sud,
-            // longe l'aérodrome et franchit le ravin de l'Est sur un grand viaduc pour monter aux Hauts de l'Est.
-            float scale = total / 220f;
-            Vector2[] ctrl =
-            {
-                new Vector2(-58f, 51f), new Vector2(-62f, 0f), new Vector2(-50f, -45f), new Vector2(-15f, -66f), new Vector2(50f, -72f),
-                new Vector2(120f, -72f), new Vector2(190f, -80f), new Vector2(250f, -92f), new Vector2(305f, -92f), new Vector2(335f, -70f),
-                new Vector2(342f, -20f), new Vector2(345f, 15f), new Vector2(360f, 30f), new Vector2(420f, 32f), new Vector2(455f, 45f),
-                new Vector2(480f, 70f), new Vector2(500f, 95f), new Vector2(515f, 125f),
-            };
-            for (int i = 0; i < ctrl.Length; i++) ctrl[i] *= scale;
-            Viaduct = Smooth(ctrl, 2.5f);
-
             // Chemins de terre : du belvédère au sommet, à travers les collines vers le second piton, et jusqu'à la côte sud
             Vector2 peak2 = Island.C + new Vector2(230f, -130f);
             Paths.Add(Wiggle(Belvedere, top, 9f, 0.3f));
@@ -97,11 +84,13 @@ namespace BlockBurgsters
             Vector2 south = OnRing(ring, p => true, p => (p - (top + new Vector2(-40f, -400f))).sqrMagnitude);
             Paths.Add(Wiggle(top, south, 16f, 0.8f));
 
-            Districts.Plan();   // les quartiers autour de la ville (rues ajoutées à Roads)
+            Districts.PlanStreets();   // les rues des quartiers, des villes et des villages (ajoutées à Roads)
+            Highways.Plan();           // le périphérique, l'autoroute de l'île, les échangeurs et les ponts
+            Districts.PlanLots();      // les maisons et immeubles (jamais sur une autoroute)
         }
 
         /// <summary>Courbe douce (Catmull-Rom) passant par les points, un point tous les « step » mètres.</summary>
-        static Vector2[] Smooth(Vector2[] c, float step)
+        public static Vector2[] Smooth(Vector2[] c, float step)
         {
             var o = new List<Vector2>();
             for (int i = 0; i < c.Length - 1; i++)
@@ -118,8 +107,6 @@ namespace BlockBurgsters
             return o.ToArray();
         }
 
-        /// <summary>Tracé de l'autoroute (sa hauteur, viaducs compris, est calculée à la construction).</summary>
-        public static Vector2[] Viaduct = new Vector2[0];
         public static Vector2[] Lacets = new Vector2[0];
         public static Vector2 Belvedere;
 
@@ -169,7 +156,7 @@ namespace BlockBurgsters
             DeadEndSign(root, Roads[3].pts[0], Roads[3].pts[2]);
             DeadEndSign(root, Roads[4].pts[0], Roads[4].pts[2]);
             BuildBelvedere(root, Belvedere, Lacets.Length > 2 ? (Lacets[Lacets.Length - 1] - Lacets[Lacets.Length - 3]).normalized : Vector2.up);
-            BuildHighway(root);
+            Highways.Build(root);
             BuildPaths(root);
             Districts.Build(root);
         }
@@ -209,49 +196,6 @@ namespace BlockBurgsters
             }
         }
 
-        // ---------------- Le viaduc de la Route du Large ----------------
-
-        /// <summary>Hauteur de la chaussée de l'autoroute en chaque point (viaducs au-dessus des creux).</summary>
-        public static float[] HighwayDeck = new float[0];
-
-        static float[] HighwayProfile(Vector2[] pts)
-        {
-            int n = pts.Length;
-            var g = new float[n];
-            for (int i = 0; i < n; i++) g[i] = CityTerrain.Height(pts[i].x, pts[i].y);
-            // 1) On comble les creux de moins de ~80 m de large (la chaussée reste au niveau des bords) : les viaducs
-            const int W = 32;
-            var d = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                float l = float.MinValue, r = float.MinValue;
-                for (int j = Mathf.Max(0, i - W); j <= i; j++) l = Mathf.Max(l, g[j]);
-                for (int j = i; j <= Mathf.Min(n - 1, i + W); j++) r = Mathf.Max(r, g[j]);
-                d[i] = Mathf.Max(g[i], Mathf.Min(l, r));
-            }
-            // 2) Pente maximale de 9 % (on relève, jamais on ne creuse)
-            const float G = 0.09f;
-            for (int pass = 0; pass < 2; pass++)
-            {
-                for (int i = 1; i < n; i++) d[i] = Mathf.Max(d[i], d[i - 1] - G * (pts[i] - pts[i - 1]).magnitude);
-                for (int i = n - 2; i >= 0; i--) d[i] = Mathf.Max(d[i], d[i + 1] - G * (pts[i] - pts[i + 1]).magnitude);
-            }
-            // 3) Aux croisements avec d'autres routes (et aux deux bouts), l'autoroute redescend au niveau du sol
-            var anchor = new List<int> { 0, n - 1 };
-            for (int i = 0; i < n; i += 2)
-                for (int r = 0; r < Roads.Count; r++)
-                    if (DistToPolyline(pts[i], Roads[r].pts) < Roads[r].half + 2f) { anchor.Add(i); break; }
-            var cum = new float[n];
-            for (int i = 1; i < n; i++) cum[i] = cum[i - 1] + (pts[i] - pts[i - 1]).magnitude;
-            for (int i = 0; i < n; i++)
-            {
-                float cap = float.MaxValue;
-                foreach (int a in anchor) cap = Mathf.Min(cap, g[a] + G * Mathf.Abs(cum[i] - cum[a]));
-                d[i] = Mathf.Max(g[i], Mathf.Min(d[i], cap));
-            }
-            return d;
-        }
-
         public static float DistToPolyline(Vector2 p, Vector2[] pts)
         {
             float best = float.MaxValue;
@@ -262,115 +206,6 @@ namespace BlockBurgsters
                 best = Mathf.Min(best, (a + ab * u - p).magnitude);
             }
             return best;
-        }
-
-        /// <summary>L'autoroute : 2 × 2 voies, viaducs en béton sur piles, glissières, lampadaires et panneaux.</summary>
-        static void BuildHighway(Transform parent)
-        {
-            var pts = Viaduct;
-            if (pts.Length < 4) return;
-            var root = new GameObject("Autoroute A1 (la Transcube)").transform;
-            root.SetParent(parent, false);
-            var h = HighwayProfile(pts);
-            HighwayDeck = h;
-            const float half = 6.5f, lift = 0.12f;
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var tri = new List<int>();
-            for (int i = 0; i < pts.Length; i++)
-            {
-                Vector2 dir = (pts[Mathf.Min(pts.Length - 1, i + 1)] - pts[Mathf.Max(0, i - 1)]).normalized;
-                Vector2 side = new Vector2(dir.y, -dir.x) * half;
-                v.Add(new Vector3(pts[i].x - side.x, h[i] + lift, pts[i].y - side.y)); uv.Add(new Vector2(0f, i));
-                v.Add(new Vector3(pts[i].x + side.x, h[i] + lift, pts[i].y + side.y)); uv.Add(new Vector2(1f, i));
-                if (i > 0) { int b = v.Count - 4; Up(v, tri, b, b + 1, b + 2); Up(v, tri, b + 1, b + 3, b + 2); }
-            }
-            MeshObject(root, "Chaussee", v, uv, tri, asphalt, true);
-            Color concrete = VoxelKit.Hex("#C9C4BA"), dark = VoxelKit.Hex("#8E8A84");
-            var lamp = VoxelKit.Glow(VoxelKit.Hex("#FFE6A8"), 2.2f);
-            float sinceLamp = 0f, sincePile = 99f;
-            for (int i = 0; i < pts.Length - 1; i++)
-            {
-                Vector3 a = new Vector3(pts[i].x, h[i] + lift, pts[i].y), b = new Vector3(pts[i + 1].x, h[i + 1] + lift, pts[i + 1].y);
-                Vector3 mid = (a + b) / 2f, d = b - a;
-                if (d.sqrMagnitude < 0.01f) continue;
-                var rot = Quaternion.LookRotation(d.normalized, Vector3.up);
-                Vector3 right = rot * Vector3.right;
-                float ground = CityTerrain.Height(mid.x, mid.z);
-                float above = mid.y - ground;
-                sinceLamp += d.magnitude; sincePile += d.magnitude;
-                if (above > 1.4f)
-                {
-                    // Tablier en béton sous la chaussée, et glissières (on ne tombe pas !)
-                    float thick = Mathf.Min(1.4f, above - 0.2f);
-                    var t = VoxelKit.Cube("Tablier", root, mid - Vector3.up * (thick / 2f + 0.02f), new Vector3(half * 2f + 0.8f, thick, d.magnitude + 0.15f), concrete);
-                    t.transform.rotation = rot;
-                    foreach (float s in new[] { -1f, 1f })
-                    {
-                        var g = VoxelKit.Cube("Glissiere", root, mid + right * s * (half + 0.2f) + Vector3.up * 0.5f, new Vector3(0.4f, 1f, d.magnitude + 0.15f), concrete);
-                        g.transform.rotation = rot;
-                    }
-                }
-                // Piles (jamais au milieu d'une autre route)
-                if (above > 3.5f && sincePile > 18f)
-                {
-                    Vector2 q = new Vector2(mid.x, mid.z);
-                    bool onRoad = false;
-                    foreach (var (rp, rh) in Roads) if (DistToPolyline(q, rp) < rh + 2.5f) { onRoad = true; break; }
-                    if (!onRoad)
-                    {
-                        sincePile = 0f;
-                        float bottom = ground - 2f, topY = mid.y - 1.3f;
-                        var pile = VoxelKit.Cube("Pile", root, new Vector3(mid.x, (bottom + topY) / 2f, mid.z), new Vector3(6f, topY - bottom, 2.2f), dark);
-                        pile.transform.rotation = rot;
-                        var cap = VoxelKit.Cube("Chevetre", root, new Vector3(mid.x, topY - 0.5f, mid.z), new Vector3(half * 2f, 1f, 2.4f), dark);
-                        cap.transform.rotation = rot;
-                    }
-                }
-                if (sinceLamp > 45f)
-                {
-                    sinceLamp = 0f;
-                    foreach (float s in new[] { -1f, 1f })
-                    {
-                        Vector3 p = mid + right * s * (half + 0.3f);
-                        VoxelKit.Cube("Mat", root, p + Vector3.up * 4f, new Vector3(0.15f, 7f, 0.15f), VoxelKit.Hex("#9AA0AA"), false);
-                        var l = VoxelKit.Cube("Lampe", root, p + Vector3.up * 7.4f - right * s * 0.8f, new Vector3(1.6f, 0.2f, 0.5f), lamp, false);
-                        l.transform.rotation = rot;
-                    }
-                }
-            }
-            // Marquages : ligne continue au milieu, pointillés entre les voies
-            for (int i = 1; i < pts.Length - 1; i++)
-            {
-                Vector2 d2 = (pts[i + 1] - pts[i - 1]).normalized;
-                Vector2 sd = new Vector2(d2.y, -d2.x);
-                float slope = (h[i + 1] - h[i - 1]) / Mathf.Max(0.1f, (pts[i + 1] - pts[i - 1]).magnitude);
-                var rot = Quaternion.LookRotation(new Vector3(d2.x, slope, d2.y));
-                var c = VoxelKit.Cube("Ligne", root, new Vector3(pts[i].x, h[i] + lift + 0.03f, pts[i].y), new Vector3(0.25f, 0.02f, 2.6f), VoxelKit.Hex("#FFD23F"), false);
-                c.transform.rotation = rot;
-                if (i % 3 != 0) continue;
-                foreach (float s in new[] { -3.2f, 3.2f })
-                {
-                    Vector2 q = pts[i] + sd * s;
-                    var m = VoxelKit.Cube("Pointille", root, new Vector3(q.x, h[i] + lift + 0.03f, q.y), new Vector3(0.18f, 0.02f, 3f), Color.white, false);
-                    m.transform.rotation = rot;
-                }
-            }
-            // Panneaux bleus à chaque bout
-            HighwaySign(root, pts[2], pts[0], h[2], "A1  Hauts de l'Est");
-            HighwaySign(root, pts[pts.Length - 3], pts[pts.Length - 1], h[pts.Length - 3], "A1  Blockburg-Ouest");
-        }
-
-        static void HighwaySign(Transform parent, Vector2 at, Vector2 from, float y, string text)
-        {
-            Vector2 dir = (at - from).normalized, side = new Vector2(dir.y, -dir.x);
-            Vector2 p = at + side * 8.2f;
-            var s = new GameObject("Panneau A1").transform;
-            s.SetParent(parent, false);
-            s.SetPositionAndRotation(new Vector3(p.x, CityTerrain.Height(p.x, p.y), p.y), Quaternion.LookRotation(new Vector3(-dir.x, 0f, -dir.y)));
-            foreach (float x in new[] { -1.6f, 1.6f })
-                VoxelKit.Cube("Pied", s, new Vector3(x, 2f, 0f), new Vector3(0.15f, 4f, 0.15f), VoxelKit.Hex("#9AA0AA"), false);
-            VoxelKit.Cube("Panneau", s, new Vector3(0f, 4.2f, 0.1f), new Vector3(4.2f, 1.4f, 0.1f), VoxelKit.Hex("#2F6FDE"), false);
-            VoxelKit.Cube("Cadre", s, new Vector3(0f, 4.2f, 0.16f), new Vector3(3.9f, 1.1f, 0.02f), Color.white, false);
-            VoxelKit.Cube("Fond", s, new Vector3(0f, 4.2f, 0.18f), new Vector3(3.7f, 0.9f, 0.02f), VoxelKit.Hex("#2F6FDE"), false);
         }
 
         /// <summary>Le belvédère au bout de la route en lacets : plateforme, garde-corps et longue-vue.</summary>

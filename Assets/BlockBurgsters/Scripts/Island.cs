@@ -31,16 +31,18 @@ namespace BlockBurgsters
         {
             Total = total;
             SeaLevel = -(2.6f + 2.2f + 1.1f) * amplitude - 1.6f;     // sous le point le plus bas des collines de la ville
-            var air = Airfield.FlatZone(total);
             keep = new[]
             {
                 Rect.MinMaxRect(-8f, -30f, total + 8f, total + 8f),      // la ville et son métro aérien
-                Rect.MinMaxRect(air.xMin - 10f, air.yMin - 10f, air.xMax + 10f, air.yMax + 10f),
+                Rect.MinMaxRect(total + 10f, -70f, total + 90f, total + 70f),   // la plaine de l'Est (ancien aérodrome) : pas de montagne
             };
             // La ville est sur la côte nord : le centre de l'île est au sud-est
             C = new Vector2(total * 0.75f, -total * 0.55f);
             peak = C + new Vector2(-30f, -70f);
             peak2 = C + new Vector2(230f, -130f);
+            // L'île de l'aéroport, au large au nord-est (une grande île plate, reliée par deux ponts)
+            AirC = new Vector2(600f, 600f) * (total / 220f);
+            AirLevel = SeaLevel + 3.5f;
             // Les petites villes et les villages (aplanis, et toujours bien à l'intérieur des terres)
             Settlements.Clear(); flatReady = false;
             float sk = total / 220f;
@@ -199,6 +201,8 @@ namespace BlockBurgsters
             if (fi <= 0f) return h;
             float up = east ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(150f, 260f, d))
                             : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(30f, 100f, d));
+            float k = Total / 220f;
+            up *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-260f * k, -120f * k, z));   // le plateau s'abaisse vers Saint-Cube
             h += PlateauUp * up * fi;
             if (d >= RavineHalf) return h;
             float bottom = Mathf.Max(SeaLevel + 1.6f, h - RavineDepth);
@@ -249,11 +253,12 @@ namespace BlockBurgsters
         public static float Mountain(float x, float z)
         {
             if (!Planned) return 0f;
+            if (AirInland(x, z) > -40f) return 0f;   // l'île de l'aéroport est plate
             float mask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(35f, 170f, DistToKeep(x, z)));
             if (mask <= 0f) return 0f;
             Vector2 p = new Vector2(x, z);
             float h = 105f * Mathf.Exp(-(p - peak).sqrMagnitude / (240f * 240f))
-                    + 60f * Mathf.Exp(-(p - peak2).sqrMagnitude / (150f * 150f))
+                    + 35f * Mathf.Exp(-(p - peak2).sqrMagnitude / (110f * 110f))
                     + 9f * Mathf.Sin(x * 0.021f + 0.4f) * Mathf.Sin(z * 0.017f + 1.1f)
                     + 5f * Mathf.Sin((x - z) * 0.036f + 2f) + 2.5f * Mathf.Sin((x + 2f * z) * 0.07f);
             float coast = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Beach, 150f, Inland(x, z)));
@@ -270,6 +275,96 @@ namespace BlockBurgsters
             return Mathf.Max(SeaLevel + 0.5f + s * 0.14f, SeaLevel - 9f);
         }
 
+        // ---------------- L'île de l'aéroport ----------------
+
+        public static Vector2 AirC { get; private set; } = new Vector2(600f, 600f);
+        public const float AirA = 300f, AirB = 140f, AirBeach = 22f;
+        public static float AirLevel { get; private set; } = -6f;
+
+        /// <summary>Distance du centre de l'île de l'aéroport à sa côte, dans la direction th.</summary>
+        static float AirRadius(float th)
+        {
+            float c = Mathf.Cos(th), s = Mathf.Sin(th);
+            return AirA * AirB / Mathf.Sqrt(AirB * AirB * c * c + AirA * AirA * s * s) + 8f * Mathf.Sin(5f * th) + 5f * Mathf.Sin(9f * th + 1f);
+        }
+
+        /// <summary>De combien de mètres on est à l'intérieur de l'île de l'aéroport (négatif : en mer).</summary>
+        public static float AirInland(float x, float z)
+        {
+            if (!Planned) return -9999f;
+            float dx = x - AirC.x, dz = z - AirC.y;
+            return AirRadius(Mathf.Atan2(dz, dx)) - Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Le sol de l'île de l'aéroport (plat, avec sa plage) ; très bas ailleurs.</summary>
+        public static float AirportHeight(float x, float z)
+        {
+            float s = AirInland(x, z);
+            if (s < -80f) return -9999f;
+            if (s >= AirBeach) return AirLevel;
+            if (s > 0f) return Mathf.Lerp(SeaLevel + 0.5f, AirLevel, Mathf.SmoothStep(0f, 1f, s / AirBeach));
+            return Mathf.Max(SeaLevel + 0.5f + s * 0.14f, SeaLevel - 9f);
+        }
+
+        /// <summary>À l'intérieur des terres, sur l'une ou l'autre île.</summary>
+        public static float InlandAny(float x, float z) => Mathf.Max(Inland(x, z), AirInland(x, z));
+
+        /// <summary>Le point de la côte de l'île de l'aéroport dans la direction de p (pour un naufragé).</summary>
+        public static Vector2 AirShore(Vector2 p, float inland)
+        {
+            float th = Mathf.Atan2(p.y - AirC.y, p.x - AirC.x);
+            return AirC + Dir(th) * (AirRadius(th) - inland);
+        }
+
+        static void BuildAirportLand(Transform root)
+        {
+            const int Ang = 360, Rings = 30, SandRings = 10;
+            var gv = new List<Vector3>(); var guv = new List<Vector2>(); var gt = new List<int>();
+            var sv = new List<Vector3>(); var suv = new List<Vector2>(); var st = new List<int>();
+            gv.Add(new Vector3(AirC.x, AirLevel - 0.08f, AirC.y)); guv.Add(AirC);
+            for (int a = 0; a < Ang; a++)
+            {
+                float t = a / (float)Ang * Mathf.PI * 2f, r = AirRadius(t) - AirBeach + 2f;
+                for (int k = 1; k <= Rings; k++)
+                {
+                    Vector2 p = AirC + Dir(t) * (r * k / Rings);
+                    gv.Add(V(p.x, p.y)); guv.Add(p);
+                }
+                float r0 = AirRadius(t) - AirBeach - 1f, r1 = AirRadius(t) + 40f;
+                for (int k = 0; k <= SandRings; k++)
+                {
+                    Vector2 p = AirC + Dir(t) * Mathf.Lerp(r0, r1, k / (float)SandRings);
+                    sv.Add(V(p.x, p.y) + Vector3.down * 0.02f); suv.Add(p);
+                }
+            }
+            int G(int a, int k) => k == 0 ? 0 : 1 + (a % Ang) * Rings + (k - 1);
+            for (int a = 0; a < Ang; a++)
+                for (int k = 0; k < Rings; k++)
+                {
+                    if (k == 0) { Tri(gv, gt, 0, G(a, 1), G(a + 1, 1)); continue; }
+                    Tri(gv, gt, G(a, k), G(a, k + 1), G(a + 1, k));
+                    Tri(gv, gt, G(a, k + 1), G(a + 1, k + 1), G(a + 1, k));
+                }
+            int S(int a, int k) => (a % Ang) * (SandRings + 1) + k;
+            for (int a = 0; a < Ang; a++)
+                for (int k = 0; k < SandRings; k++)
+                {
+                    Tri(sv, st, S(a, k), S(a, k + 1), S(a + 1, k));
+                    Tri(sv, st, S(a, k + 1), S(a + 1, k + 1), S(a + 1, k));
+                }
+            Mesh(root, "Ile de l'aeroport", gv, guv, gt, VoxelKit.Solid(VoxelKit.Hex("#7DCB6A")));
+            Mesh(root, "Plage de l'aeroport", sv, suv, st, VoxelKit.Solid(VoxelKit.Hex("#F2DA94"), 0.1f));
+            // Quelques palmiers sur la plage
+            var rnd = new System.Random(5);
+            for (int i = 0; i < 70; i++)
+            {
+                float t = (float)rnd.NextDouble() * Mathf.PI * 2f;
+                Vector2 p = AirC + Dir(t) * (AirRadius(t) - AirBeach * (0.3f + 0.5f * (float)rnd.NextDouble()));
+                if (NearRoad(p)) continue;
+                Palm(root, new Vector3(p.x, CityTerrain.Height(p.x, p.y), p.y), (float)rnd.NextDouble() * 360f, 5f + (float)rnd.NextDouble() * 3f);
+            }
+        }
+
         // ---------------- Construction ----------------
 
         public static void Build(Transform parent, float total)
@@ -277,6 +372,7 @@ namespace BlockBurgsters
             var root = new GameObject("Ile et ocean").transform;
             root.SetParent(parent, false);
             BuildLand(root);
+            BuildAirportLand(root);
             BuildOcean(root);
             BuildIslets(root);
             BuildRiver(root);
@@ -391,13 +487,7 @@ namespace BlockBurgsters
             if (CityGrid.AvenueDistance(p.x, p.y) < 9f) return true;
             if (Districts.Occupied(p, 2f)) return true;
             if (InSettlement(p.x, p.y, 6f)) return true;
-            var hw = CoastRoads.Viaduct;
-            for (int k = 0; k < hw.Length - 1; k++)
-            {
-                Vector2 a = hw[k], ab = hw[k + 1] - a;
-                float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.01f, ab.sqrMagnitude));
-                if ((a + ab * u - p).magnitude < 10f) return true;
-            }
+            if (Highways.Near(p, 12f)) return true;
             foreach (var pts in CoastRoads.Paths)
                 for (int k = 0; k < pts.Length - 1; k++)
                 {
@@ -517,7 +607,7 @@ namespace BlockBurgsters
             // (angle en degrés, distance au large de la côte, rayon, phare ?)
             var islets = new (float ang, float off, float r, bool lighthouse)[]
             {
-                (60f, 260f, 34f, true), (120f, 380f, 22f, false), (170f, 240f, 18f, false),
+                (100f, 230f, 34f, true), (120f, 380f, 22f, false), (170f, 240f, 18f, false),
                 (230f, 420f, 40f, false), (300f, 300f, 26f, false), (345f, 520f, 30f, false),
             };
             int seed = 11;
@@ -648,8 +738,10 @@ namespace BlockBurgsters
             }
             // Perdu au large (plus de 600 m de la côte) : un bateau te ramène sur la plage
             Vector3 p = pc.transform.position;
-            if (!pc.IsSwimming || Island.Inland(p.x, p.z) > -600f) return;
-            Vector2 sh = Island.CoastPoint(Island.Angle(p.x, p.z), Island.Beach * 0.6f);
+            if (!pc.IsSwimming || Island.InlandAny(p.x, p.z) > -600f) return;
+            Vector2 sh = Island.AirInland(p.x, p.z) > Island.Inland(p.x, p.z)
+                ? Island.AirShore(new Vector2(p.x, p.z), Island.AirBeach * 0.6f)
+                : Island.CoastPoint(Island.Angle(p.x, p.z), Island.Beach * 0.6f);
             pc.Respawn(CityTerrain.OnGround(new Vector3(sh.x, 0f, sh.y), 0.2f));
             msgTime = Time.time;
         }

@@ -49,7 +49,7 @@ namespace BlockBurgsters
             Vector2 P(Vector2Int k) => new Vector2(X[k.x], Z[k.y]);
             Vector2 first = P(AvenueNodes[0]), second = P(AvenueNodes[1]);
             Vector2 last = P(AvenueNodes[AvenueNodes.Length - 1]), before = P(AvenueNodes[AvenueNodes.Length - 2]);
-            float reach = 45f;   // un peu au-delà de la ville (la côte est au moins 85 m plus loin)
+            float reach = 12f;   // un peu au-delà de la ville (le périphérique passe à 38 m)
             pts.Add(Extend(first, (first - second).normalized, -reach, Total + reach));
             foreach (var k in AvenueNodes) pts.Add(P(k));
             pts.Add(Extend(last, (last - before).normalized, -reach, Total + reach));

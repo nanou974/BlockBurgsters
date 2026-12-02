@@ -35,7 +35,6 @@ namespace BlockBurgsters
             float pitch = blockSize + roadWidth;
             float total = blocksPerSide * pitch + roadWidth;
             CityGrid.Setup(blocksPerSide, blockSize, roadWidth);   // les rues (pâtés de tailles variées)
-            CityTerrain.SetFlatZone(Airfield.FlatZone(total));   // la piste de l'aérodrome est plate
             Island.Plan(total, hills);   // le contour de l'île, la mer et le massif (avant de construire quoi que ce soit)
             CoastRoads.Plan();           // les routes hors de la ville (pour ne rien poser dessus)
             var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
@@ -54,8 +53,8 @@ namespace BlockBurgsters
             CarFactory.CreateMoto(CityTerrain.OnGround(new Vector3(parkX + 0.4f, 0f, roadWidth + 25f), 0.6f), 0f);   // (après le garage, pour ne pas bloquer son entrée)
             CarFactory.CreateBicycle(CityTerrain.OnGround(new Vector3(parkX + 0.5f, 0f, roadWidth + 28f), 0.6f), 0f);
 
-            // L'aérodrome, à l'est de la ville : avions et hélicoptère
-            Airfield.Build(city, total, roadWidth, pitch);
+            // L'aéroport, sur son île au nord-est : avions et hélicoptère
+            Airfield.Build(city);
             CoastRoads.Build(city);   // la Corniche autour de l'île, le rond-point, les impasses
 
             // La vie de la ville : feux, voitures PNJ, passants
