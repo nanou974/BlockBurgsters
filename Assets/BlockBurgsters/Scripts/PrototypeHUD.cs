@@ -110,6 +110,13 @@ namespace BlockBurgsters
                 GUI.Label(new Rect(Screen.width - 276, 46 + lost * 8f, 260, 30), "-$" + Wallet.LastLoss, loss);
             }
             DrawWanted();
+            // Petit rappel discret à chaque sauvegarde automatique
+            if (Time.unscaledTime - SaveGame.LastSaveTime < 1.6f && Time.timeSinceLevelLoad > 3f)
+            {
+                var sv = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerRight, fontSize = 14, fontStyle = FontStyle.Bold };
+                sv.normal.textColor = new Color(1f, 1f, 1f, 0.75f);
+                GUI.Label(new Rect(Screen.width - 220, Screen.height - 34, 200, 24), "Sauvegarde…", sv);
+            }
             // Policier qui menotte le joueur : barre « arrestation »
             float arrest = Pedestrian.ArrestProgress;
             if (arrest > 0.02f && !PlayerHealth.Down)

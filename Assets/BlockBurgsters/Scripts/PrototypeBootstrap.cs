@@ -82,8 +82,12 @@ namespace BlockBurgsters
 
         void Update()
         {
-            // Sauvegarde automatique toutes les 5 secondes quand quelque chose a changé
-            if (SaveGame.Dirty && Time.unscaledTime > nextSave) { nextSave = Time.unscaledTime + 5f; SaveGame.Save(); }
+            // Sauvegarde automatique : 5 s après un changement, et de toute façon toutes les 20 s (avec l'endroit où l'on est)
+            if (Time.unscaledTime > nextSave && (SaveGame.Dirty || Time.unscaledTime - SaveGame.LastSaveTime > 20f))
+            {
+                nextSave = Time.unscaledTime + 5f;
+                SaveGame.Save();
+            }
             // F9 : recommencer à zéro (argent de départ, aucune arme, garage vide)
             if (BBInput.ErasePressed)
             {
@@ -94,6 +98,8 @@ namespace BlockBurgsters
         }
 
         void OnApplicationQuit() { SaveGame.Save(); }
+        void OnApplicationPause(bool paused) { if (paused) SaveGame.Save(); }
+        void OnApplicationFocus(bool focus) { if (!focus && Time.timeSinceLevelLoad > 5f) SaveGame.Save(); }
 
         void SetupLighting()
         {

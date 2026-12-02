@@ -104,6 +104,44 @@ namespace BlockBurgsters
                 pc.Rebody(Hero.Victor);
                 pc.Respawn(CityTerrain.OnGround(vd, 0.1f));
             }
+            RestorePlaces();
+        }
+
+        /// <summary>On reprend là où l'on s'était arrêté (et dans la voiture qu'on conduisait, garée à côté).</summary>
+        void RestorePlaces()
+        {
+            Hero other = Current == Hero.Victor ? Hero.Dylan : Hero.Victor;
+            if (SaveGame.TryPlace(other, out var op, out _, out _, out _)) lastPos[other] = SafeSpot(op);
+            if (pc == null || !SaveGame.TryPlace(Current, out var p, out float yaw, out string model, out Color paint)) return;
+            Vector3 at = SafeSpot(p);
+            if (!string.IsNullOrEmpty(model))
+            {
+                // La voiture est remise là où on l'a laissée, et le héros juste à côté, à pied
+                var car = ShopMenu.SpawnCar(model, paint, CityTerrain.OnGround(at, 0.6f), yaw);
+                if (car != null)
+                {
+                    Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.left;
+                    at = SafeSpot(at + side * 2.6f);
+                }
+            }
+            pc.Respawn(at);
+            pc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        /// <summary>Un endroit sûr : pas sous le sol, pas au fond de l'eau (on remonte à la surface).</summary>
+        static Vector3 SafeSpot(Vector3 p)
+        {
+            float g = CityTerrain.Height(p.x, p.z);
+            if (p.y < g + 0.1f || p.y > g + 200f) p.y = g + 0.2f;
+            if (p.y < Island.SeaLevel - 1.4f) p.y = Island.SeaLevel - 1.4f;   // dans la mer : à la surface
+            return p + Vector3.up * 0.1f;
+        }
+
+        /// <summary>Dernier endroit connu de ce héros (quand on joue l'autre).</summary>
+        public bool TryLastPos(Hero h, out Vector3 pos, out Hero hero)
+        {
+            hero = h;
+            return lastPos.TryGetValue(h, out pos);
         }
 
         void OnDestroy() { Robbery.Completed -= OnRobbery; }

@@ -130,8 +130,60 @@ namespace BlockBurgsters
             PlayerPrefs.SetString(Key + "tenues", Wardrobe.OwnedList);
             PlayerPrefs.SetString(Key + "tenue_d", Wardrobe.WornDylan);
             PlayerPrefs.SetString(Key + "tenue_v", Wardrobe.WornVictor);
+            SavePlace();
+            if (DayNight.I != null)
+            {
+                PlayerPrefs.SetFloat(Key + "hour", DayNight.I.Hour);
+                PlayerPrefs.SetInt(Key + "day", DayNight.I.Day);
+            }
             PlayerPrefs.Save();
             dirty = false;
+            LastSaveTime = Time.unscaledTime;
+        }
+
+        /// <summary>Moment de la dernière sauvegarde (pour l'icône « Sauvegarde… » du HUD).</summary>
+        public static float LastSaveTime = -99f;
+
+        // ---------- Où l'on était (point de départ de la prochaine partie) ----------
+
+        static string HeroKey(CharacterFactory.Hero h) => h == CharacterFactory.Hero.Victor ? "pos_v" : "pos_d";
+        static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        /// <summary>Retient l'endroit où se trouve le héros actif (et la voiture qu'il conduit), et celui de l'autre héros.</summary>
+        static void SavePlace()
+        {
+            var pc = Object.FindFirstObjectByType<PlayerController>();
+            if (pc == null || PlayerHealth.Down || pc.Busy) return;
+            if (Career.InMission) return;   // en mission : on garde l'endroit d'avant
+            var car = pc.CurrentCar;
+            Vector3 p = car != null ? car.transform.position : pc.transform.position;
+            float yaw = (car != null ? car.transform : pc.transform).eulerAngles.y;
+            string model = car != null && !car.IsAircraft && car.modelId != null ? car.modelId : "";
+            string paint = car != null ? ColorUtility.ToHtmlStringRGB(car.paint) : "";
+            PlayerPrefs.SetString(Key + HeroKey(Career.Current), string.Format(Inv, "{0};{1};{2};{3};{4};{5}", p.x, p.y, p.z, yaw, model, paint));
+            if (Career.I != null && Career.I.TryLastPos(Career.Current == CharacterFactory.Hero.Victor ? CharacterFactory.Hero.Dylan : CharacterFactory.Hero.Victor, out var other, out var oh))
+                PlayerPrefs.SetString(Key + HeroKey(oh), string.Format(Inv, "{0};{1};{2};0;;", other.x, other.y, other.z));
+        }
+
+        /// <summary>L'endroit sauvegardé pour ce héros (car = modèle de la voiture qu'il conduisait, ou vide).</summary>
+        public static bool TryPlace(CharacterFactory.Hero hero, out Vector3 pos, out float yaw, out string car, out Color paint)
+        {
+            pos = Vector3.zero; yaw = 0f; car = ""; paint = Color.white;
+            var parts = PlayerPrefs.GetString(Key + HeroKey(hero), "").Split(';');
+            if (parts.Length < 4) return false;
+            if (!float.TryParse(parts[0], System.Globalization.NumberStyles.Float, Inv, out pos.x)) return false;
+            if (!float.TryParse(parts[1], System.Globalization.NumberStyles.Float, Inv, out pos.y)) return false;
+            if (!float.TryParse(parts[2], System.Globalization.NumberStyles.Float, Inv, out pos.z)) return false;
+            float.TryParse(parts[3], System.Globalization.NumberStyles.Float, Inv, out yaw);
+            if (parts.Length > 4) car = parts[4];
+            if (parts.Length > 5 && parts[5].Length == 6) ColorUtility.TryParseHtmlString("#" + parts[5], out paint);
+            return true;
+        }
+
+        public static bool TryTime(out float hour, out int day)
+        {
+            hour = PlayerPrefs.GetFloat(Key + "hour", -1f); day = PlayerPrefs.GetInt(Key + "day", 0);
+            return hour >= 0f;
         }
 
         static bool dirty;
@@ -141,7 +193,7 @@ namespace BlockBurgsters
         /// <summary>Tout remettre à zéro (touche F9 en jeu, ou menu BlockBurgsters > Effacer la sauvegarde).</summary>
         public static void Erase()
         {
-            foreach (var k in new[] { "money", "weapons", "current", "garage", "props", "hero", "mis_d", "mis_v", "fans", "post", "tenues", "tenue_d", "tenue_v" }) PlayerPrefs.DeleteKey(Key + k);
+            foreach (var k in new[] { "money", "weapons", "current", "garage", "props", "hero", "mis_d", "mis_v", "fans", "post", "tenues", "tenue_d", "tenue_v", "pos_d", "pos_v", "hour", "day" }) PlayerPrefs.DeleteKey(Key + k);
             foreach (var w in Weapons.All) PlayerPrefs.DeleteKey(Key + "ammo_" + w.id);
             PlayerPrefs.Save();
         }
