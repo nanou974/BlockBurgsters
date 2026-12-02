@@ -34,8 +34,8 @@ namespace BlockBurgsters
 
         public static readonly List<Way> Ways = new List<Way>();
         public static Way Peri, A1, PortBridge;
-        struct Sign { public Way w; public float s; public int side; public string text; }
-        static readonly List<Sign> signs = new List<Sign>();
+        struct SignSpot { public Way w; public float s; public int side; public string text; }
+        static readonly List<SignSpot> signs = new List<SignSpot>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOnPlay() { Ways.Clear(); signs.Clear(); ready = false; Peri = A1 = PortBridge = null; }
@@ -505,7 +505,7 @@ namespace BlockBurgsters
         static void Sign(Way w, float s, int side, string text)
         {
             if (!w.loop && (s < 0f || s > w.len)) return;
-            signs.Add(new Sign { w = w, s = WrapS(w, s), side = side, text = text });
+            signs.Add(new SignSpot { w = w, s = WrapS(w, s), side = side, text = text });
         }
 
         /// <summary>Garde le plus long morceau d'un chemin qui reste loin des autoroutes.</summary>
@@ -793,7 +793,7 @@ namespace BlockBurgsters
         static Font font;
 
         /// <summary>Un panneau bleu au-dessus de la voie de droite (portique), lisible par ceux qui arrivent.</summary>
-        static void BuildSign(Transform parent, Sign sg)
+        static void BuildSign(Transform parent, SignSpot sg)
         {
             var w = sg.w;
             At(w, sg.s, out Vector2 pos, out Vector2 dir, out float deck);
