@@ -12,7 +12,7 @@ namespace BlockBurgsters
     /// </summary>
     public static class RoadGrade
     {
-        const float Cell = 2.5f;
+        const float Cell = 2f;
         static bool ready;
         static float gx0, gz0;
         static int gw, gh;
@@ -359,16 +359,23 @@ namespace BlockBurgsters
             gx0 = mn.x; gz0 = mn.y;
             gw = Mathf.CeilToInt((mx.x - mn.x) / Cell) + 1; gh = Mathf.CeilToInt((mx.y - mn.y) / Cell) + 1;
             gW = new float[gw * gh]; gT = new float[gw * gh];
-            var rank = new float[gw * gh];   // la route la plus importante l'emporte (la Corniche, puis les autres dans l'ordre)
+            var rank = new float[gw * gh];
+            // Sur les chaussées : moyenne des routes qui se rejoignent (pondérée par la proximité de leur axe),
+            // pour des carrefours sans marche ; autour : le talus le plus marqué.
+            var cw = new float[gw * gh]; var ct = new float[gw * gh]; var kf = new float[gw * gh];
+            var bestR = new float[gw * gh]; var bestT = new float[gw * gh];
+            for (int c = 0; c < bestR.Length; c++) bestR[c] = 999f;
+            var touched = new List<int>();
             for (int r = 0; r < roads.Count; r++)
             {
                 var (pts, half) = roads[r];
                 var d = profiles[r];
+                float core = half + 1.2f;
                 for (int i = 0; i < pts.Length - 1; i++)
                 {
                     float g0 = CityTerrain.Height(pts[i].x, pts[i].y), g1 = CityTerrain.Height(pts[i + 1].x, pts[i + 1].y);
                     float f = Mathf.Max(Mathf.Abs(d[i] - g0), Mathf.Abs(d[i + 1] - g1));
-                    float core = half + 1.2f, blend = Mathf.Clamp(f * 1.8f + 3f, 3f, 22f);
+                    float blend = Mathf.Clamp(f * 1.8f + 3f, 3f, 22f);
                     float R = core + blend;
                     Vector2 a = pts[i], ab = pts[i + 1] - a;
                     float L2 = Mathf.Max(0.0001f, ab.sqrMagnitude);
@@ -383,14 +390,30 @@ namespace BlockBurgsters
                             float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / L2);
                             float rr = (a + ab * u - q).magnitude;
                             if (rr > R) continue;
-                            float wt = (rr <= core ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (rr - core) / blend)) * Mathf.SmoothStep(0f, 1f, dk / 8f);
                             int c = cz * gw + cx;
-                            // Sur la chaussée elle-même, la route prioritaire garde la main ; ailleurs, le talus le plus marqué
-                            float score = wt + (rr <= core ? 2f + (roads.Count - r) * 0.001f : 0f);
-                            if (score > rank[c]) { rank[c] = score; gW[c] = wt; gT[c] = Mathf.Lerp(d[i], d[i + 1], u) - 0.02f; }
+                            float k = Mathf.SmoothStep(0f, 1f, dk / 8f);
+                            kf[c] = k;
+                            float t = Mathf.Lerp(d[i], d[i + 1], u) - 0.02f;
+                            if (rr <= core)
+                            {
+                                if (bestR[c] > 900f) touched.Add(c);
+                                if (rr < bestR[c]) { bestR[c] = rr; bestT[c] = t; }
+                                continue;
+                            }
+                            float wt = (1f - Mathf.SmoothStep(0f, 1f, (rr - core) / blend)) * k;
+                            if (wt > rank[c]) { rank[c] = wt; gW[c] = wt; gT[c] = t; }
                         }
                 }
+                foreach (int c in touched)
+                {
+                    float w = 1f / (0.4f + bestR[c]);
+                    cw[c] += w; ct[c] += w * bestT[c];
+                    bestR[c] = 999f;
+                }
+                touched.Clear();
             }
+            for (int c = 0; c < cw.Length; c++)
+                if (cw[c] > 0f) { gW[c] = kf[c]; gT[c] = ct[c] / cw[c]; rank[c] = 2f; }
             // Les ronds-points et raquettes : à plat
             for (int k = 0; k < CoastRoads.Circles.Count; k++)
             {
