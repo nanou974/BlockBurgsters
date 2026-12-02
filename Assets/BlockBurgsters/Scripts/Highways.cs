@@ -15,8 +15,8 @@ namespace BlockBurgsters
     /// </summary>
     public static class Highways
     {
-        public const float Half = 8f;          // demi-largeur de l'autoroute (toujours la même)
-        public const float RampHalf = 4.2f;    // bretelle : une voie et ses bas-côtés
+        public const float Half = 11f;         // demi-largeur de l'autoroute (toujours la même) : 2 × 2 larges voies et des bandes d'arrêt
+        public const float RampHalf = 5f;      // bretelle : une voie et ses bas-côtés
         public const float Clearance = 7.5f;   // hauteur de la chaussée au-dessus d'une route qu'elle enjambe
         const float RampLength = 100f, Taper = 30f;
 
@@ -69,13 +69,13 @@ namespace BlockBurgsters
             // Le Pont du Port : de la Corniche (au nord de la ville) à la pointe ouest de l'île de l'aéroport
             Vector2 portStart = Nearest(CoastRoads.Roads[0].pts, new Vector2(215f, 365f) * k);
             Vector2 tip = Island.AirShore(new Vector2(Island.AirC.x - 400f, Island.AirC.y), 30f);
-            PortBridge = NewWay("Pont du Port", CoastRoads.Smooth(new[] { portStart, portStart + new Vector2(2f, 24f), new Vector2(265f, 470f) * k, tip + new Vector2(-30f, -10f), tip }, 2.5f), 5f, false, false);
+            PortBridge = NewWay("Pont du Port", CoastRoads.Smooth(new[] { portStart, portStart + new Vector2(2f, 24f), new Vector2(265f, 470f) * k, tip + new Vector2(-30f, -10f), tip }, 2.5f), 6.5f, false, false);
 
             // Les routes de l'île de l'aéroport : du pont à l'aérogare, le rond-point et le parvis
             CoastRoads.Circles.Add((round, 14f));
-            var isle = CoastRoads.Smooth(new[] { tip, tip + new Vector2(35f, -20f), B + new Vector2(-190f, -70f), B + new Vector2(-122f, -82f) }, 3f);
-            CoastRoads.Roads.Add((isle, 4.5f));
-            CoastRoads.Roads.Add((new[] { round, round + new Vector2(0f, 14f) }, 4.5f));
+            var isle = CoastRoads.Smooth(new[] { tip, tip + new Vector2(35f, -20f), B + new Vector2(-190f, -70f), B + new Vector2(-122f, -82f), round + new Vector2(-15f, 4f), round }, 3f);
+            CoastRoads.Roads.Add((isle, 5.5f));
+            CoastRoads.Roads.Add((new[] { round, round + new Vector2(0f, 14f) }, 5.5f));
 
             // Les hauteurs : ponts au-dessus des routes croisées, viaducs au-dessus de la mer
             Profile(Peri, 0.08f, Crossings(Peri, 0f), null);
@@ -86,14 +86,14 @@ namespace BlockBurgsters
             });
 
             // Les échangeurs du Périphérique (σ = +1 : côté ville)
-            Interchange(Peri, CoastRoads.Roads[1].pts, "Porte de l'Ouest", 14f, 20f);
-            Interchange(Peri, CoastRoads.Roads[2].pts, "Porte du Nord", 14f, 20f);
-            Interchange(Peri, Districts.Contreforts, "Porte des Contreforts", 14f, 20f);
+            Interchange(Peri, CoastRoads.Roads[1].pts, "Porte de l'Ouest", 18f, 25f);
+            Interchange(Peri, CoastRoads.Roads[2].pts, "Porte du Nord", 18f, 25f);
+            Interchange(Peri, Districts.Contreforts, "Porte des Contreforts", 18f, 25f);
             // Les échangeurs de l'A1
-            Interchange(A1, Districts.Cubieres, "Pointe-aux-Blocs - Les Cubieres", 16f, 16f);
-            Interchange(A1, Districts.AccessBlocPlage, "Bloc-Plage", 16f, 16f);
-            Interchange(A1, Districts.AccessSaintCube, "Saint-Cube-les-Bains", 16f, 16f);
-            Interchange(A1, Districts.PlateauSouth, "Les Hauts de l'Est", 16f, 16f);
+            Interchange(A1, Districts.Cubieres, "Pointe-aux-Blocs - Les Cubieres", 20f, 20f);
+            Interchange(A1, Districts.AccessBlocPlage, "Bloc-Plage", 20f, 20f);
+            Interchange(A1, Districts.AccessSaintCube, "Saint-Cube-les-Bains", 20f, 20f);
+            Interchange(A1, Districts.PlateauSouth, "Les Hauts de l'Est", 20f, 20f);
 
             // Échangeur Ouest : le début de l'A1 se sépare en deux branches qui rejoignent le Périphérique
             Vector2 d0 = (A1.p[1] - A1.p[0]).normalized, n0 = new Vector2(d0.y, -d0.x);
@@ -117,7 +117,7 @@ namespace BlockBurgsters
             // Les chemins de terre ne traversent pas les autoroutes
             for (int i = CoastRoads.Paths.Count - 1; i >= 0; i--)
             {
-                var kept = ClipAway(CoastRoads.Paths[i], 14f);
+                var kept = ClipAway(CoastRoads.Paths[i], 17f);
                 if (kept == null) CoastRoads.Paths.RemoveAt(i); else CoastRoads.Paths[i] = kept;
             }
 
@@ -556,6 +556,9 @@ namespace BlockBurgsters
             return Mathf.Lerp(h, WT / W, Mathf.Clamp01(W));
         }
 
+        /// <summary>Recalcule le sol des autoroutes une fois toutes les routes connues (elles passent dessous, dans une tranchée du talus).</summary>
+        public static void RebuildShape() { if (Ways.Count > 0) BuildShape(); }
+
         static void BuildShape()
         {
             ready = false;
@@ -566,6 +569,26 @@ namespace BlockBurgsters
             gw = Mathf.CeilToInt((mx.x - mn.x) / Cell) + 1; gh = Mathf.CeilToInt((mx.y - mn.y) / Cell) + 1;
             gW = new float[gw * gh]; gT = new float[gw * gh];
             float total = CityGrid.Total;
+            // Les routes qui passent sous l'autoroute : le talus s'ouvre pour elles (distance au bord de chaque route)
+            var clear = new float[gw * gh];
+            for (int c = 0; c < clear.Length; c++) clear[c] = 99f;
+            foreach (var (pts, half) in CoastRoads.Roads)
+                for (int k = 0; k < pts.Length - 1; k++)
+                {
+                    Vector2 a = pts[k], ab = pts[k + 1] - a;
+                    float L2 = Mathf.Max(0.0001f, ab.sqrMagnitude), R = half + 7f;
+                    int x0 = Mathf.FloorToInt((Mathf.Min(a.x, pts[k + 1].x) - R - gx0) / Cell), x1 = Mathf.CeilToInt((Mathf.Max(a.x, pts[k + 1].x) + R - gx0) / Cell);
+                    int z0 = Mathf.FloorToInt((Mathf.Min(a.y, pts[k + 1].y) - R - gz0) / Cell), z1 = Mathf.CeilToInt((Mathf.Max(a.y, pts[k + 1].y) + R - gz0) / Cell);
+                    for (int cz = Mathf.Max(0, z0); cz <= Mathf.Min(gh - 1, z1); cz++)
+                        for (int cx = Mathf.Max(0, x0); cx <= Mathf.Min(gw - 1, x1); cx++)
+                        {
+                            Vector2 q = new Vector2(gx0 + (cx + 0.5f) * Cell, gz0 + (cz + 0.5f) * Cell);
+                            float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / L2);
+                            float e = (a + ab * u - q).magnitude - half;
+                            int c = cz * gw + cx;
+                            if (e < clear[c]) clear[c] = e;
+                        }
+                }
             foreach (var w in Ways)
             {
                 int segs = w.loop ? w.N : w.N - 1;
@@ -593,8 +616,10 @@ namespace BlockBurgsters
                             float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / L2);
                             float r = (a + ab * u - q).magnitude;
                             if (r > R) continue;
-                            float wt = (r <= core ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (r - core) / blend)) * wf * Mathf.SmoothStep(0f, 1f, dk / 10f);
                             int c = cz * gw + cx;
+                            // Une route croise ici (sous un pont) : on ne la recouvre pas (bretelles exceptées : elles y descendent)
+                            float open = w.ramp ? 1f : Mathf.SmoothStep(0f, 1f, (clear[c] - 1.5f) / 5f);
+                            float wt = (r <= core ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (r - core) / blend)) * wf * Mathf.SmoothStep(0f, 1f, dk / 10f) * open;
                             if (wt > gW[c]) { gW[c] = wt; gT[c] = Mathf.Lerp(w.d[i], w.d[j], u) - 0.15f; }
                         }
                 }
@@ -806,8 +831,8 @@ namespace BlockBurgsters
             s.SetPositionAndRotation(new Vector3(foot.x, y, foot.y), Quaternion.LookRotation(new Vector3(fwd.x, 0f, fwd.y)));
             // (repère local : +z = sens de circulation, -x = vers le milieu de la chaussée si side = +1)
             VoxelKit.Cube("Pied", s, new Vector3(0f, 3.4f, 0f), new Vector3(0.3f, 6.8f, 0.3f), VoxelKit.Hex("#9AA0AA"), true);
-            VoxelKit.Cube("Potence", s, new Vector3(-3f, 6.6f, 0f), new Vector3(6.2f, 0.3f, 0.3f), VoxelKit.Hex("#9AA0AA"), false);
-            float px = -3.6f;   // (on roule à droite : le panneau est au-dessus de la voie de droite)
+            VoxelKit.Cube("Potence", s, new Vector3(-4f, 6.6f, 0f), new Vector3(8.2f, 0.3f, 0.3f), VoxelKit.Hex("#9AA0AA"), false);
+            float px = -5f;     // (on roule à droite : le panneau est au-dessus de la voie de droite)
             VoxelKit.Cube("Panneau", s, new Vector3(px, 5.6f, 0.05f), new Vector3(5.6f, 2.2f, 0.12f), blue, false);
             VoxelKit.Cube("Cadre", s, new Vector3(px, 5.6f, -0.02f), new Vector3(5.4f, 2.0f, 0.02f), VoxelKit.Hex("#F2F2EC"), false);
             VoxelKit.Cube("Fond", s, new Vector3(px, 5.6f, -0.04f), new Vector3(5.2f, 1.8f, 0.02f), blue, false);

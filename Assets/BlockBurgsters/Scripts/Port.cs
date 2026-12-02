@@ -29,12 +29,12 @@ namespace BlockBurgsters
             var acc = new List<Vector2>();
             for (int k = 0; k <= 12; k++) acc.Add(P(a, Mathf.Lerp(52f, 4f, k / 12f)));
             access = acc.ToArray();
-            CoastRoads.Roads.Add((access, 4f));
+            CoastRoads.Roads.Add((access, 5f));
             // La rue des quais, le long de l'esplanade
             var q = new List<Vector2>();
             for (int k = 0; k <= 40; k++) q.Add(P(A(Mathf.Lerp(0.07f, 0.93f, k / 40f)), 4f));
             quayRoad = q.ToArray();
-            CoastRoads.Roads.Add((quayRoad, 4f));
+            CoastRoads.Roads.Add((quayRoad, 5f));
             Districts.Labels.Add(("Port de Blockburg", P(A(0.5f), -10f)));
         }
 

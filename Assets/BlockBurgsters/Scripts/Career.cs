@@ -113,19 +113,65 @@ namespace BlockBurgsters
             Hero other = Current == Hero.Victor ? Hero.Dylan : Hero.Victor;
             if (SaveGame.TryPlace(other, out var op, out _, out _, out _)) lastPos[other] = SafeSpot(op);
             if (pc == null || !SaveGame.TryPlace(Current, out var p, out float yaw, out string model, out Color paint)) return;
-            Vector3 at = SafeSpot(p);
+            bool air = model == "helico" || model == "avion";
+            bool boat = model == "horsbord" || model == "jetski" || model == "yacht";
+            // En vol (ou à pied en l'air) : on repart posé au sol, juste en dessous (ou sur la côte la plus proche)
+            Vector3 at = air || p.y > CityTerrain.Height(p.x, p.z) + 6f ? GroundSpot(p, air ? 9f : 2f) : SafeSpot(p);
             if (!string.IsNullOrEmpty(model))
             {
-                // La voiture est remise là où on l'a laissée, et le héros juste à côté, à pied
-                var car = ShopMenu.SpawnCar(model, paint, CityTerrain.OnGround(at, 0.6f), yaw);
+                // Le véhicule est remis là où on l'a laissé, et le héros juste à côté, à pied
+                Vector3 carPos = boat ? new Vector3(at.x, Island.SeaLevel - 0.4f, at.z)
+                               : air ? at + Vector3.up * 0.4f : CityTerrain.OnGround(at, 0.6f);
+                var car = ShopMenu.SpawnCar(model, paint, carPos, yaw);
                 if (car != null)
                 {
                     Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.left;
-                    at = SafeSpot(at + side * 2.6f);
+                    Vector3 foot = at + side * (air ? (model == "avion" ? 7f : 6.5f) : boat ? 3.5f : 2.6f);
+                    at = air ? GroundSpot(foot, 1.5f) : SafeSpot(foot);
                 }
             }
             pc.Respawn(at);
             pc.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        /// <summary>
+        /// Un endroit au sol (pas sur un toit, pas dans l'eau) le plus près possible de p, assez dégagé et plat
+        /// sur « clear » mètres autour pour y poser un hélicoptère ou un avion. Au-dessus de la mer : la côte la plus proche.
+        /// </summary>
+        static Vector3 GroundSpot(Vector3 p, float clear)
+        {
+            Vector2 q = new Vector2(p.x, p.z);
+            if (Island.InlandAny(q.x, q.y) < 25f)
+                q = Island.AirInland(q.x, q.y) > Island.Inland(q.x, q.y) ? Island.AirShore(q, 40f) : Island.CoastPoint(Island.Angle(q.x, q.y), 40f);
+            for (float r = 0f; r <= 200f; r += 8f)
+            {
+                int n = r < 1f ? 1 : Mathf.CeilToInt(2f * Mathf.PI * r / 8f);
+                for (int k = 0; k < n; k++)
+                {
+                    float a = k * Mathf.PI * 2f / n;
+                    Vector2 c = q + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                    if (Island.InlandAny(c.x, c.y) < 20f) continue;
+                    if (Clear(c, clear, out float y)) return new Vector3(c.x, y + 0.2f, c.y);
+                }
+            }
+            return SafeSpot(new Vector3(q.x, CityTerrain.Height(q.x, q.y), q.y));
+        }
+
+        /// <summary>Le sol est-il libre et à peu près plat autour de c (rien de construit dessus) ?</summary>
+        static bool Clear(Vector2 c, float radius, out float y)
+        {
+            y = CityTerrain.Height(c.x, c.y);
+            float lo = y, hi = y;
+            for (int k = 0; k <= 8; k++)
+            {
+                Vector2 s = k == 0 ? c : c + new Vector2(Mathf.Cos(k * Mathf.PI / 4f), Mathf.Sin(k * Mathf.PI / 4f)) * radius;
+                float g = CityTerrain.Height(s.x, s.y);
+                if (!Physics.Raycast(new Vector3(s.x, g + 120f, s.y), Vector3.down, out RaycastHit hit, 130f, ~0, QueryTriggerInteraction.Ignore)) return false;
+                if (hit.point.y > g + 0.8f) return false;    // un toit, un arbre, un mur…
+                lo = Mathf.Min(lo, hit.point.y); hi = Mathf.Max(hi, hit.point.y);
+            }
+            y = Mathf.Max(y, hi);
+            return hi - lo < radius * 0.25f;
         }
 
         /// <summary>Un endroit sûr : pas sous le sol, pas au fond de l'eau (on remonte à la surface).</summary>

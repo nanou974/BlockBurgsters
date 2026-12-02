@@ -28,6 +28,7 @@ namespace BlockBurgsters
         void Awake()
         {
             Random.InitState(seed);
+            roadWidth = Mathf.Max(roadWidth, 14f);   // des rues larges : deux voies et une file de stationnement de chaque côté
             SaveGame.Load();   // argent, armes, munitions et voitures du garage de la dernière partie
             SetupLighting();
             var city = new GameObject("Blockburg").transform;
@@ -39,6 +40,7 @@ namespace BlockBurgsters
             CoastRoads.Plan();           // les routes hors de la ville (pour ne rien poser dessus)
             var builder = new CityBuilder(city, blocksPerSide, blockSize, roadWidth);
             builder.Build();
+            ParkedCars.CityCurbs(city, roadWidth);   // les places de stationnement le long des trottoirs
             Island.Build(city, total);   // la plage, l'océan et les îlots au loin
             Properties.RefreshSigns();   // panneaux « À VENDRE » / « À TOI »
             gameObject.AddComponent<Robbery>();
@@ -46,7 +48,7 @@ namespace BlockBurgsters
             // Dylan sur le trottoir, ses deux voitures garées le long du trottoir (hors de la voie des PNJ)
             Vector3 spawn = new Vector3(roadWidth + 1.5f, 0f, roadWidth + 6f);
             var player = CharacterFactory.CreateDylan(CityTerrain.OnGround(spawn, 0.4f));
-            float parkX = roadWidth * 0.5f + 4f;
+            float parkX = roadWidth - ParkedCars.BayOffset;     // dans la file de stationnement
             CarFactory.CreateSportsCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 4f), 0.6f), 0f);
             CarFactory.CreateOldCar(CityTerrain.OnGround(new Vector3(parkX, 0f, roadWidth + 12f), 0.6f), 0f);
             // …sa moto et son vélo un peu plus loin
@@ -75,6 +77,7 @@ namespace BlockBurgsters
             gameObject.AddComponent<MiniMap>();
             gameObject.AddComponent<Career>();   // missions de Dylan et Victor, changement de personnage
             gameObject.AddComponent<Phone>();
+            gameObject.AddComponent<ParkedCars>();   // les voitures garées apparaissent autour du joueur
         }
 
         float nextSave;

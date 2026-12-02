@@ -1,0 +1,302 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BlockBurgsters
+{
+    /// <summary>
+    /// Le profil en long des routes de l'île (hors de la ville) : comme un vrai terrassement, chaque route
+    /// suit le relief lissé, sans jamais dépasser une pente raisonnable (déblais et remblais), et elle arrive
+    /// exactement à la hauteur des routes qu'elle rejoint, des bretelles d'autoroute et des ronds-points.
+    /// Sous les ponts d'autoroute, elle reste au niveau du sol (la hauteur libre est garantie).
+    /// Le sol est ensuite remodelé autour de chaque chaussée (voir Shape, appelé par CityTerrain).
+    /// </summary>
+    public static class RoadGrade
+    {
+        const float Cell = 2.5f;
+        static bool ready;
+        static float gx0, gz0;
+        static int gw, gh;
+        static float[] gW, gT;
+
+        /// <summary>Profil de chaque route (même ordre que CoastRoads.Roads).</summary>
+        static readonly List<float[]> profiles = new List<float[]>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOnPlay() { ready = false; profiles.Clear(); gW = gT = null; }
+
+        /// <summary>La pente maximale d'une route (la route en lacets grimpe plus fort).</summary>
+        static float MaxGrade(Vector2[] pts) => pts == CoastRoads.Lacets ? 0.15f : 0.10f;
+
+        public static void Plan()
+        {
+            ready = false;
+            profiles.Clear();
+            var roads = CoastRoads.Roads;
+            if (roads.Count == 0) return;
+
+            // Les ronds-points et raquettes : à plat, à la hauteur du sol en leur centre
+            var circleH = new float[CoastRoads.Circles.Count];
+            for (int c = 0; c < circleH.Length; c++) { var cc = CoastRoads.Circles[c].c; circleH[c] = CityTerrain.Height(cc.x, cc.y); }
+
+            for (int r = 0; r < roads.Count; r++)
+            {
+                var (pts, half) = roads[r];
+                int n = pts.Length;
+                var s = new float[n];
+                for (int i = 1; i < n; i++) s[i] = s[i - 1] + (pts[i] - pts[i - 1]).magnitude;
+                var g = new float[n];
+                for (int i = 0; i < n; i++) g[i] = CityTerrain.Height(pts[i].x, pts[i].y);
+                var pins = new List<(float s, float h)>();
+
+                // En ville (et à son bord) : la rue garde le sol de la ville
+                for (int i = 0; i < n; i++) if (Island.DistToKeep(pts[i].x, pts[i].y) < 10f) pins.Add((s[i], g[i]));
+                // Ronds-points et raquettes
+                for (int c = 0; c < circleH.Length; c++)
+                {
+                    var (cc, cr) = CoastRoads.Circles[c];
+                    for (int i = 0; i < n; i++) if ((pts[i] - cc).magnitude < cr + 1f) pins.Add((s[i], circleH[c]));
+                }
+                // Les bretelles qui arrivent sur cette route, et les autoroutes qui passent au-dessus
+                foreach (var w in Highways.Ways)
+                {
+                    if (w.ramp)
+                    {
+                        Vector2 e = w.p[w.N - 1];
+                        if (CoastRoads.DistToPolyline(e, pts) < half + 2.5f) pins.Add((S(pts, s, e), w.d[w.N - 1]));
+                    }
+                    int segs = w.loop ? w.N : w.N - 1;
+                    for (int i = 0; i < segs; i++)
+                    {
+                        Vector2 a = w.p[i], b = w.p[(i + 1) % w.N];
+                        for (int k = 0; k < n - 1; k++)
+                            if (Cross(a, b, pts[k], pts[k + 1], out Vector2 x, out float u))
+                            {
+                                float dk = Mathf.Lerp(w.d[i], w.d[(i + 1) % w.N], 0.5f);
+                                float gx = CityTerrain.Height(x.x, x.y);
+                                if (dk - gx > 4f) pins.Add((Mathf.Lerp(s[k], s[k + 1], u), gx));   // sous un pont : au niveau du sol
+                            }
+                    }
+                }
+                // Les routes déjà calées : on les rejoint à leur hauteur (bouts en T, croisements)
+                for (int j = 0; j < r; j++)
+                {
+                    var (pj, hj) = roads[j];
+                    var dj = profiles[j];
+                    var sj = Cum(pj);
+                    foreach (int i in new[] { 0, n - 1 })
+                        if (CoastRoads.DistToPolyline(pts[i], pj) < hj + 3f) pins.Add((s[i], ProfileAt(pj, sj, dj, pts[i])));
+                    foreach (int i in new[] { 0, pj.Length - 1 })
+                        if (CoastRoads.DistToPolyline(pj[i], pts) < half + 3f) pins.Add((S(pts, s, pj[i]), dj[i]));
+                    for (int k = 0; k < n - 1; k++)
+                        for (int m = 0; m < pj.Length - 1; m++)
+                            if (Cross(pts[k], pts[k + 1], pj[m], pj[m + 1], out Vector2 x, out float u))
+                            {
+                                float um = (x - pj[m]).magnitude / Mathf.Max(0.001f, (pj[m + 1] - pj[m]).magnitude);
+                                pins.Add((Mathf.Lerp(s[k], s[k + 1], u), Mathf.Lerp(dj[m], dj[m + 1], um)));
+                            }
+                }
+                profiles.Add(Profile(pts, s, g, MaxGrade(pts), pins, r == 0));
+            }
+            BuildShape();
+        }
+
+        static float[] Cum(Vector2[] p)
+        {
+            var s = new float[p.Length];
+            for (int i = 1; i < p.Length; i++) s[i] = s[i - 1] + (p[i] - p[i - 1]).magnitude;
+            return s;
+        }
+
+        /// <summary>Abscisse (le long de la route) du point de la route le plus proche de q.</summary>
+        static float S(Vector2[] p, float[] s, Vector2 q)
+        {
+            float best = float.MaxValue, bs = 0f;
+            for (int k = 0; k < p.Length - 1; k++)
+            {
+                Vector2 a = p[k], ab = p[k + 1] - a;
+                float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude));
+                float d = (a + ab * u - q).sqrMagnitude;
+                if (d < best) { best = d; bs = Mathf.Lerp(s[k], s[k + 1], u); }
+            }
+            return bs;
+        }
+
+        static float ProfileAt(Vector2[] p, float[] s, float[] d, Vector2 q)
+        {
+            float sq = S(p, s, q);
+            int k = 0;
+            while (k < p.Length - 2 && s[k + 1] < sq) k++;
+            return Mathf.Lerp(d[k], d[k + 1], Mathf.InverseLerp(s[k], s[k + 1], sq));
+        }
+
+        static bool Cross(Vector2 a, Vector2 b, Vector2 c, Vector2 d, out Vector2 x, out float t)
+        {
+            x = Vector2.zero; t = 0f;
+            Vector2 r = b - a, q = d - c;
+            float den = r.x * q.y - r.y * q.x;
+            if (Mathf.Abs(den) < 1e-5f) return false;
+            float tt = ((c.x - a.x) * q.y - (c.y - a.y) * q.x) / den, u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+            if (tt < 0f || tt > 1f || u < 0f || u > 1f) return false;
+            x = a + r * tt;
+            t = u;   // position sur le segment (c, d)
+            return true;
+        }
+
+        /// <summary>Le sol lissé, à pente limitée, calé sur les points imposés.</summary>
+        static float[] Profile(Vector2[] p, float[] s, float[] g, float G, List<(float s, float h)> pins, bool loop)
+        {
+            int n = p.Length;
+            float len = s[n - 1];
+            int Wrap(int i) => loop ? ((i % n) + n) % n : Mathf.Clamp(i, 0, n - 1);
+            float SD(float a, float b) { float d = Mathf.Abs(a - b); return loop ? Mathf.Min(d, len - d) : d; }
+            // 1) Lissage : moyenne glissante sur ~40 m
+            var d = (float[])g.Clone();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var e = new float[n];
+                for (int i = 0; i < n; i++)
+                {
+                    float sum = 0f, wsum = 0f;
+                    for (int j = i - 12; j <= i + 12; j++)
+                    {
+                        if (!loop && (j < 0 || j >= n)) continue;
+                        int jj = Wrap(j);
+                        if (SD(s[i], s[jj]) > 20f) continue;
+                        sum += d[jj]; wsum += 1f;
+                    }
+                    e[i] = sum / wsum;
+                }
+                d = e;
+            }
+            // 2) Pente limitée : moyenne d'une enveloppe « remblai » et d'une enveloppe « déblai »
+            float[] Env(bool up)
+            {
+                var o = (float[])d.Clone();
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    for (int i = 1; i < n + (loop ? n : 0); i++)
+                    {
+                        int a = Wrap(i - 1), b = Wrap(i);
+                        float m = G * (p[b] - p[a]).magnitude;
+                        o[b] = up ? Mathf.Max(o[b], o[a] - m) : Mathf.Min(o[b], o[a] + m);
+                    }
+                    for (int i = n - 2 + (loop ? n : 0); i >= 0; i--)
+                    {
+                        int a = Wrap(i + 1), b = Wrap(i);
+                        float m = G * (p[b] - p[a]).magnitude;
+                        o[b] = up ? Mathf.Max(o[b], o[a] - m) : Mathf.Min(o[b], o[a] + m);
+                    }
+                }
+                return o;
+            }
+            var U = Env(true); var L = Env(false);
+            for (int i = 0; i < n; i++) d[i] = (U[i] + L[i]) * 0.5f;
+            // 3) Les points imposés (en ville, raccords, ronds-points, sous les ponts)
+            foreach (var (sp, h) in pins)
+                for (int i = 0; i < n; i++)
+                {
+                    float m = G * SD(s[i], sp);
+                    d[i] = Mathf.Clamp(d[i], h - m, h + m);
+                }
+            return d;
+        }
+
+        // ---------------- Le sol remodelé ----------------
+
+        /// <summary>Hauteur du sol remodelé autour des routes (appelé par CityTerrain.Height, après les autoroutes).</summary>
+        public static float Shape(float x, float z, float h)
+        {
+            if (!ready) return h;
+            float fx = (x - gx0) / Cell - 0.5f, fz = (z - gz0) / Cell - 0.5f;
+            int ix = Mathf.FloorToInt(fx), iz = Mathf.FloorToInt(fz);
+            if (ix < 0 || iz < 0 || ix >= gw - 1 || iz >= gh - 1) return h;
+            float u = fx - ix, v = fz - iz;
+            float W = 0f, WT = 0f;
+            void Add(int cx, int cz, float b)
+            {
+                int c = cz * gw + cx;
+                float w = gW[c] * b;
+                W += w; WT += w * gT[c];
+            }
+            Add(ix, iz, (1f - u) * (1f - v)); Add(ix + 1, iz, u * (1f - v));
+            Add(ix, iz + 1, (1f - u) * v); Add(ix + 1, iz + 1, u * v);
+            if (W < 0.001f) return h;
+            return Mathf.Lerp(h, WT / W, Mathf.Clamp01(W));
+        }
+
+        /// <summary>Hauteur de la chaussée de la route r au point le plus proche de q (pour les outils de vérification).</summary>
+        public static float RoadHeight(int r, Vector2 q)
+        {
+            if (r < 0 || r >= profiles.Count) return CityTerrain.Height(q.x, q.y);
+            var p = CoastRoads.Roads[r].pts;
+            return ProfileAt(p, Cum(p), profiles[r], q);
+        }
+
+        static void BuildShape()
+        {
+            ready = false;
+            var roads = CoastRoads.Roads;
+            Vector2 mn = new Vector2(float.MaxValue, float.MaxValue), mx = -mn;
+            foreach (var (pts, _) in roads) foreach (var q in pts) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
+            mn -= Vector2.one * 40f; mx += Vector2.one * 40f;
+            gx0 = mn.x; gz0 = mn.y;
+            gw = Mathf.CeilToInt((mx.x - mn.x) / Cell) + 1; gh = Mathf.CeilToInt((mx.y - mn.y) / Cell) + 1;
+            gW = new float[gw * gh]; gT = new float[gw * gh];
+            var rank = new float[gw * gh];   // la route la plus importante l'emporte (la Corniche, puis les autres dans l'ordre)
+            for (int r = 0; r < roads.Count; r++)
+            {
+                var (pts, half) = roads[r];
+                var d = profiles[r];
+                for (int i = 0; i < pts.Length - 1; i++)
+                {
+                    float g0 = CityTerrain.Height(pts[i].x, pts[i].y), g1 = CityTerrain.Height(pts[i + 1].x, pts[i + 1].y);
+                    float f = Mathf.Max(Mathf.Abs(d[i] - g0), Mathf.Abs(d[i + 1] - g1));
+                    float core = half + 1.2f, blend = Mathf.Clamp(f * 1.8f + 3f, 3f, 22f);
+                    float R = core + blend;
+                    Vector2 a = pts[i], ab = pts[i + 1] - a;
+                    float L2 = Mathf.Max(0.0001f, ab.sqrMagnitude);
+                    int x0 = Mathf.FloorToInt((Mathf.Min(a.x, pts[i + 1].x) - R - gx0) / Cell), x1 = Mathf.CeilToInt((Mathf.Max(a.x, pts[i + 1].x) + R - gx0) / Cell);
+                    int z0 = Mathf.FloorToInt((Mathf.Min(a.y, pts[i + 1].y) - R - gz0) / Cell), z1 = Mathf.CeilToInt((Mathf.Max(a.y, pts[i + 1].y) + R - gz0) / Cell);
+                    for (int cz = Mathf.Max(0, z0); cz <= Mathf.Min(gh - 1, z1); cz++)
+                        for (int cx = Mathf.Max(0, x0); cx <= Mathf.Min(gw - 1, x1); cx++)
+                        {
+                            Vector2 q = new Vector2(gx0 + (cx + 0.5f) * Cell, gz0 + (cz + 0.5f) * Cell);
+                            float dk = Island.DistToKeep(q.x, q.y);
+                            if (dk <= 0f) continue;                       // jamais dans la ville
+                            float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / L2);
+                            float rr = (a + ab * u - q).magnitude;
+                            if (rr > R) continue;
+                            float wt = (rr <= core ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (rr - core) / blend)) * Mathf.SmoothStep(0f, 1f, dk / 8f);
+                            int c = cz * gw + cx;
+                            // Sur la chaussée elle-même, la route prioritaire garde la main ; ailleurs, le talus le plus marqué
+                            float score = wt + (rr <= core ? 2f + (roads.Count - r) * 0.001f : 0f);
+                            if (score > rank[c]) { rank[c] = score; gW[c] = wt; gT[c] = Mathf.Lerp(d[i], d[i + 1], u) - 0.02f; }
+                        }
+                }
+            }
+            // Les ronds-points et raquettes : à plat
+            for (int k = 0; k < CoastRoads.Circles.Count; k++)
+            {
+                var (cc, cr) = CoastRoads.Circles[k];
+                float hc = CityTerrain.Height(cc.x, cc.y);
+                float R = cr + 6f;
+                int x0 = Mathf.FloorToInt((cc.x - R - gx0) / Cell), x1 = Mathf.CeilToInt((cc.x + R - gx0) / Cell);
+                int z0 = Mathf.FloorToInt((cc.y - R - gz0) / Cell), z1 = Mathf.CeilToInt((cc.y + R - gz0) / Cell);
+                for (int cz = Mathf.Max(0, z0); cz <= Mathf.Min(gh - 1, z1); cz++)
+                    for (int cx = Mathf.Max(0, x0); cx <= Mathf.Min(gw - 1, x1); cx++)
+                    {
+                        Vector2 q = new Vector2(gx0 + (cx + 0.5f) * Cell, gz0 + (cz + 0.5f) * Cell);
+                        float dk = Island.DistToKeep(q.x, q.y);
+                        if (dk <= 0f) continue;
+                        float rr = (q - cc).magnitude;
+                        if (rr > R) continue;
+                        float wt = (rr <= cr + 1f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (rr - cr - 1f) / 5f)) * Mathf.SmoothStep(0f, 1f, dk / 8f);
+                        int c = cz * gw + cx;
+                        float score = wt + (rr <= cr + 1f ? 3f : 0f);
+                        if (score > rank[c]) { rank[c] = score; gW[c] = wt; gT[c] = hc - 0.02f; }
+                    }
+            }
+            ready = true;
+        }
+    }
+}
