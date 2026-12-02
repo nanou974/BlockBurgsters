@@ -93,6 +93,8 @@ namespace BlockBurgsters
             Tidy();                    // plus de route qui ne mène nulle part, et des carrefours propres
             Highways.RebuildShape();   // les talus des autoroutes s'ouvrent pour les routes qui passent dessous
             RoadGrade.Plan();          // le profil en long de chaque route (pentes douces, raccords à la bonne hauteur)
+            Highways.RefitRamps();     // les bretelles descendent jusqu'à la chaussée terrassée
+            Highways.RebuildShape();
             Districts.PruneLots();     // rien sur la chaussée (maisons, haies, boîtes aux lettres)
         }
 

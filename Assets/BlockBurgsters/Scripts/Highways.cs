@@ -27,6 +27,7 @@ namespace BlockBurgsters
             public float[] s, d, g;              // distance le long du tracé, hauteur de la chaussée, sol d'origine
             public float half, len, lift = 0.12f;
             public bool loop, median, ramp;
+            public bool exit; public float exitTop;   // bretelle de sortie : hauteur où elle quitte l'autoroute
             public bool[] railOffR, railOffL, medianOff;
             public Rect box;
             public int N => p.Length;
@@ -433,6 +434,7 @@ namespace BlockBurgsters
             At(w, s0 - tau * Taper, out _, out _, out float hT);
             float hEnd = CityTerrain.Height(end.x, end.y);
             float lenAfter = Mathf.Max(1f, r.len - Taper);
+            r.exit = true; r.exitTop = hT;
             for (int i = 0; i < r.N; i++)
             {
                 r.g[i] = CityTerrain.Height(r.p[i].x, r.p[i].y);
@@ -566,6 +568,22 @@ namespace BlockBurgsters
             Add(ix, iz + 1, (1f - u) * v); Add(ix + 1, iz + 1, u * v);
             if (W < 0.001f) return h;
             return Mathf.Lerp(h, WT / W, Mathf.Clamp01(W));
+        }
+
+        /// <summary>
+        /// Une fois les routes terrassées : chaque bretelle descend exactement jusqu'à la chaussée de la route
+        /// qu'elle rejoint (et non plus jusqu'au terrain d'origine).
+        /// </summary>
+        public static void RefitRamps()
+        {
+            foreach (var r in Ways)
+            {
+                if (!r.exit) continue;
+                if (!RoadGrade.HeightOnRoads(r.p[r.N - 1], RampHalf + 8f, out float hEnd)) continue;
+                float lenAfter = Mathf.Max(1f, r.len - Taper);
+                for (int i = 0; i < r.N; i++)
+                    if (r.s[i] > Taper) r.d[i] = Mathf.Lerp(r.exitTop, hEnd, Mathf.SmoothStep(0f, 1f, (r.s[i] - Taper) / lenAfter));
+            }
         }
 
         /// <summary>Recalcule le sol des autoroutes une fois toutes les routes connues (elles passent dessous, dans une tranchée du talus).</summary>

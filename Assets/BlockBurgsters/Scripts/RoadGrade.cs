@@ -19,7 +19,7 @@ namespace BlockBurgsters
         static float[] gW, gT;
 
         /// <summary>Profil de chaque route (même ordre que CoastRoads.Roads).</summary>
-        static readonly List<float[]> profiles = new List<float[]>();
+        static readonly List<float[]> profiles = new List<float[]>();   // null : pas encore calculé
         /// <summary>Les points imposés de chaque route (pour les outils de vérification).</summary>
         public static readonly Dictionary<int, List<string>> PinLog = new Dictionary<int, List<string>>();
 
@@ -40,9 +40,38 @@ namespace BlockBurgsters
             // (la hauteur d'un rond-point est donnée par la première route qui y passe)
             var circleH = new float[CoastRoads.Circles.Count];
             var circleSet = new bool[circleH.Length];
+            for (int r = 0; r < roads.Count; r++) profiles.Add(null);
 
-            for (int r = 0; r < roads.Count; r++)
+            // L'ordre : d'abord les routes déjà « tenues » (par la ville, ou par des routes déjà calées) aux deux bouts,
+            // pour qu'une rue qui relie deux routes soit calée APRÈS elles (et les rejoigne à leur hauteur).
+            var done = new bool[roads.Count];
+            int Anchors(int r)
             {
+                var p = roads[r].pts;
+                if (p.Length < 2) return 0;
+                int a = 0;
+                foreach (var e in new[] { p[0], p[p.Length - 1] })
+                {
+                    bool ok = Island.DistToKeep(e.x, e.y) < 10f;
+                    for (int j = 0; j < roads.Count && !ok; j++)
+                        if (done[j] && j != r && CoastRoads.DistToPolyline(e, roads[j].pts) < roads[j].half + 3f) ok = true;
+                    if (ok) a++;
+                }
+                return a;
+            }
+            for (int step = 0; step < roads.Count; step++)
+            {
+                int r = -1, best = -1;
+                if (step == 0) r = 0;   // la Corniche d'abord
+                else
+                    for (int q = 0; q < roads.Count; q++)
+                    {
+                        if (done[q]) continue;
+                        int a = Anchors(q);
+                        if (a > best) { best = a; r = q; }
+                        if (a == 2) break;
+                    }
+                done[r] = true;
                 var (pts, half) = roads[r];
                 int n = pts.Length;
                 var s = new float[n];
@@ -50,6 +79,7 @@ namespace BlockBurgsters
                 var g = new float[n];
                 for (int i = 0; i < n; i++) g[i] = CityTerrain.Height(pts[i].x, pts[i].y);
                 var pins = new List<(float s, float h)>();
+                var caps = new List<(float s, float h)>();
                 var dbg = new List<string>();
                 PinLog[r] = dbg;
                 void Pin(float ps, float ph, string tag) { pins.Add((ps, ph)); dbg.Add(tag + "@" + ps.ToString("0.0") + "=" + ph.ToString("0.00")); }
@@ -69,7 +99,7 @@ namespace BlockBurgsters
                     if (w.ramp)
                     {
                         Vector2 e = w.p[w.N - 1];
-                        if (CoastRoads.DistToPolyline(e, pts) < half + 2.5f) Pin(S(pts, s, e), w.d[w.N - 1], "bretelle:" + w.name);
+                        continue;   // les bretelles s'adaptent à la route (voir Highways.RefitRamps)
                     }
                     int segs = w.loop ? w.N : w.N - 1;
                     for (int i = 0; i < segs; i++)
@@ -86,14 +116,16 @@ namespace BlockBurgsters
                                     float sx = Mathf.Lerp(s[k], s[k + 1], u), sum = 0f; int cnt = 0;
                                     for (int q = 0; q < n; q++) if (Mathf.Abs(s[q] - sx) < 20f) { sum += g[q]; cnt++; }
                                     float around = cnt > 0 ? sum / cnt : gx;
-                                    Pin(sx, Mathf.Min(around, dk - Highways.Clearance), "pont");
+                                    caps.Add((sx, dk - Highways.Clearance - 0.3f));
+                                    dbg.Add("pont@" + sx.ToString("0.0") + "<" + (dk - Highways.Clearance).ToString("0.00"));
                                 }
                             }
                     }
                 }
                 // Les routes déjà calées : on les rejoint à leur hauteur (bouts en T, croisements)
-                for (int j = 0; j < r; j++)
+                for (int j = 0; j < roads.Count; j++)
                 {
+                    if (j == r || profiles[j] == null) continue;
                     var (pj, hj) = roads[j];
                     var dj = profiles[j];
                     var sj = Cum(pj);
@@ -109,8 +141,8 @@ namespace BlockBurgsters
                                 Pin(Mathf.Lerp(s[k], s[k + 1], u), Mathf.Lerp(dj[m], dj[m + 1], um), "croise" + j);
                             }
                 }
-                var prof = Profile(pts, s, g, MaxGrade(pts), pins, r == 0);
-                profiles.Add(prof);
+                var prof = Profile(pts, s, g, MaxGrade(pts), pins, caps, r == 0);
+                profiles[r] = prof;
                 for (int c = 0; c < circleH.Length; c++)
                 {
                     if (circleSet[c]) continue;
@@ -167,7 +199,7 @@ namespace BlockBurgsters
         }
 
         /// <summary>Le sol lissé, à pente limitée, calé sur les points imposés.</summary>
-        static float[] Profile(Vector2[] p, float[] s, float[] g, float G, List<(float s, float h)> pins, bool loop)
+        static float[] Profile(Vector2[] p, float[] s, float[] g, float G, List<(float s, float h)> pins, List<(float s, float h)> caps, bool loop)
         {
             int n = p.Length;
             float len = s[n - 1];
@@ -258,7 +290,26 @@ namespace BlockBurgsters
                     d[i] = Mathf.Clamp(d[i], h - m, h + m);
                 }
             }
+            // 4) Sous les ponts : jamais plus haut que la hauteur libre (la route plonge doucement si besoin)
+            foreach (var (sp, h) in caps)
+                for (int i = 0; i < n; i++) d[i] = Mathf.Min(d[i], h + 0.12f * SD(s[i], sp));
             return d;
+        }
+
+        /// <summary>Hauteur de la chaussée de la route la plus proche (si une route passe à moins de « reach » m).</summary>
+        public static bool HeightOnRoads(Vector2 q, float reach, out float h)
+        {
+            h = 0f;
+            float best = reach;
+            bool found = false;
+            for (int r = 0; r < profiles.Count; r++)
+            {
+                if (profiles[r] == null) continue;
+                var p = CoastRoads.Roads[r].pts;
+                float d = CoastRoads.DistToPolyline(q, p);
+                if (d < best) { best = d; h = ProfileAt(p, Cum(p), profiles[r], q); found = true; }
+            }
+            return found;
         }
 
         // ---------------- Le sol remodelé ----------------
